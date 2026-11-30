@@ -37,18 +37,59 @@ if [ "$(code "$r")" = 404 ]; then
   esac
 fi
 
-# Valid files only, oldest first, so the newest wins for an app.
+# Merge the rule groups of every source (the agents name the files
+# <source>.json). A group two sources declare is an app that runs on more than
+# one server: both send the group under the same name, with the same rule uids.
+#
+# The whole group used to be replaced by whichever source wrote last, so for
+# such an app it was rewritten at every publish, which resets the alert state
+# of every rule in it. Measured on 27-30 Nov 2026: the vbsg-kpi group (brugg
+# and gossau) was written 150 times in 72 hours, every other group 5 times.
+#
+# So: merge per rule uid. A rule two sources declare with different text keeps
+# the first one with the journal units of both, because an app names its own
+# containers and that list differs per server: the virtual-tester rule held
+# brugg's testers and never meilen's biel-tester (2411 of meilen's log lines in
+# 72 hours were outside it). Unit lists and rules are sorted, so the result
+# does not depend on the order of the sources and stays the same until a
+# server's own rules change.
+# shellcheck disable=SC2016 # $a, $b, $g are jq variables, not shell ones.
+mergeGroups='
+  def units: [scan("unit=~\"([^\"]*)\"") | .[0] | split("|")] | add // [];
+  def with_units($u): sub("unit=~\"[^\"]*\""; "unit=~\"" + ($u | join("|")) + "\"");
+  def merge_expr($a; $b):
+    ($a | units) as $ua | ($b | units) as $ub
+    | if ($ua | length) == 0 or ($ub | length) == 0 then $a
+      else $a | with_units($ua + $ub | unique)
+      end;
+  def merge_rule($a; $b):
+    if $a == $b then $a
+    else
+      reduce range(0; $a.data | length) as $i ($a;
+        .data[$i].model.expr =
+          merge_expr($a.data[$i].model.expr // ""; $b.data[$i].model.expr // ""))
+    end;
+  def merge_group($a; $b):
+    ($b.rules | map({key: .uid, value: .}) | from_entries) as $new
+    | ($a.rules | map(.uid)) as $had
+    | $a
+    | .rules = (
+        ($a.rules | map(if $new[.uid] then merge_rule(.; $new[.uid]) else . end))
+        + ($b.rules | map(select(.uid as $u | $had | index($u) | not)))
+        | sort_by(.uid));
+  reduce ($add[0] | to_entries[]) as $g (.;
+    if .[$g.key] then .[$g.key] = merge_group(.[$g.key]; $g.value)
+    else .[$g.key] = ($g.value | .rules |= sort_by(.uid)) end)
+'
 desired='{}'
-# ls -tr for the order: the agents name the files <source>.json.
-# shellcheck disable=SC2012
-while read -r f; do
-  [ -n "$f" ] || continue
+for f in "$NEO_ALERTS_DIR"/*.json; do
+  [ -e "$f" ] || continue
   if jq -e 'type == "object"' "$f" >/dev/null 2>&1; then
-    desired=$(jq -c --slurpfile add "$f" '. + $add[0]' <<<"$desired")
+    desired=$(jq -c --slurpfile add "$f" "$mergeGroups" <<<"$desired")
   else
     echo "$(basename "$f"): not a JSON object, ignored" >&2
   fi
-done < <(ls -1tr "$NEO_ALERTS_DIR"/*.json 2>/dev/null || true)
+done
 
 r=$(req GET /api/v1/provisioning/alert-rules)
 [ "$(code "$r")" = 200 ] || {

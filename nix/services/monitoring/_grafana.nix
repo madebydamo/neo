@@ -78,7 +78,13 @@
         # the server answers and only its certificate is wrong: a name it does
         # not cover, an expired one or a chain that does not verify.
         # "App does not answer" fires as well, with the same cause.
-        expr = ''probe_success{job="uptime-tls"} == 1 unless on (host, target) probe_success{job="uptime"} == 1'';
+        # The two checks are separate scrapes, so comparing the last sample of
+        # each read every restart of a container or of SWAG as a certificate
+        # fault: the checks fail seconds apart, and for the moment in between
+        # one is still up while the other is already down. Over 15 minutes
+        # instead: the unverified check worked *every* time and the verified
+        # one *never* did. A restart fails both, so it drops out.
+        expr = ''min_over_time(probe_success{job="uptime-tls"}[15m]) == 1 unless on (host, target) max_over_time(probe_success{job="uptime"}[15m]) == 1'';
         for = "15m";
         summary = "The HTTPS certificate of {{ $labels.target }} is not valid for that address (wrong name, expired or an incomplete chain). The app itself answers, checked from {{ $labels.probe_from }}.";
       })
