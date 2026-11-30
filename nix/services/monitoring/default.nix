@@ -88,8 +88,10 @@
       # grafana-app-alerts puts them in through the provisioning API instead:
       # one rule group per app in the Apps folder, provenance "api" (read-only
       # in Grafana). Rules it made that no file has any more are deleted; rules
-      # people make in that folder are left alone. When two machines send the
-      # same app, the newer file wins (the rules query every server anyway).
+      # people make in that folder are left alone. Two machines that run the
+      # same app send the same group name and uids: merge per rule uid
+      # (alert-sync-merge.jq), union journal units, first source in C-locale
+      # name order wins the rest of the rule.
       alertsDir = "${cfg.appdata}/alerts";
       appsFolder = "neo-apps";
       alertSyncScript = getExe (pkgs.writeShellApplication {
@@ -99,6 +101,7 @@
           NEO_ALERTS_DIR = alertsDir;
           NEO_APPS_FOLDER = appsFolder;
           NEO_GRAFANA_API = "http://127.0.0.1:3000";
+          NEO_ALERT_MERGE_JQ = "${./alert-sync-merge.jq}";
         };
         text = builtins.readFile ./alert-sync.sh;
       });
