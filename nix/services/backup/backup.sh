@@ -1,6 +1,7 @@
 # Neo backup (docs/design/backup-restore.md §2). Runs as root from backup.service:
 # one snapshot, then a copy of it to every destination in turn. A destination
-# that fails is reported and the next one still runs.
+# that fails is reported, the next one still runs, and it is tried again later
+# in the same run (NEO_RERUN_WAITS).
 #
 # Env (set by default.nix):
 #   NEO_DESTINATIONS newline-separated name=file, in run order; each file sets
@@ -18,6 +19,8 @@
 #                    destination, the others are skipped (backup-rotate-key.service)
 #   NEO_METRICS_DIR  node exporter textfile folder: neo-backup.prom there holds
 #                    the last run and last success per destination (monitoring)
+#   NEO_RERUN_WAITS  space-separated seconds: failed destinations run again after
+#                    each wait, from the same snapshot ("" = no second round)
 #
 # Per destination:
 #   NEO_NAME         its name in destinations.<name>
@@ -655,36 +658,55 @@ mapfile -t destinations <<<"${NEO_DESTINATIONS:-}"
 # One moment for every destination.
 [ -z "$NEO_DATASET" ] || take_snapshot
 
+# Destinations that fail are tried again later in the same run, from the same
+# snapshot (a stalled link often recovers within the hour). NEO_RERUN_WAITS:
+# seconds to wait before each extra round. Only the last round's result counts
+# for monitoring, so a failure that a later round repairs raises no alert.
+read -r -a rerun_waits <<<"${NEO_RERUN_WAITS:-}"
+pending=("${destinations[@]}")
 failed=()
 done_count=0
-for entry in "${destinations[@]}"; do
-  [ -n "$entry" ] || continue
-  name=${entry%%=*}
-  file=${entry#*=}
-  # shellcheck source=/dev/null
-  if [ "${NEO_ROTATE:-false}" = true ] && [ "$(. "$file" && echo "$NEO_FORMAT")" != encrypted ]; then
-    continue
-  fi
-  set +e
-  (
+round=0
+while :; do
+  failed=()
+  for entry in "${pending[@]}"; do
+    [ -n "$entry" ] || continue
+    name=${entry%%=*}
+    file=${entry#*=}
+    # shellcheck source=/dev/null
+    if [ "${NEO_ROTATE:-false}" = true ] && [ "$(. "$file" && echo "$NEO_FORMAT")" != encrypted ]; then
+      continue
+    fi
+    set +e
+    (
+      set -e
+      backup_to "$file"
+    ) </dev/null
+    rc=$?
     set -e
-    backup_to "$file"
-  ) </dev/null
-  rc=$?
-  set -e
-  if [ "$rc" = 0 ]; then
-    done_count=$((done_count + 1))
-    record_result "$name" 1 || true
-  else
-    log "backup to $name failed, going on with the next destination"
-    failed+=("$name")
-    record_result "$name" 0 || true
-  fi
-  write_metrics || true
+    if [ "$rc" = 0 ]; then
+      done_count=$((done_count + 1))
+      record_result "$name" 1 || true
+      write_metrics || true
+    else
+      log "backup to $name failed, going on with the next destination"
+      failed+=("$entry")
+    fi
+  done
+  [ "${#failed[@]}" -gt 0 ] && [ "$round" -lt "${#rerun_waits[@]}" ] || break
+  wait=${rerun_waits[$round]}
+  round=$((round + 1))
+  log "trying ${failed[*]%%=*} again in $((wait / 60)) min (round $((round + 1)) of $((${#rerun_waits[@]} + 1)))"
+  sleep "$wait"
+  pending=("${failed[@]}")
 done
+for entry in "${failed[@]}"; do
+  record_result "${entry%%=*}" 0 || true
+done
+[ "${#failed[@]}" = 0 ] || write_metrics || true
 prune_snapshots
 
 if [ "${#failed[@]}" -gt 0 ]; then
-  die "$done_count destination(s) done, failed: ${failed[*]}"
+  die "$done_count destination(s) done, failed: ${failed[*]%%=*}"
 fi
 log "all $done_count destination(s) done"

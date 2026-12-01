@@ -135,8 +135,12 @@ decrypts the header into its private `RuntimeDirectory`.
    Exit code 3 (some files unreadable) is logged, not fatal. Exit 1 (e.g. the connection
    dropped) or 11 (lock) is tried again after 60 s, three attempts in all, with `restic unlock`
    and `restic repair index` in between; each attempt uploads only what is still missing. SSH keep-alives on both sides
-   (client `ServerAliveInterval=30` / `ServerAliveCountMax=10`, store sshd `ClientAlive*` the
-   same) let a stall of up to 5 minutes pass without ending the session.
+   (client `ServerAliveInterval=30` / `ServerAliveCountMax=20`, store sshd `ClientAlive*` the
+   same) let a stall of up to 10 minutes pass without ending the session (5 minutes was too
+   short: three break-offs meilen → brugg on 30 Nov 2026). A destination that still fails, in
+   any format, runs again in the same run 15 and 60 minutes later, from the same snapshot
+   (`NEO_RERUN_WAITS`); only the last round sets `neo_backup_last_run_failed`, so "Backup
+   failed" fires only when all rounds failed.
 4. Write the header again, encrypted to the **current** recipients, and upload it as
    `neo-backup.age.tmp` + rename (sftp posix-rename; plain `rm` + rename as a fallback). Adding
    or removing a key in System → SSH applies at the next run. A leftover
