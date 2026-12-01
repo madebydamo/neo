@@ -234,6 +234,8 @@ in ''
     endpoint {
       url = ${str lokiUrl}
       ${bearer}
+      max_backoff_period  = "1m"
+      max_backoff_retries = 40
     }
     external_labels = { host = ${str hostName} }
   }
