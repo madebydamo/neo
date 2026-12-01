@@ -34,12 +34,33 @@ Shared by all destinations: `schedule`, `sourceDir`, `excludedDirs`. Per destina
 | `storeUrl`, `storeClient` | | `target = store`: the store's `https://` address, and this server's name there (default: hostname) |
 | `remotePath` | path | `files`/`encrypted`: folder. Relative paths are in the SSH user's home; on a disk it must be absolute (the disk's mount point and a folder) |
 | `dataset` | `pool/path` | `format = zfs`: dataset that receives the snapshots, e.g. `tank/backup/myhome` |
-| `keep` | int, default 14 | `zfs`/`encrypted`: backups kept at the destination |
+| `keepHourly`, `keepDaily`, `keepWeekly`, `keepMonthly`, `keepYearly` | int, default 12 / 7 / 4 / 3 / 0 | `zfs`/`encrypted`: retention at the destination, see Retention below |
 | `priority` | int, default 100 | order: lower first, then by name. The backup runs in it, `neo restore` tries it (§4) |
 
 Configs from before had these keys directly in `services.backup`; migration
 `015-backup-destinations` moves them to `destinations.main`, and `neo restore` reads the old layout
 the same way (a repo restored from an old backup).
+
+### Retention
+
+`zfs` and `encrypted` destinations keep older backups progressively, like the automatic ZFS
+snapshots (`core.disko.autoSnapshot`) and with the same defaults: the newest backup of each hour
+for 12 hours, of each day for 7 days, of each ISO week for 4 weeks, of each month for 3 months,
+none per year. Each interval counts back from the newest backup, not from now, so a server that
+was off loses no backups. The newest one always stays; 0 turns an interval off. There is no
+15-minute interval: the backup runs at most a few times a day, by default once
+(`schedule = "00:00:00"`), so then only the daily, weekly and monthly ones matter (about 12
+backups over 3 months).
+
+- `encrypted`: `restic forget --keep-last 1 --keep-within-hourly 12h --keep-within-daily 7d
+  --keep-within-weekly 28d --keep-within-monthly 3m [--keep-within-yearly Ny] --prune`. The
+  `within` forms count time; `--keep-daily 7` would count the last 7 days *that have a backup*.
+- `zfs`: the same rule in bash (`zfs_keep` in `backup.sh`) on the snapshot names
+  (`neo-backup-<UTC time>`) at the destination. The newest is the base of the next incremental
+  send, so it is never removed.
+
+Configs from before had `keep = N` (the newest N backups); migration `017-backup-retention`
+turns a set `keep` into `keepDaily`.
 
 ### A run
 

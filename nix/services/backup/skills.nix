@@ -19,8 +19,9 @@
         - destinations.<name>: every run copies one snapshot to each enabled destination in turn (by priority, then name); a failing one is logged and the rest still run, the unit then ends failed
         - neo restore tries the destinations in the same order and falls back to the next one
         - Per destination: format files: rsync to remotePath/neo; zfs: zfs send to dataset; encrypted: restic repository remotePath/restic-<UTC> plus remotePath/neo-backup.age
+        - Retention (zfs, encrypted): the newest backup of each hour/day/week/month/year within keepHourly/keepDaily/… of the newest backup (restic forget --keep-within-*; the same rule in backup.sh for zfs); the newest always stays
         - neo-backup.age holds the restic password, age-encrypted to the SSH host key and the ssh-ed25519 core.ssh.authorizedKeys; re-encrypted every run
-        - Options: schedule, excludedDirs, sourceDir; destinations.<name>: enabled, target, format, host, user, sshKey, extraOptions, storeUrl, storeClient, remotePath, dataset, keep, priority
+        - Options: schedule, excludedDirs, sourceDir; destinations.<name>: enabled, target, format, host, user, sshKey, extraOptions, storeUrl, storeClient, remotePath, dataset, keepHourly, keepDaily, keepWeekly, keepMonthly, keepYearly, priority
 
         ## Credentials
         - Settings: `services.backup.destinations.<name>` SSH host/user/key (see ssh connection options)

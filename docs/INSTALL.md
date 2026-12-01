@@ -453,7 +453,7 @@ The **backup** service copies all Neo data (`/var/neo`: every service's appdata 
 | `host`, `user`, `extraOptions` | the SSH login (`ssh` only), e.g. `extraOptions = ["-p", "23"]` |
 | **Backup folder** (`remotePath`) | `files`/`encrypted`: a folder; on another computer relative to the user's home, on a disk the absolute path below its mount point |
 | **Backup dataset** (`dataset`) | `zfs`: e.g. `tank/backup/myhome`, created on the first run |
-| **Backups to keep** (`keep`) | `zfs`/`encrypted`: backups kept at the destination (default 14) |
+| **Keep hourly/daily/weekly/monthly/yearly backups** (`keepHourly` … `keepYearly`) | `zfs`/`encrypted`: the newest backup of each hour, day, week, month or year is kept for that many of them (default 12 hours, 7 days, 4 weeks, 3 months, 0 years, like the automatic snapshots). The newest backup always stays |
 | **Restore order** (`priority`) | `neo restore` tries lower numbers first and takes the next one if a destination can't be read (default 100, then by name) |
 | `enabled` | `false` pauses a destination; its backups stay |
 

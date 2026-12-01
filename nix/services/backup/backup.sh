@@ -30,7 +30,10 @@
 #                    neo-backup.recipients next to an encrypted backup)
 #   NEO_DEST         remotePath (files, encrypted)
 #   NEO_DEST_DATASET dataset (zfs)
-#   NEO_KEEP         backups kept at the destination (zfs, encrypted)
+#   NEO_KEEP_HOURLY, NEO_KEEP_DAILY, NEO_KEEP_WEEKLY, NEO_KEEP_MONTHLY, NEO_KEEP_YEARLY
+#                    retention at the destination (zfs, encrypted): the newest
+#                    backup of each hour/day/… within that many of them,
+#                    counted back from the newest backup; 0 = off
 #   NEO_SSH_DEST     user@host (ssh)
 #   NEO_SSH          ssh command line with key and options (ssh)
 #   NEO_LOG          rsync / restic log file
@@ -142,6 +145,47 @@ unstick_and_retry() {
   rsync "$@" >>"$NEO_LOG" 2>&1
 }
 
+# Time of a backup snapshot from its name (UTC), for date -d.
+snap_time() {
+  [[ $1 =~ ^$PREFIX([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]{2})([0-9]{2})([0-9]{2})$ ]] || return 1
+  printf '%s-%s-%s %s:%s:%s\n' "${BASH_REMATCH[@]:1:6}"
+}
+
+# Which of the snapshot names on stdin (newest first) a ZFS destination keeps:
+# the newest, and the newest of each hour/day/week/month/year within
+# NEO_KEEP_<interval> of them, counted back from the newest. The same rule as
+# restic forget --keep-within-<interval> for the encrypted format. A name that
+# is not a backup time is kept.
+zfs_keep() {
+  local names=() s t latest="" rule kind fmt unit var n cutoff key last
+  mapfile -t names
+  for s in "${names[@]}"; do
+    if ! t=$(snap_time "$s"); then
+      [ -z "$s" ] || printf '%s\n' "$s"
+    elif [ -z "$latest" ]; then
+      latest=$t
+      printf '%s\n' "$s"
+    fi
+  done
+  [ -n "$latest" ] || return 0
+  for rule in "HOURLY %Y%m%d%H hours" "DAILY %Y%m%d days" "WEEKLY %G%V weeks" "MONTHLY %Y%m months" "YEARLY %Y years"; do
+    read -r kind fmt unit <<<"$rule"
+    var=NEO_KEEP_$kind
+    n=${!var:-0}
+    [ "$n" -gt 0 ] || continue
+    cutoff=$(TZ=UTC date -d "$latest $n $unit ago" +%s)
+    last=""
+    for s in "${names[@]}"; do
+      t=$(snap_time "$s") || continue
+      [ "$(TZ=UTC date -d "$t" +%s)" -gt "$cutoff" ] || continue
+      key=$(TZ=UTC date -d "$t" +"$fmt")
+      [ "$key" != "$last" ] || continue
+      last=$key
+      printf '%s\n' "$s"
+    done
+  done
+}
+
 backup_zfs() {
   [ -n "$snap" ] || die "ZFS format needs the ZFS disk layout (Disko) on this server"
   [ -n "$NEO_DEST_DATASET" ] || die "set the destination dataset for the ZFS format"
@@ -186,9 +230,12 @@ backup_zfs() {
 
   # The next base of this destination (prune_snapshots keeps it here).
   echo "$snap" >"$state_dir/zfs-base-$NEO_NAME"
-  # There: the newest NEO_KEEP.
-  for s in $(at_dest zfs list -H -t snapshot -o name -S createtxg -d 1 "$NEO_DEST_DATASET" | grep "@$PREFIX" | tail -n "+$((NEO_KEEP + 1))"); do
-    at_dest zfs destroy "$s" || true
+  # There: what the retention keeps (the new one always).
+  local names keep
+  names=$(at_dest zfs list -H -t snapshot -o name -d 1 "$NEO_DEST_DATASET" | sed -n "s|^.*@\($PREFIX.*\)\$|\1|p" | sort -r)
+  keep=$(zfs_keep <<<"$names")
+  for s in $names; do
+    grep -qx -- "$s" <<<"$keep" || at_dest zfs destroy "$NEO_DEST_DATASET@$s" || true
   done
   [ "$imported" = 0 ] || zpool export "$pool" || true
   log "done"
@@ -506,7 +553,15 @@ backup_encrypted() {
   # repository goes below.
   remove_header "$NEXT_HEADER"
 
-  restic_cmd forget --tag neo --group-by "" --keep-last "$NEO_KEEP" --prune >>"$NEO_LOG" 2>&1 ||
+  # Retention (zfs_keep is the same rule for the zfs format). --keep-last 1:
+  # the newest always stays, also with every interval at 0.
+  local policy=(--keep-last 1)
+  [ "${NEO_KEEP_HOURLY:-0}" = 0 ] || policy+=(--keep-within-hourly "${NEO_KEEP_HOURLY}h")
+  [ "${NEO_KEEP_DAILY:-0}" = 0 ] || policy+=(--keep-within-daily "${NEO_KEEP_DAILY}d")
+  [ "${NEO_KEEP_WEEKLY:-0}" = 0 ] || policy+=(--keep-within-weekly "$((NEO_KEEP_WEEKLY * 7))d")
+  [ "${NEO_KEEP_MONTHLY:-0}" = 0 ] || policy+=(--keep-within-monthly "${NEO_KEEP_MONTHLY}m")
+  [ "${NEO_KEEP_YEARLY:-0}" = 0 ] || policy+=(--keep-within-yearly "${NEO_KEEP_YEARLY}y")
+  restic_cmd forget --tag neo --group-by "" "${policy[@]}" --prune >>"$NEO_LOG" 2>&1 ||
     log "removing old backups failed (see $NEO_LOG); the new one is complete"
   put_snapshots_list
 

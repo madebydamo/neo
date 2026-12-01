@@ -60,7 +60,11 @@
           NEO_STORE = boolToString (d.target == "store");
           NEO_DEST = d.remotePath;
           NEO_DEST_DATASET = d.dataset;
-          NEO_KEEP = toString d.keep;
+          NEO_KEEP_HOURLY = toString d.keepHourly;
+          NEO_KEEP_DAILY = toString d.keepDaily;
+          NEO_KEEP_WEEKLY = toString d.keepWeekly;
+          NEO_KEEP_MONTHLY = toString d.keepMonthly;
+          NEO_KEEP_YEARLY = toString d.keepYearly;
           NEO_SSH_DEST =
             if d.target == "store"
             then "backup-${d.storeClient}@${storeHost d}"

@@ -6,7 +6,22 @@
     ...
   }:
     with lib;
-    with {inherit (lib.neo) mkOption mkEnableOption;}; {
+    with {inherit (lib.neo) mkOption mkEnableOption;}; let
+      # Progressive retention like the automatic ZFS snapshots (core.disko.autoSnapshot,
+      # same defaults without the 15-minute interval: the backup runs at most a few
+      # times a day). backup.sh: restic forget --keep-within-<interval>, the same
+      # rule in bash for zfs. Each interval counts back from the newest backup.
+      keep = rank: default: what: unit:
+        mkOption {
+          type = types.ints.unsigned;
+          inherit default rank;
+          description = "Keeps the last backup of each ${unit} for this many ${unit}s. 0 turns this off; the newest backup is always kept.";
+          ui = lib.neo.ui.mkUi {
+            label = "Keep ${what} backups (${unit}s)";
+            visibleWhen = "format=zfs,encrypted";
+          };
+        };
+    in {
       options.neo.services.backup = mkOption {
         type = types.submodule {
           options =
@@ -114,16 +129,11 @@
                         };
                       };
 
-                      keep = mkOption {
-                        type = types.ints.positive;
-                        default = 14;
-                        description = "How many backups are kept here. Older ones are deleted after each backup.";
-                        rank = 62;
-                        ui = lib.neo.ui.mkUi {
-                          label = "Backups to keep";
-                          visibleWhen = "format=zfs,encrypted";
-                        };
-                      };
+                      keepHourly = keep 62 12 "hourly" "hour";
+                      keepDaily = keep 63 7 "daily" "day";
+                      keepWeekly = keep 64 4 "weekly" "week";
+                      keepMonthly = keep 65 3 "monthly" "month";
+                      keepYearly = keep 66 0 "yearly" "year";
 
                       # neo restore sorts by (priority, name).
                       priority = mkOption {
