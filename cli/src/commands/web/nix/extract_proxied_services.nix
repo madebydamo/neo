@@ -26,6 +26,8 @@
       # A path stays a path. builtins.toJSON copies it to /nix/store/…-file,
       # and the web UI rewrites that to /service-icons/…. A URL string is unchanged.
       icon = meta.icon or null;
+      # Second line under the name in the wide sidebar.
+      tagline = meta.tagline or "";
       rank = meta.rank or null;
       iframeCompatible = meta.iframeCompatible or true;
     })

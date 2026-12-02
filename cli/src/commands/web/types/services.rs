@@ -172,6 +172,9 @@ pub struct ProxiedService {
     /// First two letters of the service name, for overlay on icons.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub initials: String,
+    /// One line on what the app does, under the name in the wide sidebar.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tagline: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank: Option<i64>,
     #[serde(default = "default_true")]

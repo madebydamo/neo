@@ -315,13 +315,21 @@
     var tile = el('button', 'nav-btn neo-group-tile w-12 h-11 rounded-xl flex-shrink-0 flex items-center justify-center', {
       type: 'button',
       'data-node-id': group.id,
-      title: group.name + ' (' + present.length + ')',
+      title: group.name + ' (' + present.length + '). Right-click to rename or ungroup.',
       'aria-expanded': group.open ? 'true' : 'false',
       'aria-label': group.name,
     });
     var grid = el('span', 'neo-group-grid');
     present.slice(0, 4).forEach(function (n) { grid.appendChild(miniIcon(svcs[n])); });
     tile.appendChild(grid);
+    // Wide sidebar only (sidebar_size.js): name, count and an open/closed chevron.
+    var name = el('span', 'neo-group-name');
+    name.textContent = group.name;
+    tile.appendChild(name);
+    var count = el('span', 'neo-group-count');
+    count.textContent = String(present.length);
+    tile.appendChild(count);
+    tile.appendChild(el('span', 'neo-group-chevron', { 'aria-hidden': 'true' }));
     wrap.appendChild(tile);
 
     var items = el('div', 'neo-group-items');
@@ -351,7 +359,7 @@
     c.querySelectorAll('.neo-group').forEach(function (g) { g.remove(); });
     c.insertBefore(frag, c.firstChild);
 
-    var reset = doc.getElementById('sidebar-reset-bar');
+    var reset = doc.getElementById('sidebar-reset');
     if (reset) reset.classList.toggle('hidden', load() === null);
   }
 

@@ -46,10 +46,15 @@
             data-timers="{{#each timers}}{{this}}{{#unless @last}} {{/unless}}{{/each}}"
             role="img"
             aria-label="{{name}}: checking status"></span>
-      <span class="absolute -bottom-0.5 -right-1 text-[7px] font-bold bg-base-100 text-base-content px-0.5 py-px leading-none rounded ring-1 ring-base-content/15 font-mono">
+      <span class="svc-initials absolute -bottom-0.5 -right-1 text-[7px] font-bold bg-base-100 text-base-content px-0.5 py-px leading-none rounded ring-1 ring-base-content/15 font-mono">
         {{initials}}
       </span>
     </div>
+    {{!-- Shown only in the wide sidebar (static/sidebar_size.js, neo.css). --}}
+    <span class="svc-text">
+      <span class="svc-name">{{name}}</span>
+      {{#if tagline}}<span class="svc-tagline">{{tagline}}</span>{{/if}}
+    </span>
   </a>
 {{/each}}
 

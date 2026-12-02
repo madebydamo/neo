@@ -18,11 +18,27 @@
 
       <!-- Slim icon sidebar: always visible on md+, off-canvas drawer on mobile -->
       <aside id="sidebar"
-             class="fixed md:static inset-y-0 left-0 z-50 w-16 bg-base-200 border-r border-base-content/10 flex flex-col items-center flex-shrink-0 h-dvh -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out shadow-lg md:shadow-none"
+             class="fixed md:relative inset-y-0 left-0 z-50 w-16 bg-base-200 border-r border-base-content/10 flex flex-col items-center flex-shrink-0 h-dvh -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out shadow-lg md:shadow-none"
              data-open="false"
              aria-label="Services">
+        {{!-- Wide sidebar: filter the apps by name or description (static/sidebar_tools.js). --}}
+        <div id="sidebar-search-bar" class="sidebar-wide-only flex-shrink-0 w-full px-2 pt-2">
+          <label class="neo-sidebar-search">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-3.5 h-3.5 shrink-0 opacity-50" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+            <input id="sidebar-search" type="search" autocomplete="off" spellcheck="false"
+                   placeholder="Search apps" aria-label="Search apps" />
+            <kbd class="neo-sidebar-search-key" aria-hidden="true">/</kbd>
+          </label>
+        </div>
         {{!-- Only the services scroll; the footer below stays in view. --}}
         <div id="sidebar-scroll" class="flex-1 min-h-0 w-full overflow-y-auto overscroll-contain pt-2 pb-3">
+          {{!-- Wide sidebar option: the last apps opened (static/sidebar_tools.js). --}}
+          <div id="sidebar-recent" class="neo-sidebar-recent hidden" aria-label="Recently used">
+            <div class="neo-sidebar-heading">Recent</div>
+            <div id="sidebar-recent-items" class="flex flex-col gap-y-1.5"></div>
+            <div class="neo-sidebar-heading">All apps</div>
+          </div>
+          <p id="sidebar-search-empty" class="hidden text-xs text-base-content/50 px-3 py-2">No apps match.</p>
           <div id="nav-services"
                hx-get="/nav-services"
                hx-trigger="load"
@@ -31,14 +47,34 @@
             <span class="loading loading-spinner loading-xs opacity-40 mt-2" title="Loading services…"></span>
           </div>
         </div>
-        {{!-- Shown by sidebar_layout.js once there is a custom order. --}}
-        <div id="sidebar-reset-bar" class="hidden flex-shrink-0 w-full py-1.5 border-t border-base-content/10">
+        <div id="sidebar-footer" class="flex-shrink-0 w-full py-1.5 border-t border-base-content/10 flex flex-col items-center gap-1">
+          {{!-- Shown by sidebar_layout.js once there is a custom order. --}}
           <button type="button" id="sidebar-reset"
-                  class="nav-btn mx-auto w-12 h-8 rounded-xl flex items-center justify-center text-base-content/40 hover:text-base-content"
+                  class="hidden nav-btn w-12 h-8 rounded-xl items-center justify-center text-base-content/40 hover:text-base-content"
                   title="Reset sidebar order and groups" aria-label="Reset sidebar order and groups">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 102.2-5.3M4.5 4.5v4h4"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 102.2-5.3M4.5 4.5v4h4"/></svg>
+          </button>
+          {{!-- Wide sidebar option, off by default (static/sidebar_size.js). --}}
+          <button type="button" id="sidebar-opt-taglines"
+                  class="sidebar-wide-only nav-btn w-8 h-8 rounded-xl items-center justify-center text-base-content/40 hover:text-base-content"
+                  title="Show descriptions" aria-label="Show descriptions" aria-pressed="false">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>
+          </button>
+          <button type="button" id="sidebar-opt-recent"
+                  class="sidebar-wide-only nav-btn w-8 h-8 rounded-xl items-center justify-center text-base-content/40 hover:text-base-content"
+                  title="Show recently used" aria-label="Show recently used" aria-pressed="false">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></svg>
+          </button>
+          {{!-- Icons only / icons with names (static/sidebar_size.js); phones keep their own choice. --}}
+          <button type="button" id="sidebar-mode"
+                  class="flex nav-btn w-12 h-8 rounded-xl items-center justify-center text-base-content/40 hover:text-base-content"
+                  title="Show names" aria-label="Show names" aria-pressed="false">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15"/><path class="sidebar-mode-arrow" d="M13 10l2 2-2 2"/></svg>
           </button>
         </div>
+        {{!-- Drag to set the width; double-click switches mode (static/sidebar_size.js). --}}
+        <div id="sidebar-resizer" class="hidden md:block" role="separator" aria-orientation="vertical"
+             aria-label="Sidebar width" tabindex="0" title="Drag to change the width. Double-click to show or hide names."></div>
       </aside>
 
       <!-- Main viewer area -->
@@ -93,7 +129,7 @@
               <div class="text-lg font-semibold tracking-tight">Pick a service</div>
               <p class="text-sm text-base-content/60 mt-1 md:hidden">Open the menu and choose a service to load its web UI here.</p>
               <p class="text-sm text-base-content/60 mt-1 hidden md:block">Choose a service on the left to load its web UI here.</p>
-              <p class="text-xs text-base-content/45 mt-3">Drag icons to reorder them, drop one on another to make a group. <span class="md:hidden">Touch and hold to start dragging.</span> Saved for your login on every device.</p>
+              <p class="text-xs text-base-content/45 mt-3">Drag icons to reorder them, drop one on another to make a group. <span class="md:hidden">Touch and hold to start dragging.</span> Saved for your login on every device.<span class="hidden md:inline"> Drag the right edge of the sidebar to show names next to the icons, then press / to search.</span></p>
               <p id="welcome-domain" class="text-[11px] text-base-content/40 mt-4">Loading domain…</p>
             </div>
           </div>
@@ -147,7 +183,9 @@
 
     <script src="/static/neo_util.js"></script>
     <script src="/static/service_status.js"></script>
+    <script src="/static/sidebar_size.js"></script>
     <script src="/static/sidebar_layout.js"></script>
+    <script src="/static/sidebar_tools.js"></script>
     <script src="/static/locks.js"></script>
     <script src="/static/op_monitor.js"></script>
     <script src="/static/neo.js"></script>

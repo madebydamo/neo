@@ -211,9 +211,18 @@
       });
     }
 
+    // A service can appear twice (its sidebar item and a copy in the recent list,
+    // sidebar_tools.js): mark every copy. `neo:service-opened` feeds that list.
     function setActive(btn) {
-      document.querySelectorAll('.svc-btn').forEach(b => b.classList.remove('active', 'text-primary-content'));
-      if (btn) btn.classList.add('active', 'text-primary-content');
+      const sub = btn && btn.dataset && btn.dataset.sub;
+      document.querySelectorAll('.svc-btn').forEach(b => {
+        const on = !!sub && b.dataset.sub === sub;
+        b.classList.toggle('active', on);
+        b.classList.toggle('text-primary-content', on);
+      });
+      if (btn && btn.dataset && btn.dataset.name) {
+        document.dispatchEvent(new CustomEvent('neo:service-opened', { detail: { name: btn.dataset.name } }));
+      }
     }
 
     function hideAllOverlays() {
@@ -527,7 +536,8 @@
       if (btn && btn.dataset.sub) handleSidebarClick(e, btn);
     });
 
-    // Keyboard: / focuses first service; Escape closes mobile drawer
+    // Keyboard: / focuses the sidebar search (wide sidebar) or opens the first
+    // service; Escape closes mobile drawer
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && isMobileNav()) {
         closeSidebar();
@@ -536,6 +546,11 @@
       if (e.key === '/' && document.activeElement.tagName === 'BODY') {
         e.preventDefault();
         if (isMobileNav()) openSidebar();
+        const search = document.getElementById('sidebar-search');
+        if (search && search.offsetParent !== null) {
+          search.focus();
+          return;
+        }
         const first = document.querySelector('.svc-btn');
         if (first) first.click();
       }

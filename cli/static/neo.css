@@ -295,3 +295,255 @@ body {
 .neo-url-pill.is-empty {
   visibility: hidden;
 }
+
+/* --- Sidebar width and mode (sidebar_size.js) ---
+   rail: the 4rem icon column (also the phone drawer). wide (md+ only): icons with
+   the service name and tagline, at the width the user drags (--neo-sidebar-w). */
+.svc-text,
+.neo-group-name,
+.neo-group-count,
+.neo-group-chevron,
+.sidebar-wide-only { display: none; }
+
+#sidebar-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 6px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+#sidebar-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background-color: transparent;
+  transition: background-color 0.12s ease;
+}
+#sidebar-resizer:hover::after,
+#sidebar-resizer:focus-visible::after,
+body.neo-sidebar-resizing #sidebar-resizer::after {
+  background-color: color-mix(in oklab, var(--color-primary) 60%, transparent);
+}
+#sidebar-resizer:focus-visible { outline: none; }
+body.neo-sidebar-resizing,
+body.neo-sidebar-resizing * { cursor: col-resize !important; user-select: none !important; }
+body.neo-sidebar-resizing iframe { pointer-events: none; }
+body.neo-sidebar-resizing #sidebar { transition: none; }
+
+/* Mirror the footer arrow when collapsing. */
+#sidebar[data-mode="wide"] .sidebar-mode-arrow { transform: scaleX(-1); transform-origin: 14px 12px; }
+
+/* Phone drawer: a fixed width. Computer: the width the user dragged. */
+#sidebar[data-mode="wide"] { width: min(17rem, 85vw); }
+@media (min-width: 768px) {
+  #sidebar[data-mode="wide"] { width: var(--neo-sidebar-w, 14.5rem); }
+}
+
+/* Wide sidebar, on phones and computers. */
+@media all {
+
+  #sidebar[data-mode="wide"] #nav-services {
+    align-items: stretch;
+    padding: 0 0.5rem;
+  }
+
+  /* Rows: icon, then name over tagline. */
+  #sidebar[data-mode="wide"] .svc-btn,
+  #sidebar[data-mode="wide"] .neo-group-tile {
+    width: auto;
+    justify-content: flex-start;
+    gap: 0.625rem;
+    padding: 0 0.5rem;
+    text-align: left;
+  }
+  #sidebar[data-mode="wide"] .svc-btn > div { flex-shrink: 0; }
+  #sidebar[data-mode="wide"] .svc-initials { display: none; }
+  #sidebar[data-mode="wide"] .svc-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  #sidebar[data-mode="wide"] .svc-name,
+  #sidebar[data-mode="wide"] .svc-tagline,
+  #sidebar[data-mode="wide"] .neo-group-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #sidebar[data-mode="wide"] .svc-name {
+    font-size: 0.8125rem;
+    line-height: 1.1rem;
+    font-weight: 500;
+  }
+  #sidebar[data-mode="wide"] .svc-name::first-letter { text-transform: uppercase; }
+  #sidebar[data-mode="wide"] .svc-tagline {
+    font-size: 0.6875rem;
+    line-height: 0.9rem;
+    opacity: 0.55;
+  }
+
+  /* Warm dot and the closed-group marks stay on the icon's corner. */
+  #sidebar[data-mode="wide"] .svc-btn.warm::after,
+  #sidebar[data-mode="wide"] .neo-group[data-open="false"]:has(.svc-btn.warm) > .neo-group-tile::after {
+    right: auto;
+    left: calc(2.5rem - 5px);
+  }
+
+  /* Groups: a row with name, count and chevron; open items indented below it. */
+  #sidebar[data-mode="wide"] .neo-group { align-items: stretch; }
+  /* 2rem like a service icon, so group and service names line up. */
+  #sidebar[data-mode="wide"] .neo-group-grid {
+    flex-shrink: 0;
+    grid-template-columns: repeat(2, 0.75rem);
+    grid-template-rows: repeat(2, 0.75rem);
+  }
+  #sidebar[data-mode="wide"] .neo-group-name {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  #sidebar[data-mode="wide"] .neo-group-count {
+    display: block;
+    flex-shrink: 0;
+    font-size: 0.6875rem;
+    opacity: 0.5;
+  }
+  #sidebar[data-mode="wide"] .neo-group-chevron {
+    display: block;
+    flex-shrink: 0;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin: 0 0.15rem 0 0.1rem;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    opacity: 0.5;
+    transform: rotate(-45deg);
+    transition: transform 0.12s ease;
+  }
+  #sidebar[data-mode="wide"] .neo-group[data-open="true"] .neo-group-chevron { transform: rotate(45deg); }
+  #sidebar[data-mode="wide"] .neo-group[data-open="true"] .neo-group-items {
+    align-items: stretch;
+    width: auto;
+    margin-left: 0.75rem;
+    padding: 0.25rem;
+    border-radius: 0.875rem;
+  }
+  /* The tile shows the name; rename with a right-click on it. */
+  #sidebar[data-mode="wide"] .neo-group-label { display: none; }
+  #sidebar[data-mode="wide"] .neo-group-items .nav-btn.active::before { left: -1.5rem; }
+
+  /* Footer: one row, buttons with text. */
+  #sidebar[data-mode="wide"] #sidebar-footer {
+    flex-direction: row;
+    justify-content: space-between;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  /* Icon-only buttons that wrap: no text runs past the edge at the minimum width. */
+  #sidebar[data-mode="wide"] #sidebar-footer { flex-wrap: wrap; gap: 0.25rem; }
+  #sidebar[data-mode="wide"] #sidebar-footer .nav-btn { width: 2rem; }
+  #sidebar[data-mode="wide"] #sidebar-mode { margin-left: auto; }
+  #sidebar[data-mode="wide"] .sidebar-wide-only { display: flex; }
+  #sidebar[data-mode="wide"] [aria-pressed="true"].sidebar-wide-only { color: var(--color-primary); }
+  /* Descriptions are an option (off by default). */
+  #sidebar[data-mode="wide"]:not([data-taglines="true"]) .svc-tagline { display: none; }
+}
+/* Not a `flex` class: it would fight `hidden` (sidebar_layout.js toggles it). */
+#sidebar-reset:not(.hidden) { display: flex; }
+
+/* Search box (sidebar_tools.js) */
+.neo-sidebar-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-field, 0.5rem);
+  background-color: color-mix(in oklab, var(--color-base-content) 6%, transparent);
+  cursor: text;
+}
+.neo-sidebar-search:focus-within {
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-primary) 55%, transparent);
+}
+.neo-sidebar-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 0.8125rem;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.neo-sidebar-search input::-webkit-search-cancel-button { display: none; }
+.neo-sidebar-search-key {
+  flex-shrink: 0;
+  padding: 0 0.3rem;
+  border-radius: 0.25rem;
+  font: 600 0.625rem/1rem ui-monospace, monospace;
+  opacity: 0.45;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-base-content) 25%, transparent);
+}
+.neo-sidebar-search:focus-within .neo-sidebar-search-key { display: none; }
+/* No "/" hint on touch screens: there is no keyboard to press it. */
+@media (hover: none) { .neo-sidebar-search-key { display: none; } }
+
+/* While searching: groups open flat, misses and group tiles hidden. */
+#sidebar[data-search="on"] .svc-btn.neo-search-miss { display: none; }
+#sidebar[data-search="on"] .neo-group-tile,
+#sidebar[data-search="on"] .neo-group-label { display: none; }
+#sidebar[data-search="on"] .neo-group,
+#sidebar[data-search="on"] .neo-group .neo-group-items { display: contents; }
+
+/* Recently used (sidebar_tools.js) */
+.neo-sidebar-recent:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0 0.5rem 0.375rem;
+}
+.neo-sidebar-heading {
+  padding: 0.25rem 0.5rem 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  opacity: 0.45;
+}
+
+/* Fast tooltip for the icon column (sidebar_tools.js) */
+#neo-sidebar-tip {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  max-width: 16rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
+  background-color: var(--color-neutral);
+  color: var(--color-neutral-content);
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-4px, -50%);
+  transition: opacity 0.08s ease, transform 0.08s ease;
+}
+#neo-sidebar-tip.is-shown { opacity: 1; transform: translate(0, -50%); }
+#neo-sidebar-tip strong { font-weight: 600; }
+#neo-sidebar-tip strong::first-letter { text-transform: uppercase; }
+#neo-sidebar-tip span { opacity: 0.75; }
+@media (prefers-reduced-motion: reduce) { #neo-sidebar-tip { transition: none; } }
