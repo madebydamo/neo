@@ -20,6 +20,7 @@
         - Dual HTTPS listeners (`listen-https.conf`):
           - **443** plain TLS — LAN / direct
           - **8443** TLS + PROXY protocol — streamproxy / rathole (host port `localHttpsProxyProtocolPort` on 127.0.0.1 only, 9982 when streamproxy co-located)
+          - Reachable from (ingress class) follows the visitor address on both; on 8443 that is the address in the PROXY header (what the edge streamproxy saw, also through rathole), unless `services.rathole.isWeb` forces 8443 to `web`
         - Docker mods: swag-dashboard + swag-dbip (+ swag-crowdsec with CrowdSec)
         - Geo lists: `services.swag.geo` (empty = unrestricted); `ipWhitelist` / `ipBlacklist` (IP/CIDR) beat country/continent rules
         - Real client IPs: only on the PROXY-protocol path; old access.log lines stay private-proxy IPs until new traffic

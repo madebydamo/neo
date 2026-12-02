@@ -150,8 +150,9 @@ in {
                 if ingress == null
                 then ingressVariants
                 else ingress;
-              # Internet = public HTTPS via the rathole/streamproxy listener; unticked
-              # places get the neo 404 page. Let's Encrypt HTTP-01 on port 80 is always allowed.
+              # Internet = any public visitor address (also the one streamproxy passes on,
+              # here or through rathole);
+              # unticked places get the neo 404 page. Let's Encrypt HTTP-01 on port 80 is always allowed.
               description = "Where this app can be opened from. Places not ticked are blocked. Home network means devices at home, Tailscale and NetBird your own devices anywhere, Internet everyone.";
             }
             // {

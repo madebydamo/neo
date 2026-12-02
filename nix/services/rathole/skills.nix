@@ -18,6 +18,7 @@
         - Client service with token, remoteAddr, ports
         - Pairs with streamproxy on public machine
         - `certificateOnly`: HTTP tunnel only (Let's Encrypt); no public HTTPS (global)
+        - `isWeb`: when true, every request arriving over the tunnel counts as ingress class `web` regardless of the visitor address the edge streamproxy saw (default false: trust the PROXY header address)
         - Per-service `ingress` (local / tailscale / netbird / web) gates the SWAG vhost; rathole itself stays a shared tunnel
 
         ## Credentials

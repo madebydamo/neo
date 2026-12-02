@@ -41,6 +41,10 @@
             assertion = !cfg.certificateOnly || lib.neo.privateHostnameDnsActive config;
             message = "neo.services.rathole.certificateOnly requires Pi-hole with localIP, Tailscale split DNS or NetBird app names (services.netbird.appNames), so services remain reachable on LAN, the tailnet or the NetBird network after public HTTPS is dropped.";
           }
+          {
+            assertion = !(cfg.isWeb && (config.neo.services.streamproxy.enabled or false));
+            message = "neo.services.rathole.isWeb cannot be enabled together with services.streamproxy on the same machine: both share SWAG's PROXY-protocol port.";
+          }
         ];
         # The token is a secret: rendered at activation, handed to the
         # DynamicUser service as a credential.

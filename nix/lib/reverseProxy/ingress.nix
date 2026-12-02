@@ -1,9 +1,14 @@
 # Per-service ingress posture (LAN / Tailscale / NetBird / public web via rathole).
 #
 # Rathole is a shared tunnel (HTTP 80 + SWAG PROXY-protocol HTTPS). There are
-# no per-app rathole listen ports. "web" off means this vhost is denied on the
-# PROXY-protocol listener (and on direct public 443). HTTP-01 on port 80 is
-# never gated here.
+# no per-app rathole listen ports. By default the class comes from the visitor
+# address: on the PROXY-protocol listener that is the address the edge
+# streamproxy saw (this machine's or one at the far end of a rathole tunnel),
+# which only a streamproxy writes. A private address there is the edge's
+# network, so it counts as home network. Setting services.rathole.isWeb passes
+# forceWebPort so every request arriving on that port counts as web instead.
+# "web" off denies the vhost for public addresses. HTTP-01 on port 80 is never
+# gated here.
 {lib, ...}: let
   inherit (lib) concatMapStrings elem optionalString unique;
 
@@ -34,15 +39,18 @@ in {
       # netbirdRanges: the NetBird network's address ranges (empty without
       # the client). They lie in private or Tailscale space, so they are
       # asked first.
+      # forceWebPort: optional listener port (e.g. 8443 when rathole.isWeb is
+      # enabled) whose requests are always classified as `web`.
       mkIngressMapsConf = {
         services,
-        proxyProtocolPort ? 8443,
         netbirdRanges ? [],
+        forceWebPort ? null,
       }: ''
         ## Neo-managed — per-service ingress classification and allow maps.
-        ## Class: PROXY-protocol port → web; NetBird range → netbird;
-        ## RFC1918/loopback/ULA → local; Tailscale CGNAT/ULA → tailscale;
-        ## other 443 → web (direct public).
+        ## Class by visitor address (the PROXY header's on the PROXY-protocol
+        ## port, so also behind streamproxy and rathole${optionalString (forceWebPort != null) "; port ${toString forceWebPort} forced to web"}): NetBird range →
+        ## netbird; RFC1918/loopback/ULA → local; Tailscale CGNAT/ULA →
+        ## tailscale; anything else → web.
         ## IPv6 visitors keep their address (SWAG's swag-ipv6 network), so a
         ## home device on a public IPv6 address counts as web.
 
@@ -66,20 +74,36 @@ in {
         geo $ingress_is_netbird {
             default 0;
         ${concatMapStrings (r: "    ${r} 1;\n") netbirdRanges}}
+        ${
+          if forceWebPort == null
+          then ''
 
-        map $server_port $ingress_via_web {
-            default 0;
-            ${toString proxyProtocolPort} 1;
-        }
+            map "$ingress_is_netbird:$ingress_is_lan:$ingress_is_tailscale" $ingress_class {
+                default web;
+                "~^1:" netbird;
+                "0:1:0" local;
+                "0:0:1" tailscale;
+                "0:1:1" tailscale;
+                "0:0:0" web;
+            }
+          ''
+          else ''
 
-        map "$ingress_via_web:$ingress_is_netbird:$ingress_is_lan:$ingress_is_tailscale" $ingress_class {
-            default web;
-            "~^1:" web;
-            "~^0:1:" netbird;
-            "0:0:1:0" local;
-            "0:0:0:1" tailscale;
-            "0:0:1:1" tailscale;
-            "0:0:0:0" web;
+            map $server_port $ingress_force_web {
+                default 0;
+                ${toString forceWebPort} 1;
+            }
+
+            map "$ingress_force_web:$ingress_is_netbird:$ingress_is_lan:$ingress_is_tailscale" $ingress_class {
+                default web;
+                "~^1:" web;
+                "~^0:1:" netbird;
+                "0:0:1:0" local;
+                "0:0:0:1" tailscale;
+                "0:0:1:1" tailscale;
+                "0:0:0:0" web;
+            }
+          ''
         }
 
         map $host $ingress_allow_local {

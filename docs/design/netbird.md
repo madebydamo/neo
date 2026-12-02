@@ -138,14 +138,20 @@ Decided by spike 0.5: **a fourth value `netbird`.** No migration. `defaultIngres
 tailscale, netbird, web`; a service whose list was narrowed by hand stays closed to NetBird until
 someone ticks it, which is the safe direction.
 
-SWAG classifies a request by source address. Seen in the VM: a NetBird device arrives with its
+SWAG classifies a request by source address. On the PROXY-protocol port that is the address in
+the PROXY header: what the edge streamproxy saw, on this machine or at the far end of a rathole
+tunnel. Only a streamproxy writes that header, so it is as good as a direct source address. A
+private address there is the edge's own network and counts as home network; on a rathole client
+whose tunnel server is shared or should never count as `local`/`netbird`/`tailscale`, setting
+`services.rathole.isWeb = true` forces the PROXY-protocol port to `web`. (Until 2026-12-02 the
+PROXY-protocol port was always `web`: with streamproxy on port 443, a NetBird device got the 404
+page from every app that was not open to the Internet.) Seen in the VM: a NetBird device arrives with its
 NetBird address (`10.213.x.x`), a Tailscale device with its tailnet address, at the same time.
 `mkIngressMapsConf` gets a `geo $ingress_is_netbird` with `networkRange` (only when the client is
 enabled), and the class map asks it first:
 
 | Source | Class |
 |--------|-------|
-| PROXY-protocol port | web (unchanged, wins over everything) |
 | inside `networkRange` | netbird |
 | `100.64.0.0/10`, not in `networkRange` | tailscale |
 | private ranges, not in `networkRange` | local |

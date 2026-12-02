@@ -165,7 +165,7 @@ systemd.services.docker-myapp.preStart = lib.neo.mkActivationScriptForFile confi
 | `tinyauthLocationConf`, `mkTinyauthServerConf config` | | Contents of `tinyauth-location.conf` / `tinyauth-server.conf`; **internal** |
 | `listenHttpsConf`, `httpsListenInclude`, `httpsProxyProtocolContainerPort` (8443), `errorPagesConf`, `realIpConf` | | Listener snippets behind `listen-https.conf`; **internal** |
 | `geoAccessInclude`, `geoAccessConf`, `mkDbipConf geo` | | Geo allow/deny snippets; **internal** |
-| `ingressVariants`, `mkIngressMapsConf { services, proxyProtocolPort ? 8443 }`, `ingressAccessConf` | | Per-service ingress maps; **internal** |
+| `ingressVariants`, `mkIngressMapsConf { services, netbirdRanges ? [], forceWebPort ? null }`, `ingressAccessConf` | | Per-service ingress maps; **internal** |
 
 ### Hermes skills
 

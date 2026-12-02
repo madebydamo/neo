@@ -75,9 +75,9 @@
         (filterAttrs (_: svc: elem "web" (svc.ingress or [])) proxied));
 
       # Apps that are not published to the Internet: their public address
-      # cannot be checked from here, because the request arrives on the
-      # PROXY-protocol listener and counts as ingress class `web`, which the
-      # vhost denies (SWAG answers with the Neo 404 page). They are checked at
+      # cannot be checked reliably from here, because without private DNS the
+      # request arrives with the server's own public address and counts as
+      # ingress class `web`, which the vhost denies (SWAG answers with the Neo 404 page). They are checked at
       # SWAG's own TLS listener instead, with the app's host name as SNI and
       # Host header, which makes the request class `local`. An app that is not
       # open to the home network either (NetBird or Tailscale only) is not

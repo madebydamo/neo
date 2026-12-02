@@ -54,6 +54,18 @@
                 rank = 50;
                 ui = lib.neo.ui.mkUi {label = "Certificates only (keep apps private)";};
               };
+              # Force SWAG's PROXY-protocol listener to ingress class `web`,
+              # ignoring private/NetBird/Tailscale visitor addresses from the tunnel edge.
+              isWeb = mkOption {
+                type = types.bool;
+                default = false;
+                description = "Always count traffic arriving through the tunnel as Internet. Turn this on if the tunnel server is shared or its private network should not count as your home network or NetBird.";
+                rank = 55;
+                ui = lib.neo.ui.mkUi {
+                  label = "Treat tunnel traffic as Internet";
+                  group = lib.neo.ui.groups.advanced;
+                };
+              };
               # Extra [client.services.<name>_<key>] entries beyond _http/_https.
               extraServices = mkOption {
                 type = types.attrsOf (types.submodule {

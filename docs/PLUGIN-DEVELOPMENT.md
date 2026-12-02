@@ -438,7 +438,7 @@ config.neo.services.${name}.proxyConf = lib.mkDefault ''
 
 | Include | Why |
 |---------|-----|
-| `listen-https.conf` | LAN/Tailscale listener and the PROXY-protocol listener for public traffic; applies the **ingress** setting ("Reachable from") and the Neo 404 page |
+| `listen-https.conf` | plain listener and the PROXY-protocol listener for traffic through streamproxy/rathole; applies the **ingress** setting ("Reachable from") and the Neo 404 page |
 | `ssl.conf` | Certificates |
 | `geo-access.conf` | Country / IP allow and block lists from the SWAG settings |
 | `proxy.conf` | Forwarding headers, WebSocket upgrade, timeouts |

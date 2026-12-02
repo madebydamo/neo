@@ -185,8 +185,11 @@
             filePath = "${appdataSwag}/nginx/ingress-maps.conf";
             content = lib.neo.mkIngressMapsConf {
               services = appServices;
-              proxyProtocolPort = ppContainerPort;
               netbirdRanges = lib.neo.netbirdRanges config;
+              forceWebPort =
+                if (config.neo.services.rathole.enabled or false) && (config.neo.services.rathole.isWeb or false)
+                then ppContainerPort
+                else null;
             };
           })
           (lib.neo.mkActivationScriptForFile config {
