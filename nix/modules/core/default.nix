@@ -6,6 +6,22 @@
     pkgs,
     ...
   }: {
+    # Each docker-<c>.service runs `docker run` attached, so its unit journal
+    # already has every container line with the level the app logged. The
+    # NixOS default `journald` driver made dockerd write each line a second
+    # time (unit docker.service, CONTAINER_NAME, priority err for stderr):
+    # half the journal, and `journalctl -p err` full of ordinary output.
+    # `local` keeps `docker logs` working (rotated, compressed, gone with --rm).
+    imports = [
+      {
+        options.virtualisation.oci-containers.containers = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.submodule {
+            config.log-driver = lib.mkDefault "local";
+          });
+        };
+      }
+    ];
+
     # Keys-only when neo.core.ssh.authorizedKeys is non-empty (settings.toml).
     # Empty keys → password auth kept so first-boot / recovery is not locked out.
     services.openssh = let

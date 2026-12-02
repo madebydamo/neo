@@ -253,7 +253,8 @@ in ''
   loki.relabel "journal" {
     forward_to = []
 
-    // dockerd's journald-driver copy; docker-<c>.service carries the same lines.
+    // dockerd's journald-driver copy (only a container that sets log-driver
+    // = "journald"; neo defaults to "local"). docker-<c>.service has the lines.
     rule {
       source_labels = ["__journal_container_name"]
       regex         = ".+"
