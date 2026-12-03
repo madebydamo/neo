@@ -276,8 +276,16 @@ The fixtures in `container.nix` get a NetBird case.
 
 **Not on the machine that hosts the network**: its client can only connect once SWAG and
 `netbird-server` are up, so waiting for it would hold every container for the full 90 s. There the
-wait is skipped, and containers resolve other servers' apps publicly. Host services (backup over
-SSH, `neo` itself) use the host resolver and get NetBird names on every machine.
+wait is skipped, and bridge containers resolve other servers' apps publicly. Host services (backup
+over SSH, `neo` itself) use the host resolver and get NetBird names on every machine.
+
+**Host-network containers (`networks = ["host"]`, e.g. Alloy, Beszel agent):** unlike bridge
+containers (whose embedded `127.0.0.11` resolver forwards host loopback upstreams), host-network
+containers have no embedded resolver and Docker's `FilterResolvDNS` strips `127.0.0.153` from
+`/etc/resolv.conf`, substituting `8.8.8.8` / `8.8.4.4`. `container.nix` therefore passes
+`--dns=127.0.0.153` explicitly to every host-network container while "Use NetBird DNS" is on — also
+on the `netbird-server` host, where `monitoring-agent` still needs NetBird DNS to reach a remote
+Monitoring server whose ingest is closed to the Internet.
 
 ### 4.5 State in appdata (NetBird; Tailscale dropped)
 

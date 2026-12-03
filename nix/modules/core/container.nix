@@ -4,10 +4,19 @@
 #
 # Docker writes /etc/resolv.conf from the host file when the container is
 # created. On bridge networks it then points the container at 127.0.0.11 and
-# stores the host nameservers as the embedded resolver's upstreams. That
+# stores the host nameservers as the embedded resolver's upstreams (forwarding
+# host loopback upstreams such as 127.0.0.153 from the host namespace). That
 # rewrite does not update the file hash, so Docker treats the file as
 # user-modified and will not pick up a later change to the host file.
-# Host-network containers keep the copied nameservers directly.
+#
+# Host-network containers (`networks = ["host"]`, e.g. Alloy, Beszel agent)
+# have no 127.0.0.11 embedded resolver, and Docker still runs FilterResolvDNS
+# on the host file: non-loopback nameservers (DHCP, Tailscale 100.100.100.100)
+# are copied, while loopback nameservers (127.0.0.0/8, including NetBird's
+# 127.0.0.153) are stripped and replaced with 8.8.8.8 / 8.8.4.4. When NetBird
+# owns host DNS, we pass `--dns=<resolver>` explicitly to host-network
+# containers so Docker keeps NetBird's resolver instead of falling back to
+# public DNS — also on the netbird-server host where neo-host-dns skips wt0.
 #
 # Tailscale accept-dns and NetBird DNS install those nameservers through
 # resolvconf after network-online. Until then the host file is only "options
@@ -75,10 +84,17 @@
     ts = config.neo.services.tailscale;
     # accept-dns is what installs the host nameservers (MagicDNS).
     waitForTailscale = ts.enabled && ts.acceptDns;
+    netbirdDns =
+      (config.neo.services.netbird.enabled or false)
+      && (config.neo.services.netbird.acceptDns or false);
+    rawNetbirdResolver = config.services.netbird.clients.default.dns-resolver.address or null;
+    netbirdResolver =
+      if rawNetbirdResolver != null && rawNetbirdResolver != ""
+      then rawNetbirdResolver
+      else "127.0.0.153";
     # Only one of them may own host DNS (asserted in the netbird service).
     waitForNetbird =
-      (config.neo.services.netbird.enabled or false)
-      && (config.neo.services.netbird.acceptDns or false)
+      netbirdDns
       && !(config.neo.services.netbird-server.enabled or false);
     key =
       if waitForTailscale
@@ -93,7 +109,17 @@
     # Separate process so this does not change shell options in other preStart scripts.
     waitScript = pkgs.writeShellScript "neo-host-dns-wait" waitScriptText;
   in {
-    systemd.services = lib.mkMerge [
+    # Pass NetBird's loopback resolver to --network=host containers so Docker
+    # does not strip 127.0.0.153 and substitute 8.8.8.8 / 8.8.4.4.
+    options.virtualisation.oci-containers.containers = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule (sub: {
+        config.extraOptions = lib.mkIf (netbirdDns && lib.elem "host" sub.config.networks) [
+          "--dns=${netbirdResolver}"
+        ];
+      }));
+    };
+
+    config.systemd.services = lib.mkMerge [
       {
         neo-host-dns = {
           description = "Wait until host DNS is installed for containers";
@@ -167,47 +193,94 @@ in {
       options edns0
     '';
 
-    # Minimal NixOS eval: container units must wait for host DNS.
-    eval = import "${pkgs.path}/nixos/lib/eval-config.nix" {
-      system = "x86_64-linux";
-      modules = [
-        nixosModule
-        {
-          options.neo.services.tailscale = lib.mkOption {
-            type = lib.types.submodule {
-              options = {
-                enabled = lib.mkEnableOption "tailscale";
-                acceptDns = lib.mkOption {
-                  type = lib.types.bool;
-                  default = true;
+    # Minimal NixOS eval helper: container units must wait for host DNS and
+    # host-network containers must keep NetBird's loopback resolver.
+    evalWith = extraConfig:
+      import "${pkgs.path}/nixos/lib/eval-config.nix" {
+        system = "x86_64-linux";
+        modules = [
+          nixosModule
+          {
+            options.neo.services = {
+              tailscale = lib.mkOption {
+                type = lib.types.submodule {
+                  options = {
+                    enabled = lib.mkEnableOption "tailscale";
+                    acceptDns = lib.mkOption {
+                      type = lib.types.bool;
+                      default = true;
+                    };
+                  };
+                };
+                default = {};
+              };
+              netbird = lib.mkOption {
+                type = lib.types.submodule {
+                  options = {
+                    enabled = lib.mkEnableOption "netbird";
+                    acceptDns = lib.mkOption {
+                      type = lib.types.bool;
+                      default = true;
+                    };
+                  };
+                };
+                default = {};
+              };
+              netbird-server = lib.mkOption {
+                type = lib.types.submodule {
+                  options.enabled = lib.mkEnableOption "netbird-server";
+                };
+                default = {};
+              };
+            };
+
+            config = {
+              boot.isContainer = true;
+              fileSystems."/" = {
+                device = "x";
+                fsType = "ext4";
+              };
+              system.stateVersion = "24.11";
+              documentation.enable = false;
+              virtualisation.docker.enable = true;
+              virtualisation.oci-containers.backend = "docker";
+              virtualisation.oci-containers.containers = {
+                jellyfin = {
+                  image = "jellyfin:test";
+                  networks = ["host"];
+                };
+                filebrowser = {
+                  image = "filebrowser:test";
+                  networks = ["app-filebrowser"];
                 };
               };
             };
-            default = {};
-          };
+          }
+          extraConfig
+        ];
+      };
 
-          config = {
-            boot.isContainer = true;
-            fileSystems."/" = {
-              device = "x";
-              fsType = "ext4";
-            };
-            system.stateVersion = "24.11";
-            documentation.enable = false;
-            virtualisation.docker.enable = true;
-            virtualisation.oci-containers.backend = "docker";
-            virtualisation.oci-containers.containers.jellyfin.image = "jellyfin:test";
-            virtualisation.oci-containers.containers.filebrowser.image = "filebrowser:test";
-            neo.services.tailscale.enabled = true;
-            neo.services.tailscale.acceptDns = true;
-          };
-        }
-      ];
+    evalTs = evalWith {
+      neo.services.tailscale.enabled = true;
+      neo.services.tailscale.acceptDns = true;
+    };
+    evalNb = evalWith {
+      neo.services.netbird.enabled = true;
+      neo.services.netbird.acceptDns = true;
+    };
+    evalNbServer = evalWith {
+      neo.services.netbird.enabled = true;
+      neo.services.netbird.acceptDns = true;
+      neo.services.netbird-server.enabled = true;
+    };
+    evalNbNoDns = evalWith {
+      neo.services.netbird.enabled = true;
+      neo.services.netbird.acceptDns = false;
     };
 
-    jellyfin = eval.config.systemd.services.docker-jellyfin;
-    filebrowserWants = eval.config.systemd.services.docker-filebrowser.wants or [];
-    dnsScript = eval.config.systemd.services.neo-host-dns.script or "";
+    jellyfin = evalTs.config.systemd.services.docker-jellyfin;
+    filebrowserWants = evalTs.config.systemd.services.docker-filebrowser.wants or [];
+    dnsScript = evalTs.config.systemd.services.neo-host-dns.script or "";
     jellyfinPre = lib.concatStringsSep " " (map toString (jellyfin.serviceConfig.ExecStartPre or []));
     orderingOk =
       lib.elem "neo-host-dns.service" (jellyfin.after or [])
@@ -216,6 +289,28 @@ in {
       && lib.hasInfix "neo-host-dns-wait" jellyfinPre;
     # SIGTERM from docker stop must not leave the unit failed.
     stopOk = (jellyfin.serviceConfig.SuccessExitStatus or "") == "143";
+
+    hasHostDns = e: name:
+      lib.elem "--dns=127.0.0.153" (e.config.virtualisation.oci-containers.containers.${name}.extraOptions or []);
+    nbDnsScript = evalNb.config.systemd.services.neo-host-dns.script or "";
+    nbServerDnsScript = evalNbServer.config.systemd.services.neo-host-dns.script or "";
+    nbNoDnsScript = evalNbNoDns.config.systemd.services.neo-host-dns.script or "";
+    nbHostDnsOk =
+      # Tailscale uses 100.100.100.100 (non-loopback): no --dns override.
+      !(hasHostDns evalTs "jellyfin")
+      && !(hasHostDns evalTs "filebrowser")
+      # NetBird client: wait on wt0, and host-network containers get --dns=127.0.0.153.
+      && lib.hasInfix "NEO_RESOLVCONF_KEY=/run/resolvconf/keys/wt0" nbDnsScript
+      && hasHostDns evalNb "jellyfin"
+      && !(hasHostDns evalNb "filebrowser")
+      && lib.hasInfix "--dns=127.0.0.153" (evalNb.config.systemd.services.docker-jellyfin.script or "")
+      # NetBird client + server: skip wt0 wait (deadlock), still pass --dns=127.0.0.153.
+      && lib.hasInfix "NEO_RESOLVCONF_KEY=\n" nbServerDnsScript
+      && hasHostDns evalNbServer "jellyfin"
+      && !(hasHostDns evalNbServer "filebrowser")
+      # NetBird with acceptDns off: no wt0 wait, no --dns override.
+      && lib.hasInfix "NEO_RESOLVCONF_KEY=\n" nbNoDnsScript
+      && !(hasHostDns evalNbNoDns "jellyfin");
   in {
     checks.container-host-dns = pkgs.runCommand "container-host-dns" {} ''
       set -euo pipefail
@@ -227,6 +322,10 @@ in {
       ${lib.optionalString (!stopOk) ''
         echo "FAIL docker stop (SIGTERM, exit 143) must be a successful container stop" >&2
         echo "SuccessExitStatus: ${toString (jellyfin.serviceConfig.SuccessExitStatus or "")}" >&2
+        exit 1
+      ''}
+      ${lib.optionalString (!nbHostDnsOk) ''
+        echo "FAIL host-network containers must pass --dns=127.0.0.153 when NetBird acceptDns is on (also with netbird-server)" >&2
         exit 1
       ''}
       fail=0
