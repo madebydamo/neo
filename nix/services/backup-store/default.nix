@@ -90,7 +90,12 @@
         ListenAddress 127.0.0.1
         HostKey ${config.neo.core.secrets.identityFile}
         PidFile none
-        AllowUsers ${concatMapStringsSep " " userOf (attrNames cfg.clients)}
+        ${
+          # sshd refuses an empty AllowUsers: a store without clients lets nobody in.
+          if cfg.clients == {}
+          then "DenyUsers *"
+          else "AllowUsers ${concatMapStringsSep " " userOf (attrNames cfg.clients)}"
+        }
         # Second: a rescue's short-lived, read-only key (neo backup-store rescue).
         # Third: the admin keys an encrypted client's backup is encrypted to,
         # read-only (neo backup-store report, from neo-backup.recipients).
