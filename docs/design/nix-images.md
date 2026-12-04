@@ -1,6 +1,6 @@
 # Images built with Nix (proposal)
 
-Status: Neo side implemented (2026-12-04): `nix/modules/core/images.nix`, check `nix-images`. Plugins migrate per the table below. Origin: kanban cards #132 and #140.
+Status: steps 1 and 2 done (2026-12-04): `nix/modules/core/images.nix`, check `nix-images`, the template example `templates/plugin/modules/services/example-nginx`. Plugins migrate per the table below. Origin: kanban cards #132 and #140.
 
 ## Problem
 
@@ -72,6 +72,10 @@ catches a missing prefix).
 
 Several containers may use one `ref`. The image is then loaded once (TMR:
 collector, pruner and reporter).
+
+Only images that a container runs are built, loaded and preloaded. A plugin
+declares its image outside `mkIf cfg.enabled`, because the default of
+`containers.<c>` reads the `ref` also while the service is off.
 
 The container option stays a normal string. If the operator overrides
 `containers.<c>` with a registry image, the container no longer matches a
@@ -182,6 +186,12 @@ in the VM requested both every 0.2 s.
 In both switches the stop took about 10 s because busybox httpd ignores
 SIGTERM; a real app stops sooner.
 
+The template example (`example-nginx`, nginx and the page in a 54 MB image,
+`greeting` changed A → B → C → D): first load 6 s, each switch preloaded the
+new image in 2 s while the old page answered, then the unit went from stop to
+started in 0.8 s and one old tag was removed each time. Public `/health` 200,
+`/` 302 to tinyauth.
+
 ### Known limit: a unit that restarts during the switch
 
 switch-to-configuration lists the active units after the pre-switch check
@@ -218,7 +228,7 @@ together.
 | Step | Where | What |
 |---|---|---|
 | 1 | Neo | `nix2container` input and its `perSystem` argument in `flakeModules.plugin`; `nix/modules/core/images.nix`, `neo-image-load` (`.sh` + `writeShellApplication`), preSwitch check, updater plan, check as warning. |
-| 2 | Neo docs | `docs/PLUGIN-DEVELOPMENT.md` "Image built by the plugin" (replace the loader unit), `docs/LIB.md`, `agent/skills/neo-plugin`, `templates/plugin`, portrait example. |
+| 2 | Neo docs | `docs/PLUGIN-DEVELOPMENT.md` "Image built by the plugin" (replace the loader unit), `docs/LIB.md`, `agent/skills/neo-plugin`, `templates/plugin` (`example-nginx`). Done. portrait itself migrates like the other plugins. |
 | 3 | company_kanban | 3 images: board, agent, workbench. Delete the loader units, their `Requires=`, and drop them from `extraUnits`. |
 | 4 | TMR | 5 units → declare once per image; collector, pruner, reporter share one `ref`. |
 | 5 | simap, unitree, vbsg-viewer, docmost (×2), hermes sidecar (×2) | Same. docmost and unitree move from the stream to nix2container in the same step. |

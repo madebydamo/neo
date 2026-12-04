@@ -16,7 +16,7 @@ Everything a plugin (or a core service) can read from `config.neo` and call from
 | `config.neo.core.timeServers` | listOf str, `[ "pool.ntp.org" ]` | `networking.timeServers` (systemd-timesyncd) |
 | `config.neo.core.hostname` | str, `nixos` | Hostname |
 | `config.neo.core.git.users` | list of str, internal | Append a local user that needs the machine git key and tokens |
-| `config.neo.core.images.<name>` | `{ image; ref (read-only); preload ? true; }`, internal | An image the plugin builds with nix2container (`image`); containers run `ref` (`"<name>:<tag>"`). Neo loads it at each container start and copies it before a switch stops anything ([Plugin development](PLUGIN-DEVELOPMENT.md#image-built-by-the-plugin)). Module argument `nix2container` is Neo's pin |
+| `config.neo.core.images.<name>` | `{ image; ref (read-only); preload ? true; }`, internal | An image the plugin builds with nix2container (`image`); containers run `ref` (`"<name>:<tag>"`). Neo loads it at each container start and copies it before a switch stops anything; only images a container runs are built and loaded, so declare it outside `mkIf cfg.enabled` ([Plugin development](PLUGIN-DEVELOPMENT.md#image-built-by-the-plugin)). Module argument `nix2container` is Neo's pin |
 | `config.neo.services.swag.domain` | null or str, `null` | Primary domain; public URL is `https://<subdomain>.<domain>` |
 | `config.neo.services.tinyauth.enabled` | bool | Whether edge auth runs (`authBlock` already checks it) |
 | `config.neo.monitoring.apps.<service>` | attrs, `{}` | Metrics endpoints and Grafana dashboards of an app; see [Metrics and dashboards](#metrics-and-dashboards-libneografana) |

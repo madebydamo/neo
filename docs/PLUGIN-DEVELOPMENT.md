@@ -77,7 +77,7 @@ You do not write this wiring; it explains what your plugin can rely on.
    };
    ```
 
-   So your plugin always builds against the host's Neo and nixpkgs (currently `nixos-26.05`), not the ones in your own `flake.lock`. Keep your plugin's inputs named `neo`, `nixpkgs` and `flake-file`. Other inputs you add (for example `declarr`, `nix2container`) are locked in the host's `flake.lock` as transitive inputs; give them `inputs.nixpkgs.follows = "nixpkgs"` when they accept it.
+   So your plugin always builds against the host's Neo and nixpkgs (currently `nixos-26.05`), not the ones in your own `flake.lock`. Keep your plugin's inputs named `neo`, `nixpkgs` and `flake-file`. Other inputs you add (for example `declarr`) are locked in the host's `flake.lock` as transitive inputs; give them `inputs.nixpkgs.follows = "nixpkgs"` when they accept it.
 
 2. **Modules.** `templates/homeserver/modules/nixos.nix` imports, for every entry, `inputs.plugin-<id>.neoPlugin.module { id; url; prefix; }` next to Neo's own modules, into both `nixosConfigurations.neo` and `nixosConfigurations.vm`. A plugin without `neoPlugin` (written before prefixes existed) is imported through its `nixosModules.default`, without a prefix.
 
@@ -578,7 +578,7 @@ Build the site as a derivation and serve it with the host nginx on loopback, the
 
 ### Image built by the plugin
 
-Build the image with `nix2container` and declare it in `neo.core.images`; Neo loads it ([design](design/nix-images.md)). Neo pins nix2container: NixOS modules get it as the module argument `nix2container`, `perSystem` as the argument of the same name. Do not add your own `nix2container` input, and do not use `dockerTools` (the helper refuses it: every load would copy the whole image).
+Build the image with `nix2container` and declare it in `neo.core.images`; Neo loads it ([design](design/nix-images.md)). Neo pins nix2container: NixOS modules get it as the module argument `nix2container`, `perSystem` as the argument of the same name. Do not add your own `nix2container` input, and do not use `dockerTools` (the helper refuses it: every load would copy the whole image). A complete example is the second service of the plugin template, `templates/plugin/modules/services/example-nginx` (nginx and a page built into the image).
 
 ```nix
 {...}: {
@@ -587,11 +587,12 @@ Build the image with `nix2container` and declare it in `neo.core.images`; Neo lo
     cfg = config.neo.services.${name};
   in {
     # option.nix: lib.neo.mkContainerDefinitions { ${name} = config.neo.core.images.${name}.ref; }
+    # Outside mkIf: the default of containers.${name} reads the ref also while the service is off.
+    neo.core.images.${name}.image = nix2container.buildImage {
+      inherit name;
+      config.Cmd = ["${myPkg}/bin/myapp"];
+    };
     config = lib.mkIf cfg.enabled {
-      neo.core.images.${name}.image = nix2container.buildImage {
-        inherit name;
-        config.Cmd = ["${myPkg}/bin/myapp"];
-      };
       virtualisation.oci-containers.containers.${name}.image = cfg.containers.${name};
     };
   };
@@ -599,6 +600,7 @@ Build the image with `nix2container` and declare it in `neo.core.images`; Neo lo
 ```
 
 - The key of `neo.core.images` is the Docker repository: use `plugin.name`, so each copy of the plugin has its own (`neo-plugin-instances` checks it). `ref` is `"<name>:<tag>"`, the tag is the image's content hash.
+- Declare the image outside `mkIf cfg.enabled` (the container option's default reads its `ref`). An image that no container runs is never built or copied.
 - Several containers may run one `ref`; it is loaded once.
 - Neo loads the image in each container's start (one lock per image, nothing to do when it is there) and removes its older tags afterwards. During a switch it copies new images **before** it stops anything, so the app stays up during the copy and the switch only restarts the container.
 - No loader unit of your own, nothing in `extraUnits` for it. The old shape (a oneshot `"${name}-image"` that `docker-${name}` requires) can miss a new image during a switch and leaves the container on `No such image`; a container that runs a Nix-built image that is not in `neo.core.images` gets a build warning.

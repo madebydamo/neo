@@ -24,6 +24,11 @@
     config.Cmd = ["${pkgs.busybox}/bin/true"];
   };
 
+  idleImage = n2c.buildImage {
+    name = "idle";
+    config.Cmd = ["${pkgs.busybox}/bin/false"];
+  };
+
   evalWith = extra:
     (inputs.nixpkgs.lib.nixosSystem {
       inherit system;
@@ -47,6 +52,8 @@
     ref = config.neo.core.images.imgtest.ref;
   in {
     neo.core.images.imgtest.image = image;
+    # Declared, but no container runs it (a plugin whose service is off).
+    neo.core.images.idle.image = idleImage;
     virtualisation.oci-containers.containers = {
       imgtest-a.image = ref;
       imgtest-b.image = ref;
@@ -80,7 +87,10 @@
     ++ lib.optional (!(lib.hasInfix "neo-image-preload" (c.system.preSwitchChecks.neo-images or ""))) "no neo-images pre-switch check"
     ++ lib.optional (!(lib.any (lib.hasInfix "oldloader") c.warnings)) "no warning for the undeclared Nix-built image of oldloader"
     ++ lib.optional (lib.any (lib.hasInfix "imgtest") c.warnings) "a declared image warns"
-    ++ lib.optional badImage.success "a dockerTools image was accepted";
+    ++ lib.optional badImage.success "a dockerTools image was accepted"
+    ++ lib.optional (c.neo.core.images.idle.ref != "idle:${builtins.unsafeDiscardStringContext idleImage.imageTag}") "an unused image has no ref";
+  # The preload list, read at build time (the pre-switch check's script).
+  preloadCmd = lib.head (lib.splitString " " c.system.preSwitchChecks.neo-images);
 in {
   perSystem = {pkgs, ...}: {
     checks.nix-images = pkgs.runCommand "nix-images" {nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.util-linux];} ''
@@ -168,6 +178,13 @@ in {
       grep -q "could not preload p2:a" <<<"$log" || fail "no warning for p2: $log"
       [ "$(cat state/p1.next)" = a ] || fail "preload did not record p1.next"
       echo "ok   preload loads, warns, never fails, skips boot"
+
+      # The system's preload list has the image two containers run, once, and
+      # not the image no container runs.
+      list=$(grep -o '/nix/store/[^"]*neo-image-preload.list' ${preloadCmd} | head -1)
+      [ "$(grep -c '^imgtest ' "$list")" = 1 ] || fail "preload list should have imgtest once: $(cat "$list")"
+      grep -q '^idle ' "$list" && fail "preload list has the unused image idle"
+      echo "ok   preload list: used images once, unused ones not"
 
       echo ok > $out
     '';

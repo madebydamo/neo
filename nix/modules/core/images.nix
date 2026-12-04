@@ -3,6 +3,10 @@
 #   neo.core.images.${name}.image = nix2container.buildImage { … };
 #   virtualisation.oci-containers.containers.<c>.image = config.neo.core.images.${name}.ref;
 #
+# Declare the image outside `mkIf cfg.enabled`: the container option's default
+# reads its ref also while the service is off. Only images that a container
+# runs are built, loaded and preloaded.
+#
 # The attribute name is the Docker repository (use plugin.name). For every
 # container whose image is a declared `ref`, Neo:
 #
@@ -54,9 +58,15 @@
     nixTagged = image: builtins.match ".*:[0-9a-z]{32}" image != null;
     undeclared = lib.attrNames (lib.filterAttrs (_: c: nixTagged c.image && !usesNixImage c) containers);
 
-    preloadList =
-      pkgs.writeText "neo-image-preload.list" (lib.concatMapStrings (i: "${i.name} ${i.tag} ${i.copyTo}\n")
-        (lib.attrValues (lib.filterAttrs (_: i: cfg.${i.name}.preload) byRef)));
+    # Only images a container runs: a plugin declares its image also while the
+    # service is off (the container option's default reads its ref), and such
+    # an image is neither built nor copied.
+    usedRefs = lib.unique (lib.mapAttrsToList (_: c: c.image) nixContainers);
+    preloadList = pkgs.writeText "neo-image-preload.list" (lib.concatMapStrings (ref: let
+      i = byRef.${ref};
+    in
+      lib.optionalString cfg.${i.name}.preload "${i.name} ${i.tag} ${i.copyTo}\n")
+    usedRefs);
 
     preload = pkgs.writeShellApplication {
       name = "neo-image-preload";
@@ -134,7 +144,7 @@
           })
         nixContainers;
 
-        system.preSwitchChecks.neo-images = "${lib.getExe preload} \"$@\" || true";
+        system.preSwitchChecks.neo-images = lib.mkIf (usedRefs != []) "${lib.getExe preload} \"$@\" || true";
       })
 
       {
