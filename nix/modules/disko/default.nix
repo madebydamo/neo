@@ -7,15 +7,17 @@
     ...
   }: let
     cfg = config.neo.disko;
+    # ZFS layout (pool, snapshots, data restore); ext4 is one plain filesystem.
+    zfsOn = cfg.enabled && cfg.filesystem == "zfs";
     sanitize = n: lib.replaceStrings ["/" "-" "." " "] ["" "" "" ""] (baseNameOf n);
     volumesRoot = config.neo.core.volumes.root;
     # Restore of the whole Neo data dataset runs in the systemd initrd
     # (see zfs-restore.sh). The system itself (root, /nix) is never snapshotted.
-    dataRestore = cfg.enabled && config.boot.initrd.systemd.enable;
+    dataRestore = zfsOn && config.boot.initrd.systemd.enable;
     dataDataset = "${cfg.poolName}/neo";
     additionalMountpoints = lib.attrValues cfg.additionalDisks;
     # The main pool's Neo data dataset is mounted in the initrd (see fileSystems).
-    mountDataInInitrd = cfg.enabled && !(builtins.elem volumesRoot additionalMountpoints);
+    mountDataInInitrd = zfsOn && !(builtins.elem volumesRoot additionalMountpoints);
     additionalPoolName = mp: "zpool-${sanitize mp}";
     additionalDataset = mp: "${additionalPoolName mp}/data";
     # systemd unit name for a path mount (e.g. /mnt/foo → mnt-foo.mount)
@@ -49,14 +51,29 @@
                       mountOptions = ["umask=0077"];
                     };
                   };
-                  zfs = {
-                    size = "100%";
-                    content = {
-                      type = "zfs";
-                      pool = cfg.poolName;
+                }
+                // (
+                  if zfsOn
+                  then {
+                    zfs = {
+                      size = "100%";
+                      content = {
+                        type = "zfs";
+                        pool = cfg.poolName;
+                      };
                     };
-                  };
-                };
+                  }
+                  else {
+                    root = {
+                      size = "100%";
+                      content = {
+                        type = "filesystem";
+                        format = "ext4";
+                        mountpoint = "/";
+                      };
+                    };
+                  }
+                );
             };
           };
         }
@@ -67,21 +84,35 @@
             device = disk;
             content = {
               type = "gpt";
-              partitions = {
-                zfs = {
-                  size = "100%";
-                  content = {
-                    type = "zfs";
-                    pool = "zpool-${sanitize mp}";
+              partitions =
+                if zfsOn
+                then {
+                  zfs = {
+                    size = "100%";
+                    content = {
+                      type = "zfs";
+                      pool = additionalPoolName mp;
+                    };
+                  };
+                }
+                else {
+                  data = {
+                    size = "100%";
+                    content = {
+                      type = "filesystem";
+                      format = "ext4";
+                      mountpoint = mp;
+                      # A missing/slow data disk must not stop the boot.
+                      mountOptions = ["defaults" "nofail"];
+                    };
                   };
                 };
-              };
             };
           };
         })
         cfg.additionalDisks;
 
-      zpool =
+      zpool = lib.mkIf zfsOn (
         {
           ${cfg.poolName} = {
             type = "zpool";
@@ -132,7 +163,8 @@
             };
           };
         })
-        cfg.additionalDisks;
+        cfg.additionalDisks
+      );
     };
 
     networking.hostId = "4d681778";
@@ -176,8 +208,8 @@
       '';
     };
 
-    boot.supportedFilesystems = lib.mkIf cfg.enabled ["zfs"];
-    boot.zfs = lib.mkIf cfg.enabled {
+    boot.supportedFilesystems = lib.mkIf zfsOn ["zfs"];
+    boot.zfs = lib.mkIf zfsOn {
       forceImportRoot = lib.mkDefault false;
       forceImportAll = lib.mkDefault false;
       # Nothing here unlocks at import. The default loads every encrypted
@@ -187,7 +219,7 @@
       requestEncryptionCredentials = lib.mkDefault false;
     };
 
-    environment.systemPackages = lib.mkIf cfg.enabled [pkgs.zfs];
+    environment.systemPackages = lib.mkIf zfsOn [pkgs.zfs];
 
     fileSystems = lib.mkMerge [
       # Secondary ZFS mounts are data disks: never block boot if absent/slow.
@@ -221,7 +253,7 @@
     # additional-disk datasets may still have canmount=on until then. Set
     # canmount=noauto after the pool is imported and before both zfs-mount
     # and the systemd path mounts, so neither side races on first activate.
-    systemd.services.neo-additional-disks-zfs-prep = lib.mkIf (cfg.enabled && cfg.additionalDisks != {}) {
+    systemd.services.neo-additional-disks-zfs-prep = lib.mkIf (zfsOn && cfg.additionalDisks != {}) {
       description = "Neo: canmount=noauto on additional ZFS data datasets";
       wantedBy = ["zfs-mount.service" "local-fs.target" "multi-user.target"];
       after =
@@ -273,14 +305,14 @@
 
     # zfstools prunes with `zfs destroy -d`: a snapshot pinned in the web UI
     # (`zfs hold neo-pin`) is only marked for deferred destroy and survives.
-    services.zfs.autoSnapshot = lib.mkIf (cfg.enabled && cfg.autoSnapshot.enabled) {
+    services.zfs.autoSnapshot = lib.mkIf (zfsOn && cfg.autoSnapshot.enabled) {
       enable = true;
       flags = "-k -p --utc";
       inherit (cfg.autoSnapshot) frequent hourly daily weekly monthly;
     };
 
     # Disko owns the root dataset; ensure the Neo data volume mountpoints only.
-    system.activationScripts.create-volumes = lib.mkIf cfg.enabled (lib.mkForce (
+    system.activationScripts.create-volumes = lib.mkIf zfsOn (lib.mkForce (
       lib.neo.mkEnsureDirs config [
         config.neo.core.volumes.data
         config.neo.core.volumes.appdata

@@ -333,16 +333,19 @@ For greenfield installs, Neo can partition with [Disko](https://github.com/nix-c
 | Setting | Meaning |
 |---------|---------|
 | `enabled` | Turn on automatic layout |
-| `mainDisk` | Disk to wipe for the OS (EFI + ZFS) |
+| `mainDisk` | Disk to wipe for the OS (boot partitions + ZFS or ext4) |
+| `filesystem` | `zfs` (default: snapshots, ZFS backups) or `ext4` (one plain filesystem, lighter on slow or small machines; no snapshots) |
 | `poolName` | ZFS pool name (default `zroot`) |
-| `additionalDisks` | Extra disks → mount points (e.g. media) |
+| `additionalDisks` | Extra disks → mount points (e.g. media); same format as `filesystem` |
 | `autoSnapshot` | Automatic snapshots of Neo data and how many to keep (default: 4 × 15-minute, 12 hourly, 7 daily, 4 weekly, 3 monthly) |
 
 Default: boot partition + ZFS for the system and Neo data (with snapshots on Neo’s data dataset). Snapshots you take by hand in the web UI are never pruned, and pinned ones are kept. One disk today: `mainDisk` becomes the OS pool (`zroot`). Extra disks in `additionalDisks` each get their own pool.
 
+With `filesystem = "ext4"`, `mainDisk` gets the same boot partitions and one ext4 filesystem for `/`; Neo's data is a plain folder on it. There are no snapshots, `format = "zfs"` backups are refused, and `files` / `encrypted` backups copy the live folder. Extra disks get one ext4 filesystem each (mounted with `nofail`). The format only applies when the disk is partitioned: to change it on a running machine, reinstall it with `neo restore --disko ext4` (or `zfs`).
+
 Use the disk's `/dev/disk/by-id/…` name for `mainDisk`; `/dev/sda` and `/dev/nvme0n1` can change between boots.
 
-**Booting.** The layout is a 1 MB BIOS boot partition, a 1 GB EFI system partition at `/boot`, and the ZFS pool. GRUB is installed for both UEFI (in the fallback path `\EFI\BOOT\BOOTX64.EFI`) and legacy BIOS (MBR + the BIOS boot partition), so the same disk boots on cloud VMs with SeaBIOS and on UEFI bare metal. On UEFI, every boot loader install also makes sure the firmware has a **NixOS** boot entry: if it is missing, it is created first in the boot order, and entries of Neo installs whose partition is gone are removed. An entry that exists keeps its place, so you can still put network boot first on purpose. A `startup.nsh` on the ESP boots the disk from the EFI Shell, for firmware that ends up there. Turn the entry off with **Disko → Advanced → Add a firmware boot entry** (`bootEntry = false`).
+**Booting.** The layout is a 1 MB BIOS boot partition, a 1 GB EFI system partition at `/boot`, and the ZFS pool (or the ext4 root). GRUB is installed for both UEFI (in the fallback path `\EFI\BOOT\BOOTX64.EFI`) and legacy BIOS (MBR + the BIOS boot partition), so the same disk boots on cloud VMs with SeaBIOS and on UEFI bare metal. On UEFI, every boot loader install also makes sure the firmware has a **NixOS** boot entry: if it is missing, it is created first in the boot order, and entries of Neo installs whose partition is gone are removed. An entry that exists keeps its place, so you can still put network boot first on purpose. A `startup.nsh` on the ESP boots the disk from the EFI Shell, for firmware that ends up there. Turn the entry off with **Disko → Advanced → Add a firmware boot entry** (`bootEntry = false`).
 
 This matters on rented servers: some hosters boot PXE first, then the previous OS's entries, then the EFI Shell. Disko replaces the ESP, the old entries point nowhere, and without a NixOS entry the machine stops in the EFI Shell after a successful install. Disks partitioned by an older Neo (no BIOS boot partition) keep booting via UEFI; they get the BIOS boot only with a reinstall.
 

@@ -11,6 +11,8 @@
 #   bios       hybrid layout on BIOS firmware
 #   legacy     layout without the BIOS boot partition (disks partitioned
 #              before it existed): switching still works, UEFI boot
+#   ext4-uefi  hybrid layout with disko.filesystem = "ext4", UEFI firmware
+#   ext4-bios  the same disk on BIOS firmware
 #
 # In each boot the system re-runs its boot loader install (as a switch does)
 # and reports to the serial console; the runner checks the report. Not part of
@@ -28,7 +30,10 @@ in {
     system,
     ...
   }: let
-    mkSystem = biosBoot:
+    mkSystem = {
+      biosBoot ? true,
+      filesystem ? "zfs",
+    }:
       inputs.nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs.lib = flakeConfig.flake.lib;
@@ -41,7 +46,7 @@ in {
             neo.disko = {
               enabled = true;
               mainDisk = "/dev/vda";
-              inherit biosBoot;
+              inherit biosBoot filesystem;
             };
             disko.imageBuilder.imageFormat = "qcow2";
             disko.devices.disk.main.imageSize = "12G";
@@ -50,7 +55,7 @@ in {
             # The image builder leaves the pool imported by its own VM (another
             # hostid, never exported), like disko's interactive VM. A real
             # install exports it before the first reboot.
-            boot.zfs.forceImportRoot = true;
+            boot.zfs.forceImportRoot = filesystem == "zfs";
             boot.loader.timeout = lib.mkForce 1;
             documentation.enable = false;
 
@@ -60,7 +65,7 @@ in {
               # wait for it keep multi-user from being reached.
               wantedBy = ["multi-user.target"];
               after = ["basic.target" "systemd-logind.service"];
-              path = with pkgs; [efibootmgr gnugrep gnused coreutils systemd];
+              path = with pkgs; [efibootmgr gnugrep gnused coreutils systemd util-linux];
               serviceConfig = {
                 Type = "oneshot";
                 StandardOutput = "tty";
@@ -73,6 +78,7 @@ in {
                 fail() { echo "NEO-BOOT-TEST check failed: $*"; ok=0; }
                 if [ -d /sys/firmware/efi ]; then fw=uefi; else fw=bios; fi
                 echo "NEO-BOOT-TEST firmware=$fw"
+                echo "NEO-BOOT-TEST root=$(findmnt -nvo FSTYPE /)"
                 current=""
                 if [ "$fw" = uefi ]; then
                   efibootmgr -v || true
@@ -104,7 +110,7 @@ in {
           })
         ];
       };
-    image = biosBoot: (mkSystem biosBoot).config.system.build.diskoImages;
+    image = args: (mkSystem args).config.system.build.diskoImages;
   in {
     packages.disko-boot-test = pkgs.writeShellApplication {
       name = "disko-boot-test";
@@ -112,8 +118,9 @@ in {
       text = ''
         # Host libraries built against another glibc break QEMU (as in just launch).
         unset LD_LIBRARY_PATH
-        hybrid=$(echo ${image true}/*.qcow2)
-        legacy=$(echo ${image false}/*.qcow2)
+        hybrid=$(echo ${image {}}/*.qcow2)
+        legacy=$(echo ${image {biosBoot = false;}}/*.qcow2)
+        ext4=$(echo ${image {filesystem = "ext4";}}/*.qcow2)
         work=$(mktemp -d "''${TMPDIR:-/tmp}/disko-boot-test.XXXXXX")
         trap 'rm -rf "$work"' EXIT
         failed=0
@@ -151,11 +158,14 @@ in {
 
         install -m600 ${pkgs.OVMF.variables} "$work/vars-hybrid.fd"
         install -m600 ${pkgs.OVMF.variables} "$work/vars-legacy.fd"
+        install -m600 ${pkgs.OVMF.variables} "$work/vars-ext4.fd"
         boot uefi "$hybrid" uefi "$work/vars-hybrid.fd" "firmware=uefi"
         # Same disk and firmware variables as the first boot.
         boot uefi-again "$work/uefi.qcow2" uefi "$work/vars-hybrid.fd" "booted-via-entry=yes"
         boot bios "$hybrid" bios - "firmware=bios"
         boot legacy "$legacy" uefi "$work/vars-legacy.fd" "firmware=uefi" "no BIOS boot partition"
+        boot ext4-uefi "$ext4" uefi "$work/vars-ext4.fd" "firmware=uefi" "root=ext4"
+        boot ext4-bios "$ext4" bios - "firmware=bios" "root=ext4"
         if [ "$failed" = 0 ]; then echo "all boots ok"; else echo "some boots FAILED"; exit 1; fi
       '';
     };

@@ -131,7 +131,7 @@ Design: [docs/design/plugin-instances.md](docs/design/plugin-instances.md).
 
 ## Disko, boot, backup, restore
 
-- **Disk layout** (`nix/modules/disko/`): EF02 (1M) + ESP (`/boot`) + ZFS `zroot` (`root` → `/`, `neo` → `/var/neo`, snapshotted).
+- **Disk layout** (`nix/modules/disko/`): EF02 (1M) + ESP (`/boot`) + ZFS `zroot` (`root` → `/`, `neo` → `/var/neo`, snapshotted), or with `disko.filesystem = "ext4"` one ext4 `/` (no snapshots, no ZFS backups). Gate ZFS-only code on the filesystem, not on `disko.enabled` alone.
 - **GRUB:** UEFI removable path from `core/base.nix`; `boot-install.sh` (grub `extraInstallCommands`) adds the BIOS install when the EF02 partition exists, a NixOS firmware entry and `startup.nsh`. It must never fail a switch: log and go on. Disks partitioned before EF02 existed stay UEFI-only, so never put the main disk into `boot.loader.grub.devices`. Boot changes need `just test-disko-boot`.
 - **`neo bootstrap`** (`cli/src/commands/bootstrap/`) is a wizard in front of `neo init` (`init_repo`) and `neo restore --data none` (`restore::remote::run`); it edits the streamproxy edge with `neo settings patch` ([bootstrap.md](docs/design/bootstrap.md)). Install changes belong in restore, not in bootstrap.
 - **Backup and restore share one destination model** (`services.backup.destinations.<name>`, `target` ssh|disk|store × `format` files|encrypted|zfs): backup in `nix/services/backup` (`backup.sh`), `neo restore` in `cli/src/commands/restore/` (`local/` on the installer, `remote.rs` = nixos-anywhere kexec + run local there), settings read by `cli/src/utils/backup/` (shared with `neo backup`). **Change both sides together.**

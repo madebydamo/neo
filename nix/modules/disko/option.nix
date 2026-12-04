@@ -1,8 +1,11 @@
 # Disko options for declarative disk setup.
-# mainDisk: 1M BIOS boot partition + 1G ESP (/boot) + ZFS pool (root + Neo data),
-# bootable on both UEFI and BIOS firmware (see boot-install.sh).
-# Root dataset (/) has no snapshots; neo dataset at neo.core.volumes.root has snapshots.
-# Additional disks get independent ZFS pools (snapshots disabled).
+# mainDisk: 1M BIOS boot partition + 1G ESP (/boot) + the system, bootable on
+# both UEFI and BIOS firmware (see boot-install.sh). The system is either
+#   zfs:  a ZFS pool (root + Neo data); the root dataset (/) has no snapshots,
+#         the neo dataset at neo.core.volumes.root has snapshots;
+#   ext4: one ext4 filesystem for / (Neo data is a plain folder, no snapshots).
+# Additional disks get one filesystem each of the same kind (ZFS: an
+# independent pool, snapshots disabled).
 {...}: {
   flake.modules.nixos.disko-options = {
     config,
@@ -22,10 +25,26 @@
               description = "The disk Neo installs onto. Everything on it is erased at install. Prefer the stable by-id name of the disk; short names like sda can change between boots.";
             };
 
+            # Only applied when the disk is partitioned (install, neo restore).
+            filesystem = mkOption {
+              type = types.enum ["zfs" "ext4"];
+              default = "zfs";
+              rank = 10;
+              description = "How Neo formats the disks at install. ZFS can take snapshots of all Neo data and roll back to them; plain ext4 is lighter on slow or small machines but has no snapshots. Changing it only takes effect when the server is installed again.";
+              ui = lib.neo.ui.mkUi {
+                label = "Disk format";
+                visibleWhen = "enabled";
+                choiceLabels = {
+                  zfs = "ZFS, with snapshots";
+                  ext4 = "ext4, plain and light";
+                };
+              };
+            };
+
             additionalDisks = mkOption {
               type = types.attrsOf types.str;
               default = {};
-              description = "Additional disks mapped to mountpoints (e.g. { \"/dev/sdb\" = \"/var/neo/DATA/Media\"; } or { \"/dev/mmcblk0\" = \"/var/neo\"; } to back volumes.root with its own pool for easy swap/backup). Each gets an independent ZFS pool (snapshots disabled). Datasets use canmount=noauto and fstab nofail so only systemd mounts them (no zfs-mount race) and a missing/slow disk does not enter emergency mode.";
+              description = "Additional disks mapped to mountpoints (e.g. { \"/dev/sdb\" = \"/var/neo/DATA/Media\"; } or { \"/dev/mmcblk0\" = \"/var/neo\"; } to back volumes.root with its own pool for easy swap/backup). With ZFS each gets an independent pool (snapshots disabled), with ext4 one ext4 filesystem. ZFS datasets use canmount=noauto and fstab nofail so only systemd mounts them (no zfs-mount race) and a missing/slow disk does not enter emergency mode.";
             };
 
             # Hybrid boot: a 1M BIOS boot partition before the ESP. Only takes
@@ -54,6 +73,7 @@
               type = types.str;
               default = "zroot";
               description = "Name of the main ZFS pool";
+              ui = lib.neo.ui.mkUi {visibleWhen = "filesystem=zfs";};
             };
 
             # Retention of the automatic snapshots of the Neo data dataset
@@ -85,6 +105,7 @@
               rank = 100;
               description = "Automatic snapshots of all Neo data and how many of each interval are kept. Older ones are deleted automatically; manual and pinned snapshots are never deleted.";
               ui = lib.neo.ui.mkUi {
+                visibleWhen = "filesystem=zfs";
                 group = lib.neo.ui.mkGroup {
                   id = "snapshots";
                   label = "Automatic snapshots";
