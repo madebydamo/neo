@@ -578,7 +578,31 @@ Build the site as a derivation and serve it with the host nginx on loopback, the
 
 ### Image built by the plugin
 
-See [portrait](https://github.com/madebydamo/portrait): build an OCI image with `nix2container` in `perSystem.packages`, load it with a oneshot unit `"${name}-image"` before `docker-${name}`, straight under the copy's own name (`${image.copyTo}/bin/copy-to docker-daemon:${name}:${image.imageTag}`), so each copy of the plugin cleans up only its own images. Then `mkContainerDefinitions { ${name} = "${name}:${builtins.unsafeDiscardStringContext image.imageTag}"; extraUnits = ["${name}-image"]; }`.
+Build the image with `nix2container` and declare it in `neo.core.images`; Neo loads it ([design](design/nix-images.md)). Neo pins nix2container: NixOS modules get it as the module argument `nix2container`, `perSystem` as the argument of the same name. Do not add your own `nix2container` input, and do not use `dockerTools` (the helper refuses it: every load would copy the whole image).
+
+```nix
+{...}: {
+  neoPlugin.modules.myapp = {config, lib, pkgs, plugin, nix2container, ...}: let
+    name = plugin.name "myapp";
+    cfg = config.neo.services.${name};
+  in {
+    # option.nix: lib.neo.mkContainerDefinitions { ${name} = config.neo.core.images.${name}.ref; }
+    config = lib.mkIf cfg.enabled {
+      neo.core.images.${name}.image = nix2container.buildImage {
+        inherit name;
+        config.Cmd = ["${myPkg}/bin/myapp"];
+      };
+      virtualisation.oci-containers.containers.${name}.image = cfg.containers.${name};
+    };
+  };
+}
+```
+
+- The key of `neo.core.images` is the Docker repository: use `plugin.name`, so each copy of the plugin has its own (`neo-plugin-instances` checks it). `ref` is `"<name>:<tag>"`, the tag is the image's content hash.
+- Several containers may run one `ref`; it is loaded once.
+- Neo loads the image in each container's start (one lock per image, nothing to do when it is there) and removes its older tags afterwards. During a switch it copies new images **before** it stops anything, so the app stays up during the copy and the switch only restarts the container.
+- No loader unit of your own, nothing in `extraUnits` for it. The old shape (a oneshot `"${name}-image"` that `docker-${name}` requires) can miss a new image during a switch and leaves the container on `No such image`; a container that runs a Nix-built image that is not in `neo.core.images` gets a build warning.
+- The docker updater never tries to pull these images.
 
 ### Host packages or extra inputs
 
@@ -723,7 +747,7 @@ curl -sk -m 20 -D - -o /dev/null "https://myapp.<domain>/"                # 302 
 | Plugin | Patterns worth copying |
 |--------|------------------------|
 | [highsea.neo](https://github.com/madebydamo/highsea.neo) | Many services in one plugin; every service has `option`/`default`/`swag`/`skills`; an extra flake input (`declarr`) used as a host package through `inputs.declarr.packages.${pkgs.stdenv.hostPlatform.system}`; one service reading other services' options (`config.neo.services.sonarr.apiKey or …`) to wire them together; a native service declared with `mkSystemdUnits`; Jellyfin with `/dev/dri` and the media volume |
-| [portrait](https://github.com/madebydamo/portrait) | Rust server and OCI image built by the plugin (`nix2container`, `perSystem.packages`), pulled into NixOS modules with `withSystem`; a oneshot that loads the image before `docker-portrait-server`, listed in `extraUnits`; `mkVpnOptions` for outbound traffic; `auth.enabled = false` for a public site |
+| [portrait](https://github.com/madebydamo/portrait) | Rust server and OCI image built by the plugin (`nix2container`, `perSystem.packages`), pulled into NixOS modules with `withSystem` (still a oneshot loader unit: new plugins declare the image in `neo.core.images` instead, see Image built by the plugin); `mkVpnOptions` for outbound traffic; `auth.enabled = false` for a public site |
 | Neo's own `nix/services/` | `vikunja` (native module in appdata), `paperless` (database sidecars, secrets with assertions), `syncthing` (setup unit, protocol ports), `nextcloud` / `collabora` (setup units), `backup` (timer units) |
 
 ## See also

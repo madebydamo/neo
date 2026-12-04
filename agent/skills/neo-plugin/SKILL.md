@@ -56,6 +56,7 @@ Each one is enforced by a check or breaks something an operator relies on.
 - **Access follows the defaults.** `ingress`, `auth.enabled` (from `mkReverseProxyOptions`) and `sso` (`lib.neo.mkSsoOption`, for an app that can sign in with OIDC through `neo.services.tinyauth.oidcClients`) follow the operator's Default access; pass `ingress` / `auth.enabled` to `mkReverseProxyOptions` only when the app must not follow. Name the app's own accounts in `mkServiceMeta { ownLogin = "…"; }` (null when it has none). A port opened outside SWAG (firewall or a published container port) needs `neo.exposure.ports.<id> = { port; protocol; label; service; login; }`.
 - **Defaults from other settings** (server name, domain, the app's subdomain) use `lib.neo.mkInheritedOption { from = "core.hostname"; default = …; }`, never `nullOr` + "Empty uses …"; an empty value meaning "off" keeps `nullOr` with `ui.emptyMeans`.
 - **Every unit listed.** `mkContainerDefinitions { ${name} = "<image:tag>"; extraUnits = [...]; timerUnits = [...]; }`, or `mkSystemdUnits` for native services. Post-start configuration is `lib.neo.mkSetupService`, listed in `extraUnits`.
+- **Self-built images through Neo.** Build with the `nix2container` module argument (Neo's pin, no own input, no `dockerTools`), declare `neo.core.images.${name}.image = …`, run `config.neo.core.images.${name}.ref` on the containers. No loader unit of your own: Neo loads it at each start and copies it before a switch stops anything (`PLUGIN-DEVELOPMENT.md` → Image built by the plugin).
 - **Everything under `config = lib.mkIf cfg.enabled { ... }`.**
 - **Texts for non-technical operators.** `mkServiceMeta { tagline; description; notes; replaces; privacy; license; }` and option descriptions say what the person gets, in plain words; technical detail in `notes` or Nix comments; `ui.label` on non-obvious keys; plumbing in `ui.groups.advanced` or `internal = true`. Rules: `PLUGIN-DEVELOPMENT.md` → Texts for the web UI.
 - **Be honest about licenses.** `license = { spdx; url; }` for the upstream project; `openSource = false` + `note` when the image contains closed code or the service needs a closed server.
@@ -88,7 +89,8 @@ Done means: units active, internal OK, public health 200, UI 302 to tinyauth, no
 | Message (excerpt) | Fix |
 |-------------------|-----|
 | `This plugin cannot be added twice: these names do not go through plugin.name` | Replace the listed literals with `name` / `plugin.name "…"` |
-| `images: … (the same image name in every copy …)` | Load self-built images as `"${name}:<tag>"` |
+| `images: … (the same image name in every copy …)` / `neo.core.images: …` | Key self-built images by `name` (`neo.core.images.${name}`) |
+| `Containers … run an image built with Nix that is not declared in neo.core.images` | Declare the image in `neo.core.images`, run its `ref`, delete the plugin's loader unit |
 | `Setup units built with lib.neo.mkSetupService are not listed …` | Add the unit to `extraUnits` (or `mkSystemdUnits`) in `option.nix`, define it inside `mkIf cfg.enabled` |
 | `a secret placeholder would be used literally in …` | Move the secret from `environment`/script to `neo.core.secrets.containerEnv` or `.templates` |
 | `The option 'neo.services.<x>.<y>' does not exist` | Option renamed/removed, or the file declaring it is not `git add`ed |

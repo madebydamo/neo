@@ -16,6 +16,7 @@
   neoLib = config.flake.lib;
   neoModules = [config.flake.nixosModules.default config.flake.nixosModules.base];
   neoNixpkgs = inputs.nixpkgs;
+  neoNix2container = inputs.nix2container;
 in {
   flake.flakeModules.plugin = {
     config,
@@ -70,6 +71,7 @@ in {
       sets = {
         "neo.services" = c: c.neo.services;
         "containers" = c: c.virtualisation.oci-containers.containers;
+        "neo.core.images" = c: c.neo.core.images;
         "systemd.services" = c: c.systemd.services;
         "systemd.timers" = c: c.systemd.timers;
         "users.users" = c: c.users.users;
@@ -82,9 +84,9 @@ in {
         if lib.length parts == 2
         then lib.concatStrings parts
         else null;
-      # Images the plugin builds itself (nix2container, dockerTools) are tagged with a
-      # Nix hash and loaded by the plugin. Their name must carry the prefix: copies
-      # that share a name remove each other's image when they clean up old builds.
+      # Images the plugin builds itself (neo.core.images, or an old loader of its
+      # own) are tagged with a Nix hash. Their name must carry the prefix: copies
+      # that share a name remove each other's old tags.
       # Images pulled from a registry may be shared.
       containers = double.virtualisation.oci-containers.containers;
       ownContainers = lib.subtractLists (lib.attrNames base.virtualisation.oci-containers.containers) (lib.attrNames containers);
@@ -142,7 +144,14 @@ in {
         # Hosts that predate plugin instances import this.
         nixosModules.default = module {id = "default";};
       };
-      perSystem = {pkgs, ...}: {
+      perSystem = {
+        pkgs,
+        system,
+        ...
+      }: {
+        # Neo's nix2container pin for images the plugin builds (neo.core.images).
+        # NixOS modules get the same as the module argument `nix2container`.
+        _module.args.nix2container = lib.mkDefault neoNix2container.packages.${system}.nix2container;
         checks = lib.optionalAttrs (prefixable && config.neoPlugin.modules != {}) {
           neo-plugin-instances = instanceCheck pkgs;
         };
