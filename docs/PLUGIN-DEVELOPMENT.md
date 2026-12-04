@@ -587,14 +587,18 @@ Build the image with `nix2container` and declare it in `neo.core.images`; Neo lo
     cfg = config.neo.services.${name};
   in {
     # option.nix: lib.neo.mkContainerDefinitions { ${name} = config.neo.core.images.${name}.ref; }
-    # Outside mkIf: the default of containers.${name} reads the ref also while the service is off.
-    neo.core.images.${name}.image = nix2container.buildImage {
-      inherit name;
-      config.Cmd = ["${myPkg}/bin/myapp"];
-    };
-    config = lib.mkIf cfg.enabled {
-      virtualisation.oci-containers.containers.${name}.image = cfg.containers.${name};
-    };
+    config = lib.mkMerge [
+      {
+        # Outside mkIf: the default of containers.${name} reads the ref also while the service is off.
+        neo.core.images.${name}.image = nix2container.buildImage {
+          inherit name;
+          config.Cmd = ["${myPkg}/bin/myapp"];
+        };
+      }
+      (lib.mkIf cfg.enabled {
+        virtualisation.oci-containers.containers.${name}.image = cfg.containers.${name};
+      })
+    ];
   };
 }
 ```
