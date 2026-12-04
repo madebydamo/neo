@@ -6,7 +6,8 @@
 # keep running during the copy and the switch only restarts them.
 #
 # It never fails the switch: an image it cannot load is loaded again by the
-# container's own start (neo-image-load start).
+# container's own start. It removes nothing: the old containers still run on
+# the old tags (neo-image-cleanup removes them after the switch).
 #
 # Env: NEO_IMAGE_LIST (lines "NAME TAG COPY_TO"), NEO_IMAGE_JOBS (parallel
 # copies), NEO_IMAGE_TIMEOUT (per image, timeout(1) syntax).
@@ -24,7 +25,7 @@ fi
 
 preload() {
   local rc=0
-  timeout "$NEO_IMAGE_TIMEOUT" neo-image-load preload "$1" "$2" "$3" || rc=$?
+  timeout "$NEO_IMAGE_TIMEOUT" neo-image-load "$1" "$2" "$3" || rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "neo-images: warning: could not preload $1:$2 (exit $rc); the container loads it when it starts"
   fi

@@ -1,27 +1,33 @@
-# Images a plugin builds with Nix (docs/design/nix-images.md).
+# Images built with Nix, one per container (docs/design/nix-images.md).
 #
-#   neo.core.images.${name}.image = nix2container.buildImage { … };
-#   virtualisation.oci-containers.containers.<c>.image = config.neo.core.images.${name}.ref;
+#   neo.core.containerImages.<container> = nix2container.buildImage {
+#     name = plugin.name "<service>";   # the Docker repository
+#     …
+#   };
 #
-# Declare the image outside `mkIf cfg.enabled`: the container option's default
-# reads its ref also while the service is off. Only images that a container
-# runs are built, loaded and preloaded.
+# Set it inside `mkIf cfg.enabled`, next to the container, like
+# neo.core.containerDirs. Neo then sets the container's `image` to
+# "<name>:<tag>" (the tag is the image's content hash) and `pull = "never"`.
+# The container does not set `image` itself; mkContainerDefinitions lists it
+# with `null` (a unit, no image setting).
 #
-# The attribute name is the Docker repository (use plugin.name). For every
-# container whose image is a declared `ref`, Neo:
+# For every such container, Neo:
 #
-# - loads the image in the container's preStart (neo-image-load start), from
-#   the same generation as the container, under one lock per image, and
-#   removes the image's older tags afterwards. Every start retries a failed
-#   load; nothing depends on unit ordering (card #132: a separate loader unit
-#   could stay active on the old generation's script);
+# - loads the image in the container's preStart (neo-image-load), from the
+#   same generation as the container, under one lock per image name. Every
+#   start retries a failed load; nothing depends on unit ordering (card #132:
+#   a separate loader unit could stay active on the old generation's script);
 # - copies new images before the switch stops anything, in a pre-switch check
 #   (neo-image-preload), so the old containers run during the copy. It never
 #   fails the switch;
-# - sets pull = "never" and stopIfChanged = false: the image is local, and a
-#   changed container is restarted after the activation instead of being
-#   stopped before it, so it is down only for its own stop and start;
-# - leaves the image out of the docker updater's pulls (docker-updater).
+# - sets stopIfChanged = false: a changed container is restarted after the
+#   activation instead of being stopped before it, so it is down only for its
+#   own stop and start;
+# - removes the other tags of each image name once the switch has restarted
+#   the containers (neo-image-cleanup). Loads never remove anything.
+#
+# Containers that share one image are loaded once. One image name in one
+# system is one image: two different images under one name are an error.
 #
 # nix2container comes from Neo's own pin, as the module argument
 # `nix2container` (and the perSystem argument of flakeModules.plugin).
@@ -32,94 +38,67 @@
     pkgs,
     ...
   }: let
-    cfg = config.neo.core.images;
+    cfg = config.neo.core.containerImages;
     system = pkgs.stdenv.hostPlatform.system;
+
+    # container → { name; tag; copyTo; ref; }. Name and tag without string
+    # context: they are Docker names, and the image reaches the system closure
+    # through copyTo.
+    images = lib.mapAttrs (container: image:
+      if image ? copyTo && image ? imageTag && image ? imageName
+      then rec {
+        name = builtins.unsafeDiscardStringContext image.imageName;
+        tag = builtins.unsafeDiscardStringContext image.imageTag;
+        ref = "${name}:${tag}";
+        copyTo = lib.getExe image.copyTo;
+      }
+      else throw "neo.core.containerImages.${container} is not a nix2container image: build it with nix2container.buildImage (the `nix2container` module argument).")
+    cfg;
+
+    # One line per image name: "NAME TAG COPY_TO".
+    byName = lib.groupBy (i: i.name) (lib.attrValues images);
+    imageList = pkgs.writeText "neo-images.list" (lib.concatMapStrings (is: let
+      i = lib.head is;
+    in "${i.name} ${i.tag} ${i.copyTo}\n") (lib.attrValues byName));
+    conflicts = lib.filterAttrs (_: is: lib.length (lib.unique (map (i: i.tag) is)) > 1) byName;
 
     load = pkgs.writeShellApplication {
       name = "neo-image-load";
-      runtimeInputs = [pkgs.coreutils pkgs.docker pkgs.findutils pkgs.gnugrep pkgs.util-linux];
+      runtimeInputs = [pkgs.coreutils pkgs.docker pkgs.util-linux];
+      runtimeEnv.NEO_IMAGE_STATE = "/run/neo/images";
       text = builtins.readFile ./image-load.sh;
     };
-
-    # ref → { name; tag; copyTo; }
-    byRef = lib.mapAttrs' (name: img:
-      lib.nameValuePair img.ref {
-        inherit name;
-        tag = builtins.unsafeDiscardStringContext img.image.imageTag;
-        copyTo = lib.getExe img.image.copyTo;
-      })
-    cfg;
-
-    containers = config.virtualisation.oci-containers.containers;
-    usesNixImage = c: byRef ? ${c.image};
-    nixContainers = lib.filterAttrs (_: usesNixImage) containers;
-
-    # Same rule as neo-plugin-instances: a tag that is a Nix store hash.
-    nixTagged = image: builtins.match ".*:[0-9a-z]{32}" image != null;
-    undeclared = lib.attrNames (lib.filterAttrs (_: c: nixTagged c.image && !usesNixImage c) containers);
-
-    # Only images a container runs: a plugin declares its image also while the
-    # service is off (the container option's default reads its ref), and such
-    # an image is neither built nor copied.
-    usedRefs = lib.unique (lib.mapAttrsToList (_: c: c.image) nixContainers);
-    preloadList = pkgs.writeText "neo-image-preload.list" (lib.concatMapStrings (ref: let
-      i = byRef.${ref};
-    in
-      lib.optionalString cfg.${i.name}.preload "${i.name} ${i.tag} ${i.copyTo}\n")
-    usedRefs);
 
     preload = pkgs.writeShellApplication {
       name = "neo-image-preload";
       runtimeInputs = [load pkgs.coreutils pkgs.docker];
       runtimeEnv = {
-        NEO_IMAGE_LIST = preloadList;
+        NEO_IMAGE_LIST = imageList;
         NEO_IMAGE_JOBS = "2";
         NEO_IMAGE_TIMEOUT = "30m";
       };
       text = builtins.readFile ./image-preload.sh;
     };
+
+    cleanup = pkgs.writeShellApplication {
+      name = "neo-image-cleanup";
+      runtimeInputs = [pkgs.coreutils pkgs.docker pkgs.gnugrep pkgs.util-linux];
+      runtimeEnv = {
+        NEO_IMAGE_LIST = imageList;
+        NEO_IMAGE_STATE = "/run/neo/images";
+      };
+      text = builtins.readFile ./image-cleanup.sh;
+    };
   in {
-    options.neo.core.images = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.submodule ({
-        name,
-        config,
-        ...
-      }: {
-        options = {
-          image = lib.mkOption {
-            type = lib.types.package;
-            description = "The image, built with nix2container (the `nix2container` module argument).";
-          };
-          ref = lib.mkOption {
-            type = lib.types.str;
-            readOnly = true;
-            default =
-              if config.image ? copyTo && config.image ? imageTag
-              # Without string context: the image reaches the system closure
-              # through the loader, and refs are attribute names in byRef.
-              then "${name}:${builtins.unsafeDiscardStringContext config.image.imageTag}"
-              else throw "neo.core.images.${name}.image is not a nix2container image: build it with nix2container.buildImage (the `nix2container` module argument).";
-            defaultText = lib.literalExpression ''"<name>:''${image.imageTag}"'';
-            description = "The image reference for the containers that run it.";
-          };
-          preload = lib.mkOption {
-            type = lib.types.bool;
-            default = true;
-            description = "Copy the image during a switch before the old containers stop.";
-          };
-        };
-      }));
+    imports = [
+      (lib.mkRemovedOptionModule ["neo" "core" "images"] "Set the image on the container instead: neo.core.containerImages.<container> = nix2container.buildImage { name = plugin.name \"<service>\"; … }, inside mkIf cfg.enabled, and list the container with null in mkContainerDefinitions (docs/design/nix-images.md).")
+    ];
+
+    options.neo.core.containerImages = lib.mkOption {
+      type = lib.types.attrsOf lib.types.package;
       default = {};
       internal = true;
-      description = "Images built with Nix, loaded into Docker by Neo (docs/design/nix-images.md).";
-    };
-
-    # Only the containers that run a declared image; set from inside each
-    # container, since the list of containers cannot depend on itself.
-    options.virtualisation.oci-containers.containers = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.submodule ({config, ...}: {
-        config.pull = lib.mkIf (byRef ? ${config.image}) "never";
-      }));
+      description = "Images built with nix2container, by container name. Neo sets the container's image and loads it into Docker (docs/design/nix-images.md).";
     };
 
     config = lib.mkMerge [
@@ -131,29 +110,46 @@
         assertions =
           lib.mapAttrsToList (name: _: {
             assertion = builtins.match "[a-z0-9]+([._-][a-z0-9]+)*" name != null;
-            message = "neo.core.images.${name}: the name is a Docker repository: lower-case letters, digits and . _ - between them.";
+            message = "neo.core.containerImages: the image name ${name} is a Docker repository: lower-case letters, digits and . _ - between them.";
           })
-          cfg;
-
-        systemd.services = lib.mapAttrs' (cname: c: let
-          i = byRef.${c.image};
-        in
-          lib.nameValuePair "docker-${cname}" {
-            preStart = lib.mkOrder 800 "${lib.getExe load} start ${i.name} ${i.tag} ${i.copyTo}";
-            stopIfChanged = false;
+          byName
+          ++ lib.mapAttrsToList (name: is: {
+            assertion = false;
+            message = "neo.core.containerImages: two different images are named ${name} (${lib.concatMapStringsSep ", " (i: i.ref) is}). Give each image its own name.";
           })
-        nixContainers;
+          conflicts;
 
-        system.preSwitchChecks.neo-images = lib.mkIf (usedRefs != []) "${lib.getExe preload} \"$@\" || true";
+        virtualisation.oci-containers.containers =
+          lib.mapAttrs (_: i: {
+            image = i.ref;
+            pull = "never";
+          })
+          images;
+
+        systemd.services =
+          lib.mapAttrs' (container: i:
+            lib.nameValuePair "docker-${container}" {
+              preStart = lib.mkOrder 800 "${lib.getExe load} ${i.name} ${i.tag} ${i.copyTo}";
+              stopIfChanged = false;
+            })
+          images
+          // {
+            # Runs again whenever the list changes, after the switch has
+            # restarted the containers (After=: a start waits for their jobs).
+            neo-image-cleanup = {
+              description = "Remove old versions of the images built with Nix";
+              wantedBy = ["multi-user.target"];
+              after = ["docker.service"] ++ map (c: "docker-${c}.service") (lib.attrNames images);
+              serviceConfig = {
+                Type = "oneshot";
+                RemainAfterExit = true;
+                ExecStart = lib.getExe cleanup;
+              };
+            };
+          };
+
+        system.preSwitchChecks.neo-images = "${lib.getExe preload} \"$@\" || true";
       })
-
-      {
-        warnings = lib.optional (undeclared != []) (
-          "Containers ${lib.concatStringsSep ", " undeclared} run an image built with Nix that is not declared in neo.core.images. "
-          + "Declare it there and drop the plugin's own loader: the loader shapes plugins use load the image while the app is down, "
-          + "and a separate loader unit can miss a new image (docs/design/nix-images.md)."
-        );
-      }
     ];
   };
 }

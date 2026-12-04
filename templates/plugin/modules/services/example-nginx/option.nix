@@ -4,7 +4,6 @@
 # Every file under modules/ is auto-imported (import-tree). Do not `imports` siblings.
 {...}: {
   neoPlugin.modules.example-nginx-option = {
-    config,
     lib,
     plugin,
     ...
@@ -38,11 +37,10 @@
               subdomain = name;
               auth.publicPaths = ["^/health$"];
             }
-            # The image is the ref of the image built in image.nix
-            # ("<name>:<content hash>"). The operator can still replace it
-            # with a registry image in settings; Neo then treats it as one.
+            # null: the image is built in image.nix (neo.core.containerImages),
+            # so the container gets its unit but no image setting.
             // lib.neo.mkContainerDefinitions {
-              ${name} = config.neo.core.images.${name}.ref;
+              ${name} = null;
             }
             // lib.neo.mkServiceMeta {
               category = "Utilities";

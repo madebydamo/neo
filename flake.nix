@@ -31,7 +31,7 @@
     };
 
     crane.url = "github:ipetkov/crane";
-    # Builds the OCI images of plugins (neo.core.images). Pinned here so every
+    # Builds the OCI images of plugins (neo.core.containerImages). Pinned here so every
     # plugin and its loader use one version (docs/design/nix-images.md).
     nix2container = {
       url = "github:nlewo/nix2container";

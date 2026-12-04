@@ -1,6 +1,6 @@
 # Images built with Nix (proposal)
 
-Status: steps 1 and 2 done (2026-12-04): `nix/modules/core/images.nix`, check `nix-images`, the template example `templates/plugin/modules/services/example-nginx`. Plugins migrate per the table below. Origin: kanban cards #132 and #140.
+Status: steps 1 and 2 done (2026-12-04): `nix/modules/core/images.nix`, check `nix-images`, the template example `templates/plugin/modules/services/example-nginx`. Revised the same day after card #214 (see "Revision"). Plugins migrate per the table below. Origin: kanban cards #132 and #140.
 
 ## Problem
 
@@ -41,63 +41,58 @@ Not a goal: zero downtime for the restart itself (see "Later").
 
 ## Design
 
-### 1. Declaration: `neo.core.images.<name>`
+### 1. Declaration: `neo.core.containerImages.<container>`
 
 ```nix
 # in a plugin module
 let
   name = plugin.name "kanban";
 in {
-  neo.core.images.${name}.image = kanbanImage;   # nix2container image
-
-  neo.services.${name} = ... // lib.neo.mkContainerDefinitions {
-    ${name} = config.neo.core.images.${name}.ref;  # "<name>:<tag>"
+  # option.nix: lib.neo.mkContainerDefinitions { ${name} = null; }
+  config = lib.mkIf cfg.enabled {
+    neo.core.containerImages.${name} = nix2container.buildImage {
+      inherit name;   # the Docker repository
+      …
+    };
+    virtualisation.oci-containers.containers.${name} = { volumes = …; };  # no image
   };
-
-  virtualisation.oci-containers.containers.${name}.image = cfg.containers.${name};
 }
 ```
 
-Options (`nix/modules/core/images.nix`):
+`neo.core.containerImages` is keyed by container, like
+`neo.core.containerDirs`. The value is a `nix2container` image (has
+`copyTo`); anything else is an eval error that names the nix2container
+builder.
 
-| Option | Type | Meaning |
-|---|---|---|
-| `image` | package | A `nix2container` image (has `copyTo`). Anything else is an eval error that names the nix2container builder. |
-| `ref` | read-only str | `"<name>:<tag>"`. Tag = the image's content hash (`imageTag`). |
-| `preload` | bool, default `true` | Load during the switch, before units stop (section 3). |
+For each entry Neo sets on the container `image = "<name>:<tag>"` (name =
+the image's `imageName`, tag = its content hash `imageTag`, both without
+string context) and `pull = "never"`. The plugin sets no `image`: a second
+definition is a conflict error, so a half migration cannot go unnoticed.
 
-The attribute name is the Docker repository. Plugins use `plugin.name`, so
+The image's name is the Docker repository. Plugins use `plugin.name`, so
 instances do not share a repository (the `neo-plugin-instances` check already
-catches a missing prefix).
+catches a missing prefix). Several containers may run one image; it is loaded
+once (TMR: collector, pruner and reporter). Two different images under one
+name in one system are an assertion error.
 
-Several containers may use one `ref`. The image is then loaded once (TMR:
-collector, pruner and reporter).
+The entry sits inside `mkIf cfg.enabled`, next to the container: a disabled
+service has no container and no image, so nothing is built.
 
-Only images that a container runs are built, loaded and preloaded. A plugin
-declares its image outside `mkIf cfg.enabled`, because the default of
-`containers.<c>` reads the `ref` also while the service is off.
-
-The container option stays a normal string. If the operator overrides
-`containers.<c>` with a registry image, the container no longer matches a
-`ref` and Neo adds nothing to it.
+`mkContainerDefinitions` takes `null` for such a container: it gets its unit
+in `systemdUnits` but no `containers.<c>` image option. There is no other
+version to choose (a pinned hash would go stale with the next build), and the
+docker updater, which reads those options, leaves the container alone.
 
 ### 2. Load in each container's `preStart` (the guarantee)
 
-For every container whose `image` equals a declared `ref`, Neo adds to
+For every container in `neo.core.containerImages`, Neo adds to
 `docker-<c>`:
 
-- `preStart`: `neo-image-load <name> <tag>` from **the same generation** as
-  the container. It takes `flock /run/neo/images/<name>.lock`, returns at once
-  if `docker image inspect <ref>` succeeds, else copies with
+- `preStart`: `neo-image-load <name> <tag> <copyTo>` from **the same
+  generation** as the container. It takes `flock /run/neo/images/<name>.lock`,
+  returns at once if `docker image inspect <ref>` succeeds, else copies with
   `copy-to docker-daemon:<name>:<tag>` (only the blobs Docker does not have).
-- After a successful load or skip: remove the other tags of `<name>` that no
-  container uses (`docker rmi` without `-f`; a tag still in use stays, the
-  next start or the GC takes it). The tag of the last preload
-  (`/run/neo/images/<name>.next`) is kept too, until a container of that tag
-  starts (which deletes the file) and at most an hour: an old-generation
-  container that restarts while a switch preloads must not delete the new
-  image.
-- `pull = "never"` on the container: Docker never asks a registry for it.
+  It never removes an image (section 3b).
 - `stopIfChanged = false`: a changed container is restarted after the
   activation, not stopped before it and started after it. It is down only for
   its own stop and start, not for the whole activation (the 19 s window of
@@ -122,12 +117,11 @@ The script:
 
 - Runs for the actions `switch` and `test`. For `boot` and `dry-activate` it
   does nothing (the preStart loads after the reboot).
-- Loads every declared image with `preload = true` through the same
-  `neo-image-load` (same lock, same skip). An unchanged image costs one
+- Loads every image of the new system through the same `neo-image-load`
+  (same lock, same skip). An unchanged image costs one
   `docker image inspect`.
 - Loads at most 2 images at a time, each under `timeout 30m`.
-- Does no cleanup: the old containers still run on the old tags. It writes
-  `<name>.next`.
+- Does no cleanup: the old containers still run on the old tags.
 - **Never fails the switch.** A failed or timed-out load logs a warning and
   goes on; the container's preStart tries again (like `boot-install.sh`).
 - Prints one line per image: `neo-images: kanban-agent loaded in 164 s (apps
@@ -144,10 +138,29 @@ preStart: correct, only slower.
 Disk: during a switch the old and the new tag both exist. With nix2container
 only the changed blobs take extra space.
 
+### 3b. Cleanup after the switch
+
+`neo-image-cleanup.service` (oneshot, `RemainAfterExit`, wanted by
+`multi-user.target`, `After=` every `docker-<c>` of a Nix image) reads the
+system's image list. Its script changes with every new tag, so each switch
+restarts it, and its start waits for the containers' restart jobs. For each
+image name it removes every tag except the current one, under the image's
+load lock, with `docker rmi` without `-f`: a tag a container still runs stays
+until a later run. It never fails (a switch must not fail on cleanup).
+
+Cleanup happens in one place, once per generation, with the generation's own
+list. A load never removes anything, so an old-generation container that
+restarts during a preload cannot delete the new image, and no state file or
+time window is needed.
+
+Names that leave the system (a plugin removed) keep their last tag; the
+docker ledger GC removes it like any other unused image.
+
 ### 4. Updater, ledger, GC
 
-- `docker-updater` leaves declared `ref`s out of the pull plan (no more "pull
-  access denied"), but keeps them in `NEO_KEEP_REFS`.
+- `docker-updater` never sees these containers (no image option, see
+  `mkContainerDefinitions` `null`), so no more "pull access denied"; their
+  images are in `NEO_KEEP_REFS` like every container image.
 - The ledger records them with `digest = null` (already supported: not
   pullable). Rollback by time to such a version works while the tag is still
   local; else the matching system generation brings it back.
@@ -157,16 +170,18 @@ only the changed blobs take extra space.
 
 ### 5. Checks
 
-- Flake check `nix-images` (eval): every container with a Nix-hash tag
-  (`<repo>:<32 chars>`, the rule `neo-plugin-instances` already uses) has a
-  matching `neo.core.images` entry. First a **warning** (plugins migrate), an
-  error from the next release on.
-- Flake check `nix-images` also holds the eval tests (loader, `pull`,
-  `stopIfChanged` on two containers that share an image, nothing on a
-  container overridden with a registry image, the pre-switch check, the
-  warning, a `dockerTools` image refused) and script tests with a fake
-  `docker` (one load for two containers that start together, skip, cleanup
-  rules, `.next`, preload never fails and skips `boot`).
+Flake check `nix-images`:
+
+- Eval: an image on two containers sets their `image`, `pull`, the loader and
+  `stopIfChanged`; a registry container and a container with its own loader
+  (an image string with string context, the #214 case) get nothing and still
+  evaluate; the pre-switch check and the cleanup unit (after the containers)
+  are there; the list has one line per image; a `dockerTools` image, two
+  images under one name and the removed `neo.core.images` are refused.
+- Scripts with a fake `docker`: one load for two containers that start
+  together, skip, a load removes nothing, cleanup keeps the current tag, tags
+  in use and other names and never fails, preload never fails and skips
+  `boot`.
 
 ### 6. VM test (2026-12-04)
 
@@ -201,10 +216,29 @@ started by the switch. In the test, `imgtest-b` (restarted by hand during the
 preload) kept running image C after the switch to D, until its next restart.
 
 This is a NixOS race, not a new one, and it hits every unit. Here the result
-is mild: the container runs the previous version, whose tag stays (it is in
-use); nothing fails. A restart that waits on the image lock is "activating"
-and is restarted by the switch; only a unit that is stopping at the moment of
-the list is missed.
+is mild: the container runs the previous version, whose tag stays (cleanup
+keeps a tag in use); nothing fails.
+
+## Revision (card #214)
+
+The first version (commit 9f9ba574) declared images by name in
+`neo.core.images.<name>` and matched containers to them by their image
+string: a container whose `image` equalled a declared `ref` got the loader.
+To find them, Neo extended the type of every OCI container with an attribute
+lookup on its image. A plugin with its own loader builds its ref from
+`imageTag`, which carries string context, and Nix refuses such a string as an
+attribute name: meilen failed to evaluate (card #214). The match was implicit
+too: it forced the image outside `mkIf`, and old loaders were found by
+guessing from the tag shape.
+
+The cleanup also ran in every container start. An old container restarting
+during a preload could delete the new image, so the preload left a
+`<name>.next` file that protected a tag for up to an hour.
+
+Now the binding is explicit (`containerImages.<container>`, no lookup on
+image strings, no hook on other containers), and cleanup runs once after the
+switch (3b), with no state file. The VM results in section 6 were measured
+with the first version; the load and preload paths are unchanged.
 
 ## Building the image
 
@@ -230,13 +264,15 @@ together.
 | 1 | Neo | `nix2container` input and its `perSystem` argument in `flakeModules.plugin`; `nix/modules/core/images.nix`, `neo-image-load` (`.sh` + `writeShellApplication`), preSwitch check, updater plan, check as warning. |
 | 2 | Neo docs | `docs/PLUGIN-DEVELOPMENT.md` "Image built by the plugin" (replace the loader unit), `docs/LIB.md`, `agent/skills/neo-plugin`, `templates/plugin` (`example-nginx`). Done. portrait itself migrates like the other plugins. |
 | 3 | company_kanban | 3 images: board, agent, workbench. Delete the loader units, their `Requires=`, and drop them from `extraUnits`. |
-| 4 | TMR | 5 units → declare once per image; collector, pruner, reporter share one `ref`. |
+| 4 | TMR | 5 units → declare once per image; collector, pruner, reporter share one image. |
 | 5 | simap, unitree, vbsg-viewer, docmost (×2), hermes sidecar (×2) | Same. docmost and unitree move from the stream to nix2container in the same step. |
 | 6 | VBSG KPI, Biel crawler, VBSG_3DViewer, 3DViewer | Replace the `_lib/load-image.nix` forks with the helper. Biel to nix2container. |
-| 7 | Neo | The check becomes an error. |
+| 7 | Neo | Remove the old loaders' mention from the docs once no plugin has one. |
 
-Per plugin: delete the loader unit and its file, declare the image, point the
-container at `ref`. Bump the plugin's `neo` input to step 1 first.
+Per plugin: delete the loader unit and its file, set the image in
+`neo.core.containerImages.<container>` inside `mkIf`, put `null` for the
+container in `mkContainerDefinitions` and remove its `image`. Bump the
+plugin's `neo` input to the revision of card #214 first.
 
 Check on brugg and meilen after each plugin: `systemctl list-units --all
 "*-image.service"` is empty for it, the switch log shows `neo-images: …`, and

@@ -26,10 +26,10 @@
   }:
     with lib; let
       cfg = config.neo.services."docker-updater";
-      # Images built with Nix (neo.core.images) are loaded from the store, never
-      # pulled; they stay in the keep set below.
-      nixRefs = mapAttrsToList (_: i: i.ref) config.neo.core.images;
-      containers = filter (c: !(elem c.image nixRefs)) (neo.getAllContainers config);
+      # Images built with Nix (neo.core.containerImages) have no image setting
+      # (mkContainerDefinitions null), so they are not here and never pulled;
+      # they stay in the keep set below.
+      containers = neo.getAllContainers config;
       neoPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.neo;
       updaterPaths = lib.neo.mkUpdaterPaths config.neo.core.volumes.appdata;
       dockerHistoryDir = cfg.appdata;

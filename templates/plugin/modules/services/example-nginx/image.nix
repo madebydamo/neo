@@ -2,12 +2,11 @@
 #
 # - `nix2container` is a module argument from Neo (Neo's pin). Do not add your
 #   own nix2container input and do not use dockerTools: Neo refuses both.
-# - Declare it in neo.core.images under the service name. Neo loads it into
-#   Docker when the container starts, copies a new version before a switch
-#   stops the old container, and removes old versions. No loader unit.
-# - Declare it outside `mkIf cfg.enabled`: the container option's default
-#   (option.nix) reads its ref also while the service is off. An image that no
-#   container runs is never built or copied.
+# - Set it on the container in neo.core.containerImages, inside
+#   `mkIf cfg.enabled`. Its `name` is the Docker repository: use plugin.name.
+#   Neo sets the container's image, loads it into Docker when the container
+#   starts, copies a new version before a switch stops the old container, and
+#   removes old versions after the switch. No loader unit.
 {...}: {
   neoPlugin.modules.example-nginx-image = {
     config,
@@ -51,14 +50,16 @@
       }
     '';
   in {
-    neo.core.images.${name}.image = nix2container.buildImage {
-      inherit name;
-      config = {
-        # -e: the built-in error log path does not exist in the image.
-        Cmd = ["${pkgs.nginx}/bin/nginx" "-c" "${nginxConf}" "-e" "stderr"];
-        # nobody: the app does not run as root in the container.
-        User = "65534:65534";
-        ExposedPorts."${toString cfg.port}/tcp" = {};
+    config = lib.mkIf cfg.enabled {
+      neo.core.containerImages.${name} = nix2container.buildImage {
+        inherit name;
+        config = {
+          # -e: the built-in error log path does not exist in the image.
+          Cmd = ["${pkgs.nginx}/bin/nginx" "-c" "${nginxConf}" "-e" "stderr"];
+          # nobody: the app does not run as root in the container.
+          User = "65534:65534";
+          ExposedPorts."${toString cfg.port}/tcp" = {};
+        };
       };
     };
   };

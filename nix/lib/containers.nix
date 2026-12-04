@@ -90,6 +90,9 @@ in {
 
       # Declares a fixed set of container image options (containers.<name> : str).
       # Only the image string is overridable; keys cannot be added or removed from settings.
+      # A container whose image is built with Nix (neo.core.containerImages)
+      # takes `null`: it gets its unit, but no image setting (there is no other
+      # version to pick, and the docker updater leaves it alone).
       # Optional `rank` (default 300) places the whole containers.* block among top-level siblings.
       # Pass extraUnits for non-docker systemd units.
       # Pass timerUnits for timer-backed oneshots: they stay in the unit list,
@@ -117,7 +120,7 @@ in {
                           description = "Which version of the app to run (image name and tag). Change only if you need a specific version.";
                         }
                     )
-                    containers;
+                    (filterAttrs (_: image: image != null) containers);
                 };
                 default = {};
                 # Docker image overrides for this service's declared containers.

@@ -578,7 +578,7 @@ Build the site as a derivation and serve it with the host nginx on loopback, the
 
 ### Image built by the plugin
 
-Build the image with `nix2container` and declare it in `neo.core.images`; Neo loads it ([design](design/nix-images.md)). Neo pins nix2container: NixOS modules get it as the module argument `nix2container`, `perSystem` as the argument of the same name. Do not add your own `nix2container` input, and do not use `dockerTools` (the helper refuses it: every load would copy the whole image). A complete example is the second service of the plugin template, `templates/plugin/modules/services/example-nginx` (nginx and a page built into the image).
+Build the image with `nix2container` and set it on the container in `neo.core.containerImages`; Neo loads it ([design](design/nix-images.md)). Neo pins nix2container: NixOS modules get it as the module argument `nix2container`, `perSystem` as the argument of the same name. Do not add your own `nix2container` input, and do not use `dockerTools` (Neo refuses it: every load would copy the whole image). A complete example is the second service of the plugin template, `templates/plugin/modules/services/example-nginx` (nginx and a page built into the image).
 
 ```nix
 {...}: {
@@ -586,29 +586,24 @@ Build the image with `nix2container` and declare it in `neo.core.images`; Neo lo
     name = plugin.name "myapp";
     cfg = config.neo.services.${name};
   in {
-    # option.nix: lib.neo.mkContainerDefinitions { ${name} = config.neo.core.images.${name}.ref; }
-    config = lib.mkMerge [
-      {
-        # Outside mkIf: the default of containers.${name} reads the ref also while the service is off.
-        neo.core.images.${name}.image = nix2container.buildImage {
-          inherit name;
-          config.Cmd = ["${myPkg}/bin/myapp"];
-        };
-      }
-      (lib.mkIf cfg.enabled {
-        virtualisation.oci-containers.containers.${name}.image = cfg.containers.${name};
-      })
-    ];
+    # option.nix: lib.neo.mkContainerDefinitions { ${name} = null; }
+    config = lib.mkIf cfg.enabled {
+      neo.core.containerImages.${name} = nix2container.buildImage {
+        inherit name;
+        config.Cmd = ["${myPkg}/bin/myapp"];
+      };
+      # No `image`: Neo sets it from the line above.
+      virtualisation.oci-containers.containers.${name}.volumes = [ … ];
+    };
   };
 }
 ```
 
-- The key of `neo.core.images` is the Docker repository: use `plugin.name`, so each copy of the plugin has its own (`neo-plugin-instances` checks it). `ref` is `"<name>:<tag>"`, the tag is the image's content hash.
-- Declare the image outside `mkIf cfg.enabled` (the container option's default reads its `ref`). An image that no container runs is never built or copied.
-- Several containers may run one `ref`; it is loaded once.
-- Neo loads the image in each container's start (one lock per image, nothing to do when it is there) and removes its older tags afterwards. During a switch it copies new images **before** it stops anything, so the app stays up during the copy and the switch only restarts the container.
-- No loader unit of your own, nothing in `extraUnits` for it. The old shape (a oneshot `"${name}-image"` that `docker-${name}` requires) can miss a new image during a switch and leaves the container on `No such image`; a container that runs a Nix-built image that is not in `neo.core.images` gets a build warning.
-- The docker updater never tries to pull these images.
+- The key of `neo.core.containerImages` is the container. The image's `name` is the Docker repository: use `plugin.name`, so each copy of the plugin has its own (`neo-plugin-instances` checks it). Neo sets the container's `image` to `"<name>:<tag>"` (the tag is the image's content hash) and `pull = "never"`; do not set `image` yourself.
+- List the container with `null` in `mkContainerDefinitions`: it gets its unit, but no image setting in the web UI (there is no other version to pick) and the docker updater leaves it alone.
+- Several containers may run one image; it is loaded once. Two different images under one name are an error.
+- Neo loads the image in each container's start (one lock per image, nothing to do when it is there). During a switch it copies new images **before** it stops anything, so the app stays up during the copy and the switch only restarts the container. After the switch, `neo-image-cleanup` removes the old tags.
+- No loader unit of your own, nothing in `extraUnits` for it. The old shapes (a oneshot `"${name}-image"` that `docker-${name}` requires, or a load in your own `preStart`) still run, but load while the app is down and never clean up; move them to `neo.core.containerImages`.
 
 ### Host packages or extra inputs
 
@@ -753,7 +748,7 @@ curl -sk -m 20 -D - -o /dev/null "https://myapp.<domain>/"                # 302 
 | Plugin | Patterns worth copying |
 |--------|------------------------|
 | [highsea.neo](https://github.com/madebydamo/highsea.neo) | Many services in one plugin; every service has `option`/`default`/`swag`/`skills`; an extra flake input (`declarr`) used as a host package through `inputs.declarr.packages.${pkgs.stdenv.hostPlatform.system}`; one service reading other services' options (`config.neo.services.sonarr.apiKey or …`) to wire them together; a native service declared with `mkSystemdUnits`; Jellyfin with `/dev/dri` and the media volume |
-| [portrait](https://github.com/madebydamo/portrait) | Rust server and OCI image built by the plugin (`nix2container`, `perSystem.packages`), pulled into NixOS modules with `withSystem` (still a oneshot loader unit: new plugins declare the image in `neo.core.images` instead, see Image built by the plugin); `mkVpnOptions` for outbound traffic; `auth.enabled = false` for a public site |
+| [portrait](https://github.com/madebydamo/portrait) | Rust server and OCI image built by the plugin (`nix2container`, `perSystem.packages`), pulled into NixOS modules with `withSystem` (still a oneshot loader unit: new plugins set the image in `neo.core.containerImages` instead, see Image built by the plugin); `mkVpnOptions` for outbound traffic; `auth.enabled = false` for a public site |
 | Neo's own `nix/services/` | `vikunja` (native module in appdata), `paperless` (database sidecars, secrets with assertions), `syncthing` (setup unit, protocol ports), `nextcloud` / `collabora` (setup units), `backup` (timer units) |
 
 ## See also

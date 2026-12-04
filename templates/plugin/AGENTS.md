@@ -23,7 +23,7 @@ This repo is a **Neo plugin**: a Nix flake that adds services to a Neo homeserve
 | `modules/services/<svc>/default.nix` | What runs (containers, units), inside `lib.mkIf cfg.enabled` |
 | `modules/services/<svc>/swag.nix` | HTTPS vhost via `lib.neo.mkSubdomainProxyConf` |
 | `modules/services/<svc>/skills.nix` | Skill for Neo's assistant via `lib.neo.mkServiceSkill` |
-| `modules/services/<svc>/image.nix` | Only for an image the plugin builds (`example-nginx`): `nix2container.buildImage` declared in `neo.core.images.${name}` |
+| `modules/services/<svc>/image.nix` | Only for an image the plugin builds (`example-nginx`): `nix2container.buildImage` set as `neo.core.containerImages.${name}` |
 | `modules/services/<svc>/monitoring.nix` | Metrics endpoints, a Grafana dashboard and alert rules (`neo.monitoring.apps`, `lib.neo.grafana`) |
 
 ## Rules
@@ -35,7 +35,7 @@ This repo is a **Neo plugin**: a Nix flake that adds services to a Neo homeserve
 - Containers on the service network `app-<name>` (the default for containers of `mkContainerDefinitions`, also with a link or host access) (each service its own network; another service only through its public URL or `lib.neo.docker.mkLink`), no published web ports. Health/API paths called without a login go in `auth.publicPaths`.
 - Access: `ingress` / `auth.enabled` / `sso` (`lib.neo.mkSsoOption`) follow the operator's Default access; fix them in `mkReverseProxyOptions { ingress; auth.enabled; }` only when the app must not follow. `mkServiceMeta { ownLogin = "<App> accounts"; }` when the app has its own logins. Ports outside SWAG need `neo.exposure.ports.<id>`.
 - A default from another setting: `lib.neo.mkInheritedOption { from = "core.hostname"; default = …; }`.
-- A self-built image: `nix2container` (module argument, Neo's pin; no own input, no `dockerTools`), declared in `neo.core.images.${name}` outside `mkIf`, containers run its `ref`. No loader unit (`modules/services/example-nginx`).
+- A self-built image: `nix2container` (module argument, Neo's pin; no own input, no `dockerTools`), set as `neo.core.containerImages.${name}` inside `mkIf` (Neo sets the container's `image`; `null` in `mkContainerDefinitions`). No loader unit (`modules/services/example-nginx`).
 - Every unit in `mkContainerDefinitions { extraUnits; }` or `mkSystemdUnits`; post-start config with `lib.neo.mkSetupService`.
 - Metrics, dashboards and alerts go in `neo.monitoring.apps.${name}`; dashboard queries filter with `lib.neo.grafana.appSelector name`, alert rules with `alertSelector name`; exporters only on with `config.neo.monitoring.collecting`. Standard telemetry (`$NEO/docs/APP-TELEMETRY.md`): JSON logs with `level`, the `neo_app_*` metrics from the copied `$NEO/templates/plugin/telemetry/` helper, dashboards from `lib.neo.grafana.app.*`, alerts from `lib.neo.monitoring.appAlerts`.
 - Texts are for non-technical operators: `tagline`/`description` say what they get, technical facts go in `notes` or Nix comments.
