@@ -234,6 +234,11 @@
             }) (filterAttrs (_: svc: svc.proxyConf != null) appServices)
             ++ [
               {
+                # SWAG waits forever without it: ZeroSSL registers the account by email.
+                assertion = cfg.certProvider != "zerossl" || (cfg.email or null) != null;
+                message = "neo.services.swag: the ZeroSSL certificate provider needs the certificate email (services.swag.email).";
+              }
+              {
                 assertion = invalidSubdomains == [];
                 message = ''
                   neo.services.swag: every service subdomain must be lowercase a-z, digits and hyphens, start with a letter and not end with a hyphen.
@@ -261,6 +266,11 @@
                 "rm -r ${appdataSwag}/nginx/site-confs || true"
                 "rm -f ${appdataSwag}/nginx/proxy.conf || true"
                 "rm -f ${appdataSwag}/nginx/nginx.conf || true"
+                # SWAG copies these from its .sample only when missing, so a kept copy
+                # misses upstream changes (ssl.conf: post-quantum X25519MLKEM768 key
+                # exchange). Neo does not edit them; delete so every start takes the
+                # image's current defaults. tinyauth-*.conf are Neo's own (written below).
+                "rm -f ${appdataSwag}/nginx/{ssl,authelia-location,authelia-server,authentik-location,authentik-server,ldap-location,ldap-server}.conf"
                 (lib.neo.mkEnsureDirs config [
                   appdataSwag
                   "${appdataSwag}/nginx"
@@ -286,6 +296,7 @@
                 SUBDOMAINS = concatStringsSep "," subdomains;
                 VALIDATION = "http";
                 EMAIL = cfg.email;
+                CERTPROVIDER = cfg.certProvider;
                 ONLY_SUBDOMAINS = boolToString cfg.onlySubdomains;
                 EXTRA_DOMAINS = concatStringsSep "," (proxyPassDomains ++ customDomains);
                 SWAG_AUTORELOAD = "true";

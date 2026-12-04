@@ -60,6 +60,21 @@
                 rank = 20;
                 ui = lib.neo.ui.mkUi {label = "Certificate email";};
               };
+              certProvider = mkOption {
+                type = types.enum ["letsencrypt" "zerossl"];
+                default = "letsencrypt";
+                # SWAG CERTPROVIDER. Switching revokes the current certificate and requests a new one.
+                description = "Who issues your HTTPS certificates. ZeroSSL has no weekly limit on new certificates and needs the certificate email.";
+                rank = 25;
+                ui = lib.neo.ui.mkUi {
+                  label = "Certificate provider";
+                  group = lib.neo.ui.groups.advanced;
+                  choiceLabels = {
+                    letsencrypt = "Let's Encrypt";
+                    zerossl = "ZeroSSL";
+                  };
+                };
+              };
               proxyPass = mkOption {
                 type = types.attrsOf types.str;
                 default = {};
