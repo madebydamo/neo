@@ -10,6 +10,7 @@
     with lib; let
       cfg = config.neo.services.backup;
       disko = config.neo.disko;
+      diskoZfs = disko.enabled && disko.filesystem == "zfs";
       root = config.neo.core.volumes.root;
 
       # Enabled destinations by (priority, name), the order neo restore tries
@@ -128,7 +129,7 @@
           # The Neo data dataset holds volumes.root unless an additional disk
           # replaces it (then the files format copies the live folder).
           NEO_DATASET =
-            if disko.enabled && !(elem root (attrValues disko.additionalDisks)) && hasPrefix root (toString cfg.sourceDir)
+            if diskoZfs && !(elem root (attrValues disko.additionalDisks)) && hasPrefix root (toString cfg.sourceDir)
             then "${disko.poolName}/neo"
             else "";
           NEO_EXCLUDES = concatStringsSep "\n" cfg.excludedDirs;
@@ -174,8 +175,8 @@
             at = "neo.services.backup.destinations.${d.name}";
           in [
             {
-              assertion = d.format != "zfs" || disko.enabled;
-              message = "${at}: the ZFS format needs the ZFS disk layout (neo.disko.enabled).";
+              assertion = d.format != "zfs" || diskoZfs;
+              message = "${at}: the ZFS format needs the ZFS disk layout (neo.disko.enabled with neo.disko.filesystem = \"zfs\").";
             }
             {
               assertion = d.format != "zfs" || d.dataset != "";

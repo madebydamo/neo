@@ -168,7 +168,7 @@
             cfg.clients;
 
           warnings =
-            optional (isDataset && pool == mainPool && config.neo.disko.enabled) ''
+            optional (isDataset && pool == mainPool && config.neo.disko.enabled && config.neo.disko.filesystem == "zfs") ''
               neo.services.backup-store: the stored backups are on this server's main disk (${cfg.dataset}): one disk failure or a neo restore of this server loses them.''
             ++ optional (!isDataset && !ownMount) ''
               neo.services.backup-store: ${cfg.path} is on the system disk: one disk failure or a reinstall of this server loses the stored backups.'';
