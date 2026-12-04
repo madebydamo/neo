@@ -70,6 +70,7 @@ impl RestoreArgs {
             from_backup,
             store_routes,
             disk,
+            disko,
             data,
             data_from,
             backup_key,
@@ -94,6 +95,7 @@ impl RestoreArgs {
             }
         };
         opt("--disk", disk.clone());
+        opt("--disko", disko.clone());
         opt(
             "--data-from",
             data_from.as_ref().map(|p| p.display().to_string()),
@@ -682,6 +684,7 @@ mod tests {
             store_routes: Some("/tmp/routes.json".into()),
             host: Some("root@box".into()),
             disk: Some("/dev/disk/by-id/a b".into()),
+            disko: Some("ext4".into()),
             key: Some("/home/me/.ssh/admin".into()),
             data: DataSource::None,
             data_from: Some("/mnt/old disk".into()),
@@ -715,6 +718,7 @@ mod tests {
         // The logins work from here only; the target gets the routes.
         assert!(got.from_store.is_empty() && got.client.is_none());
         assert_eq!(got.disk, args.disk);
+        assert_eq!(got.disko, args.disko);
         assert_eq!(got.data, args.data);
         assert_eq!(got.data_from, args.data_from);
         assert_eq!(got.target, args.target);
@@ -745,6 +749,7 @@ mod tests {
             "from_backup",
             "store_routes",
             "disk",
+            "disko",
             "data",
             "data_from",
             "backup_key",

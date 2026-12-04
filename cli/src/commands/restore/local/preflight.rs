@@ -18,7 +18,8 @@ use crate::utils::settings::str_at;
 pub(super) struct Plan {
     /// Target already mounted by hand (no Disko).
     pub mounted: bool,
-    pub disko_on: bool,
+    /// Disko with the ZFS layout: the data is the `<pool>/neo` dataset.
+    pub zfs: bool,
     pub main_disk: String,
     /// `core.volumes.root` of the config.
     pub root: String,
@@ -41,8 +42,10 @@ pub(super) struct Plan {
 impl Plan {
     /// Whether the data can come from `s`, with a line describing what is there.
     pub fn usable(&self, s: &Source, data_from: Option<&Path>) -> Result<String> {
-        if s.format == Format::Zfs && (self.mounted || !self.disko_on) {
-            bail!("a ZFS backup restores into the Disko layout only");
+        if s.format == Format::Zfs && !self.zfs {
+            bail!(
+                "a ZFS backup restores into the ZFS Disko layout only (disko.filesystem = \"zfs\")"
+            );
         }
         backup::check(&self.access, s, data_from)
     }
@@ -207,7 +210,7 @@ pub(super) fn preflight(
     routes: &[StoreRoute],
 ) -> Result<Plan> {
     let doc = &staged.doc;
-    let (mounted, disko_on) = (staged.mounted, staged.disko_on);
+    let (mounted, zfs) = (staged.mounted, staged.zfs);
     let missing = missing_local_plugins(doc);
     if !missing.is_empty() {
         bail!(
@@ -276,7 +279,7 @@ pub(super) fn preflight(
     };
     let mut plan = Plan {
         mounted,
-        disko_on,
+        zfs,
         main_disk,
         root,
         pool,

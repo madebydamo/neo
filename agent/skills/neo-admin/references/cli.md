@@ -155,6 +155,7 @@ Rebuild a machine from its config repo and its backup. **It erases the target di
 | `--client <NAME>` | With `--from-store`: the server to restore (default: the only one your keys open, else it asks) |
 | `--store-via auto\|direct\|relay` | With `--host` and `--from-store`: the new machine logs in to the store server itself with your agent (`direct`), or the data goes through your computer (`relay`; keep the terminal open until the data is copied). `auto` (default): direct, then relay |
 | `--disk <DISK>` | Disk to install onto (sets `disko.mainDisk`), e.g. `/dev/disk/by-id/…` |
+| `--disko zfs\|ext4` | Turn on Neo's disk layout with this format in the restored config (`disko.enabled`, `disko.filesystem`): moves a machine partitioned by hand onto it |
 | `--key <KEY>` | Admin ssh-ed25519 private key (default `~/.ssh/id_ed25519`) |
 | `--backup-key <KEY>` | Another key that may log in to the backup |
 | `--data backup\|none` | Data from the configured backup (default) or none (empty install) |

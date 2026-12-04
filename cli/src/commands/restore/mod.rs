@@ -85,6 +85,10 @@ pub struct RestoreArgs {
     /// Disk to install onto (sets disko.mainDisk), e.g. /dev/disk/by-id/….
     #[arg(long)]
     pub disk: Option<String>,
+    /// Turn on Neo's disk layout with this format (sets disko.enabled and
+    /// disko.filesystem): moves a machine partitioned by hand onto it.
+    #[arg(long, value_parser = ["zfs", "ext4"])]
+    pub disko: Option<String>,
     /// Admin ssh-ed25519 private key (default: ~/.ssh/id_ed25519).
     #[arg(long)]
     pub key: Option<PathBuf>,

@@ -570,6 +570,7 @@ pub fn bootstrap(
         store_routes: None,
         host: Some(install_host.clone()),
         disk: None,
+        disko: None,
         key: Some(key.clone()),
         data: DataSource::None,
         data_from: None,

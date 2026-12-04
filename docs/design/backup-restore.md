@@ -287,11 +287,15 @@ Steps (local mode):
 2. **Unlock**: decrypt `identity.sops.yaml` with the admin key (host key, checked against
    `core.secrets.hostKey`) and `core.git.tokens` (Nix `access-tokens`).
 3. **Adapt to the machine**, committed in the repo as one commit "restore: <host>":
-   `--disk` → `disko.mainDisk`; `hardware-configuration.nix` regenerated with
-   `nixos-generate-config --no-filesystems` (unless `--keep-hardware`).
+   `--disk` → `disko.mainDisk`, `--disko zfs|ext4` → `disko.enabled` + `disko.filesystem`
+   (moves a machine partitioned by hand onto Neo's layout); `hardware-configuration.nix`
+   regenerated with `nixos-generate-config --no-filesystems` (unless `--keep-hardware`). Without
+   Disko the target must be mounted by hand; then the file is read from it
+   (`--root <target>`, with its filesystems), so the new UUIDs replace the old machine's.
 4. **Preflight** (refuses before wiping): Disko enabled, `mainDisk` exists, the flake evaluates,
    `git+file:` plugins exist on this machine, the backup is reachable and has data. Then it prints
-   the plan (disk, data source and size, hostname, domain) and asks (unless `--yes`).
+   the plan (disk, data source and size, hostname, domain) and asks (unless `--yes`). A `zfs`
+   backup needs `disko.filesystem = "zfs"`.
 5. **Disko**: the config's own `diskoScript` (destroy, format, mount), so the Disko version is the
    one the config pins. The ZFS ARC is capped while the installer's store lives in RAM.
 6. **Data** from the backup (the first destination that works, see above) into the new `zroot/neo`: rsync of `<remotePath>/<basename>/` for

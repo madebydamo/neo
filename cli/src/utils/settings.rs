@@ -77,9 +77,15 @@ pub fn ensure_table<'a>(parent: &'a mut Table, key: &str) -> Option<&'a mut Tabl
     item.as_table_mut()
 }
 
-/// `[disko] enabled` (ZFS disk layout instead of the plain filesystem).
+/// `[disko] enabled`: Neo partitions the disks (instead of a layout made by hand).
 pub fn disko_enabled(doc: &DocumentMut) -> bool {
     bool_at(doc, &["disko", "enabled"]).unwrap_or(false)
+}
+
+/// Disko with the ZFS layout (`disko.filesystem`, default `zfs`): pool,
+/// snapshots and ZFS backups. `ext4` is one plain filesystem.
+pub fn disko_zfs(doc: &DocumentMut) -> bool {
+    disko_enabled(doc) && str_at(doc, &["disko", "filesystem"]).unwrap_or("zfs") == "zfs"
 }
 
 /// Every entry of `core.ssh.authorizedKeys`.
@@ -175,5 +181,17 @@ mod tests {
         assert_eq!(doc["b"]["keep"].as_integer(), Some(2));
         ensure_table(doc.as_table_mut(), "c").unwrap();
         assert!(doc["c"].is_table());
+    }
+
+    #[test]
+    fn disko_layouts() {
+        let doc = |t: &str| t.parse::<DocumentMut>().unwrap();
+        assert!(!disko_zfs(&doc("")));
+        assert!(disko_zfs(&doc("[disko]\nenabled = true\n")));
+        assert!(!disko_zfs(&doc(
+            "[disko]\nenabled = false\nfilesystem = \"zfs\"\n"
+        )));
+        let ext4 = doc("[disko]\nenabled = true\nfilesystem = \"ext4\"\n");
+        assert!(disko_enabled(&ext4) && !disko_zfs(&ext4));
     }
 }

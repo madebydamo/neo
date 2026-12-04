@@ -15,7 +15,7 @@ use crate::utils::backup::store_ssh::{self, StoreRoute};
 use crate::utils::backup::{self, default_key, mount_zfs, Access, RestoreInto, Source};
 use crate::utils::command::execute_command;
 use crate::utils::command::{confirm, is_root, stdout_checked};
-use crate::utils::settings::{self, disko_enabled, FILE as SETTINGS_FILE};
+use crate::utils::settings::{self, disko_enabled, disko_zfs, FILE as SETTINGS_FILE};
 
 mod preflight;
 mod repo;
@@ -47,7 +47,8 @@ struct FromBackup {
 /// The staged config repo's settings and how the target disk is handled.
 struct Staged {
     doc: DocumentMut,
-    disko_on: bool,
+    /// Disko with the ZFS layout (not ext4).
+    zfs: bool,
     /// Target already mounted by hand (no Disko).
     mounted: bool,
 }
@@ -271,31 +272,43 @@ fn stage_and_adapt(args: &RestoreArgs, dirs: &Dirs, repo_url: &str) -> Result<St
     let settings_path = staging.join(SETTINGS_FILE);
     let mut doc = settings::load(&settings_path).context("the repository's settings.toml")?;
 
+    let mut changes = Vec::new();
+    if let Some(fs) = &args.disko {
+        doc["disko"]["enabled"] = toml_edit::value(true);
+        doc["disko"]["filesystem"] = toml_edit::value(fs.as_str());
+        fs::write(&settings_path, doc.to_string())?;
+        changes.push(format!("disko.filesystem = {fs}"));
+    }
     let disko_on = disko_enabled(&doc);
+    let zfs = disko_zfs(&doc);
     // With Disko the target is always made fresh (a rerun after a failure
     // finds the last attempt still mounted). Without it, what is mounted is
     // the target.
     let mounted = !disko_on && is_mountpoint(&args.target);
     if !mounted && !disko_on {
         bail!(
-            "Disko is off in this config: partition the disk by hand, mount it at {}, and run neo restore again",
+            "Disko is off in this config: partition the disk by hand and mount it at {} (with /boot), then run neo restore again. Or turn on disko (disko.enabled, disko.filesystem = \"ext4\" for a plain filesystem) so restore partitions the disk itself",
             args.target.display()
         );
     }
 
-    let mut changes = Vec::new();
     if let Some(disk) = &args.disk {
         doc["disko"]["mainDisk"] = toml_edit::value(disk.as_str());
         fs::write(&settings_path, doc.to_string())?;
         changes.push(format!("disko.mainDisk = {disk}"));
     }
     if !args.keep_hardware {
-        let hw = stdout_checked(
-            Command::new("nixos-generate-config")
-                .args(["--no-filesystems", "--show-hardware-config"]),
-            "nixos-generate-config",
-        )
-        .context("nixos-generate-config (pass --keep-hardware to keep the repo's)")?;
+        // Disko declares the filesystems itself. A disk mounted by hand is
+        // read from the target, so the new UUIDs replace the old machine's.
+        let mut cmd = Command::new("nixos-generate-config");
+        cmd.arg("--show-hardware-config");
+        if mounted {
+            cmd.arg("--root").arg(&args.target);
+        } else {
+            cmd.arg("--no-filesystems");
+        }
+        let hw = stdout_checked(&mut cmd, "nixos-generate-config")
+            .context("nixos-generate-config (pass --keep-hardware to keep the repo's)")?;
         let hw = hw.trim();
         let path = staging.join("hardware-configuration.nix");
         if fs::read_to_string(&path).unwrap_or_default().trim() != hw.trim() {
@@ -312,11 +325,7 @@ fn stage_and_adapt(args: &RestoreArgs, dirs: &Dirs, repo_url: &str) -> Result<St
             &format!("restore: {}", changes.join(", ")),
         ]))?;
     }
-    Ok(Staged {
-        doc,
-        disko_on,
-        mounted,
-    })
+    Ok(Staged { doc, zfs, mounted })
 }
 
 /// Step 3: escrowed host key and the tokens for private plugins.
@@ -345,7 +354,9 @@ fn partition(args: &RestoreArgs, plan: &Plan) -> Result<()> {
             let _ = Command::new("umount").arg("-R").arg(&args.target).status();
         }
         // The last attempt's pool (not a backup pool on an attached disk).
-        let _ = Command::new("zpool").args(["export", &plan.pool]).status();
+        if plan.zfs {
+            let _ = Command::new("zpool").args(["export", &plan.pool]).status();
+        }
         execute_command(Command::new(script).arg("--yes-wipe-all-disks"))?;
         cap_arc();
     }
@@ -369,7 +380,7 @@ fn restore_data(args: &RestoreArgs, plan: &Plan) -> Result<()> {
                 continue;
             }
             println!("→ trying the next backup: {}", s.describe());
-            reset_data_root(&data_root, plan.disko_on.then_some(dataset.as_str()))?;
+            reset_data_root(&data_root, plan.zfs.then_some(dataset.as_str()))?;
         }
         let into = RestoreInto {
             data_from: args.data_from.as_deref(),
