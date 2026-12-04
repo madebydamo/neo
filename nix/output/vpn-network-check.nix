@@ -162,12 +162,13 @@
     ++ lib.optional (!(lib.elem docker.hostAlias (cOff.oldplug.extraOptions or []))) "VPN off: oldplug lacks host.docker.internal"
     ++ map (m: "VPN off: ${m}") (failedAssertions off)
     # App alert rules.
-    ++ lib.optional ((group.folderUid or null) != "neo-apps" || lib.length (group.rules or []) != 9) "alert group oldplug should have 9 rules (1 own + 8 standard): ${builtins.toJSON group}"
+    ++ lib.optional ((group.folderUid or null) != "neo-apps" || lib.length (group.rules or []) != 10) "alert group oldplug should have 10 rules (1 own + 9 standard): ${builtins.toJSON group}"
     # Freshness rules: no data (restart, move) is OK and only 15 minutes count;
     # silence has its own absent_over_time rule.
     ++ lib.optional ((ruleById "job-sync").noDataState or null != "OK" || (ruleById "job-sync").for or null != "15m") "job-sync should have noData OK and for 15m: ${builtins.toJSON (ruleById "job-sync")}"
     ++ lib.optional (!(lib.hasInfix "absent_over_time" (builtins.toJSON (ruleById "job-sync-missing")))) "job-sync-missing should use absent_over_time: ${builtins.toJSON (ruleById "job-sync-missing")}"
-    ++ lib.optional (!(lib.hasInfix "[6h]" (builtins.toJSON (ruleById "data-feed-missing")))) "data-feed-missing should look back at least 6h: ${builtins.toJSON (ruleById "data-feed-missing")}"
+    # The tolerance is the rule's `for` (at least 6h), the window stays 15m.
+    ++ lib.optional ((ruleById "data-feed-missing").for or null != "6h" || !(lib.hasInfix "[15m]" (builtins.toJSON (ruleById "data-feed-missing")))) "data-feed-missing should wait 6h on a 15m window: ${builtins.toJSON (ruleById "data-feed-missing")}"
     # Standard sections render to JSON (forces every panel and query string).
     ++ lib.optional (builtins.stringLength (builtins.toJSON on.neo.monitoring.apps.oldplug.dashboards) < 1000) "standard dashboard sections did not render"
     ++ lib.optional (!(lib.hasInfix "docker-oldplug[.]service|oldplug-sync[.]service" (builtins.toJSON group))) "errors alert should cover containers and host units"
