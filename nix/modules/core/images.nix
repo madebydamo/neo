@@ -126,30 +126,33 @@
           })
           images;
 
-        systemd.services =
-          lib.mapAttrs' (container: i:
-            lib.nameValuePair "docker-${container}" {
-              preStart = lib.mkOrder 800 "${lib.getExe load} ${i.name} ${i.tag} ${i.copyTo}";
-              stopIfChanged = false;
-            })
-          images
-          // {
-            # Runs again whenever the list changes, after the switch has
-            # restarted the containers (After=: a start waits for their jobs).
-            neo-image-cleanup = {
-              description = "Remove old versions of the images built with Nix";
-              wantedBy = ["multi-user.target"];
-              after = ["docker.service"] ++ map (c: "docker-${c}.service") (lib.attrNames images);
-              serviceConfig = {
-                Type = "oneshot";
-                RemainAfterExit = true;
-                ExecStart = lib.getExe cleanup;
-              };
-            };
-          };
+        systemd.services = lib.mapAttrs' (container: i:
+          lib.nameValuePair "docker-${container}" {
+            preStart = lib.mkOrder 800 "${lib.getExe load} ${i.name} ${i.tag} ${i.copyTo}";
+            stopIfChanged = false;
+          })
+        images;
 
         system.preSwitchChecks.neo-images = "${lib.getExe preload} \"$@\" || true";
       })
+
+      # Always there, also without images: it is Neo's own unit, and plugin
+      # checks (neo-plugin-instances) compare a host with and without the
+      # plugin. Without images it removes nothing. It runs again whenever the
+      # list changes, after the switch has restarted the containers (After=: a
+      # start waits for their jobs).
+      {
+        systemd.services.neo-image-cleanup = {
+          description = "Remove old versions of the images built with Nix";
+          wantedBy = ["multi-user.target"];
+          after = ["docker.service"] ++ map (c: "docker-${c}.service") (lib.attrNames images);
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            ExecStart = lib.getExe cleanup;
+          };
+        };
+      }
     ];
   };
 }
