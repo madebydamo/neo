@@ -9,6 +9,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::time::timeout;
 
+use crate::utils::fsutil::TempDir;
+
 const HELPER_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_STDOUT: usize = 64 * 1024;
 const MAX_STDERR: usize = 16 * 1024;
@@ -42,9 +44,7 @@ pub async fn run_script(
     if !script.is_absolute() {
         bail!("helper script path must be absolute");
     }
-    // Defense-in-depth: release builds only run store-resident helpers.
-    // Primary trust is that `script` came from server-side schema, never the client.
-    // Debug builds still allow absolute non-store paths for local dev.
+    // Defense in depth (the path comes from the server-side schema); debug builds allow dev paths.
     let script_s = script.to_string_lossy();
     if !cfg!(debug_assertions) && !script_s.starts_with("/nix/store/") {
         bail!(
@@ -53,8 +53,9 @@ pub async fn run_script(
         );
     }
 
-    let tmp = tempfile_dir()?;
     let path = helper_path();
+    // Removed when dropped, also on an early return.
+    let mut tmp: Option<TempDir> = None;
 
     let mut cmd = if let Some(user) = run_as {
         let sudo = crate::commands::web::util::sudo_cmd();
@@ -64,15 +65,16 @@ pub async fn run_script(
         c
     } else {
         let bash = std::env::var("NEO_HELPER_BASH").unwrap_or_else(|_| "bash".to_string());
-        let home = tmp.join("home");
+        let dir = tmp.insert(TempDir::new("neo-helper")?);
+        let home = dir.join("home");
         std::fs::create_dir_all(&home).ok();
         let mut c = Command::new(&bash);
         c.arg(script)
-            .current_dir(&tmp)
+            .current_dir(dir.path())
             .env_clear()
             .env("PATH", &path)
             .env("HOME", &home)
-            .env("TMPDIR", &tmp)
+            .env("TMPDIR", dir.path())
             .env("LANG", "C.UTF-8")
             .env("LC_ALL", "C.UTF-8");
         for (k, v) in env_extra {
@@ -101,7 +103,7 @@ pub async fn run_script(
     };
 
     let outcome = timeout(timeout_dur, run).await;
-    let _ = std::fs::remove_dir_all(&tmp);
+    drop(tmp);
     match outcome {
         Ok(Ok((status, stdout, stderr))) => Ok(HelperExecResult {
             exit_code: status.code().unwrap_or(-1),
@@ -149,21 +151,6 @@ async fn read_capped(
     Ok(out)
 }
 
-fn tempfile_dir() -> Result<std::path::PathBuf> {
-    let base = std::env::temp_dir().join("neo-helper");
-    std::fs::create_dir_all(&base).ok();
-    let dir = base.join(format!(
-        "{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).context("create helper temp dir")?;
-    Ok(dir)
-}
-
 /// `sudo -n -u <user> VAR=value ... -- <script>`
 ///
 /// The sudoers rule is NOPASSWD:SETENV on `<script>` (e.g. neo-hermes-auth).
@@ -193,9 +180,8 @@ fn widget_sudo_argv(
     argv
 }
 
+/// NEO_HELPER_PATH, then PATH, then the NixOS system paths (local `neo web` and the unit).
 fn helper_path() -> String {
-    // Prefer NEO_HELPER_PATH (explicit tool dirs from neo-web), then process PATH,
-    // then common NixOS system paths so local `neo web` and activated units both work.
     let mut parts: Vec<String> = Vec::new();
     if let Ok(p) = std::env::var("NEO_HELPER_PATH") {
         if !p.is_empty() {
@@ -225,10 +211,8 @@ pub fn parse_helper_value(stdout: &str) -> Result<serde_json::Value> {
                 return Ok(val.clone());
             }
         }
-        // bare JSON string/number/bool/array
         return Ok(v);
     }
-    // bare string line
     Ok(serde_json::Value::String(trimmed.to_string()))
 }
 

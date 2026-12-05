@@ -8,7 +8,7 @@ use pulldown_cmark::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::util::escape_html;
+use super::util::{escape_html, TOP_SECTIONS};
 
 /// A service a guide uses, with its state on this machine.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -27,6 +27,7 @@ pub struct GuideService {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct Guide {
     pub id: String,
     pub title: String,
@@ -51,9 +52,9 @@ pub struct Guide {
     /// Every service the guide touches (required, optional, linked).
     #[serde(default)]
     pub mentions: Vec<String>,
-    #[serde(default, rename = "guideLinks")]
+    #[serde(default)]
     pub guide_links: Vec<String>,
-    #[serde(default, rename = "brokenLinks")]
+    #[serde(default)]
     pub broken_links: Vec<String>,
     /// Markdown with `{{domain}}` / `{{service.x.url}}` already filled in.
     #[serde(default, skip_serializing)]
@@ -73,10 +74,11 @@ impl Guide {
 
 /// Shape returned by `extract_guides.nix`.
 #[derive(Serialize, Deserialize, Default, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct GuidesExtract {
     #[serde(default)]
     pub guides: Vec<Guide>,
-    #[serde(default, rename = "hermesEnabled")]
+    #[serde(default)]
     pub hermes_enabled: bool,
     /// False when the operator turned guides off (neo.services.neo.guides).
     #[serde(default = "yes")]
@@ -141,7 +143,7 @@ pub(crate) fn option_url(target: &str) -> String {
         // Every `core.*` option is on the System pane (Settings → System),
         // under its dotted name (`ssh.authorizedKeys`).
         format!("/configuration/core/core?focus={rest}")
-    } else if crate::commands::web::util::TOP_SECTIONS.contains(&root) {
+    } else if TOP_SECTIONS.contains(&root) {
         format!("/configuration/core/{root}?focus={rest}")
     } else {
         format!("/configuration/option/{root}?focus={rest}")
@@ -296,6 +298,7 @@ pub fn render(md: &str, ctx: &RenderCtx) -> (String, Vec<TocEntry>) {
     let mut out: Vec<Event> = Vec::with_capacity(events.len());
     let mut links: Vec<Option<String>> = Vec::new();
     let mut skip_code = false;
+    let mut in_check = false;
     for ev in events {
         if skip_code {
             if matches!(ev, Event::End(TagEnd::CodeBlock)) {
@@ -341,19 +344,16 @@ pub fn render(md: &str, ctx: &RenderCtx) -> (String, Vec<TocEntry>) {
                     out.push(Event::Html(CowStr::from(
                         r#"<details class="neo-guide-check-cmd"><summary>How the assistant checks this</summary><pre><code>"#,
                     )));
-                    // Text events follow; close at End(CodeBlock) below.
-                    links.push(Some("\u{0}neo-check".to_string()));
+                    in_check = true;
                 } else {
                     skip_code = true;
                 }
             }
-            Event::End(TagEnd::CodeBlock)
-                if links.last().and_then(|l| l.as_deref()) == Some("\u{0}neo-check") =>
-            {
-                links.pop();
+            Event::End(TagEnd::CodeBlock) if in_check => {
+                in_check = false;
                 out.push(Event::Html(CowStr::from("</code></pre></details>")));
             }
-            Event::Text(t) if links.last().and_then(|l| l.as_deref()) == Some("\u{0}neo-check") => {
+            Event::Text(t) if in_check => {
                 out.push(Event::Html(CowStr::from(escape_html(&t))));
             }
             other => out.push(other),

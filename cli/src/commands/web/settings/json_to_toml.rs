@@ -1,13 +1,15 @@
 use toml_edit::{Item, Table, Value};
 
-fn json_object_to_inline_table(obj: &serde_json::Map<String, serde_json::Value>) -> Option<Value> {
+use crate::utils::settings::ensure_table;
+
+fn json_object_to_inline_table(obj: &serde_json::Map<String, serde_json::Value>) -> Value {
     let mut it = toml_edit::InlineTable::new();
     for (k, val) in obj {
         if let Some(tv) = json_to_toml_value(val) {
             it.insert(k, tv);
         }
     }
-    Some(Value::InlineTable(it))
+    Value::InlineTable(it)
 }
 
 pub fn json_to_toml_value(v: &serde_json::Value) -> Option<Value> {
@@ -32,7 +34,7 @@ pub fn json_to_toml_value(v: &serde_json::Value) -> Option<Value> {
             Some(Value::from(tarr))
         }
         // Nested objects as values (e.g. array-of-submodule items, dotted inserts).
-        serde_json::Value::Object(obj) => json_object_to_inline_table(obj),
+        serde_json::Value::Object(obj) => Some(json_object_to_inline_table(obj)),
     }
 }
 
@@ -118,28 +120,18 @@ pub fn toml_item_to_json(item: &Item) -> Option<serde_json::Value> {
 }
 
 pub fn insert_dotted(table: &mut Table, dotted_key: &str, value: Value) {
-    let parts: Vec<&str> = dotted_key.split('.').collect();
-    if parts.is_empty() {
-        return;
-    }
+    let (parents, last) = match dotted_key.rsplit_once('.') {
+        Some((p, l)) => (Some(p), l),
+        None => (None, dotted_key),
+    };
     let mut current = table;
-    for (i, part) in parts.iter().enumerate() {
-        if i == parts.len() - 1 {
-            current.insert(part, Item::Value(value));
+    for part in parents.into_iter().flat_map(|p| p.split('.')) {
+        let Some(t) = ensure_table(current, part) else {
             return;
-        }
-        {
-            let entry = current.entry(part).or_insert(Item::Table(Table::new()));
-            if !entry.is_table() {
-                *entry = Item::Table(Table::new());
-            }
-        }
-        if let Some(t) = current.get_mut(part).and_then(|e| e.as_table_mut()) {
-            current = t;
-        } else {
-            return;
-        }
+        };
+        current = t;
     }
+    current.insert(last, Item::Value(value));
 }
 
 #[cfg(test)]

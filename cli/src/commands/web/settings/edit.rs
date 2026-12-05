@@ -20,6 +20,7 @@ use crate::utils::locks::{LockGuard, LockSpec, OpInfo};
 use crate::utils::plugins::{
     plugins_are_tables, plugins_from_doc, validate_plugins, write_plugins,
 };
+use crate::utils::settings::ensure_table;
 
 /// A change to settings.toml.
 pub enum Edit {
@@ -188,22 +189,13 @@ async fn save_core_section_inner(
     finish_save(settings_path, &mut doc, config).await
 }
 
-/// Ensure `[core]` exists and return a mutable reference.
-fn ensure_core_table(doc: &mut DocumentMut) -> Result<&mut Table, SaveError> {
-    if !doc.get("core").is_some_and(|c| c.is_table()) {
-        doc.insert("core", Item::Table(Table::new()));
-    }
-    doc.get_mut("core")
-        .and_then(|c| c.as_table_mut())
-        .ok_or_else(|| SaveError::internal("[core] in settings.toml is not a table"))
-}
-
 fn apply_core_nested_section(
     doc: &mut DocumentMut,
     section: &str,
     payload: &serde_json::Value,
 ) -> Result<(), SaveError> {
-    let core_table = ensure_core_table(doc)?;
+    let core_table = ensure_table(doc.as_table_mut(), "core")
+        .ok_or_else(|| SaveError::internal("[core] in settings.toml is not a table"))?;
     if section != "core" {
         core_table.remove(section);
     }
