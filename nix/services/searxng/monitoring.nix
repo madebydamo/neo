@@ -59,184 +59,124 @@
         dashboards.overview = {
           title = "SearXNG";
           description = "Searches, and how the search engines SearXNG asks behave: how often, how fast, how reliable and how many results.";
-          panels = with lib.neo.grafana; [
-            (row "Searches" null)
-            (stat {
-              title = "Running";
-              w = 4;
-              h = 4;
-              description = "SearXNG answers the monitoring agent.";
-              targets = [(pq "min(up{${sel}})" "")];
-              mappings = upDown;
-              thresholds = {
-                mode = "absolute";
-                steps = [
-                  {
-                    color = "red";
-                    value = null;
-                  }
-                  {
-                    color = "green";
-                    value = 1;
-                  }
-                ];
-              };
-            })
-            (stat {
-              title = "Page views";
-              w = 5;
-              h = 4;
-              description = "Requests to the search site in the selected time range (searches, result pages, images and other files).";
-              targets = [(pq ''round(sum(increase(neo_http_requests_total{host=~"$host", service="searxng"}[$__range]))) or vector(0)'' "")];
-              options.colorMode = "value";
-              thresholds = thresholdsGreenRed [];
-            })
-            (stat {
-              title = "Server errors";
-              w = 5;
-              h = 4;
-              description = "Requests that failed on the server side (5xx) in the selected time range.";
-              targets = [(pq ''round(sum(increase(neo_http_requests_total{host=~"$host", service="searxng", status_class="5xx"}[$__range]))) or vector(0)'' "")];
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "red";
-                  value = 1;
-                }
-              ];
-            })
-            (stat {
-              title = "Engines in use";
-              w = 5;
-              h = 4;
-              description = "Search engines that got at least one search since SearXNG started.";
-              targets = [(pq "count(${eng "searxng_engines_request_count_total"} > 0) or vector(0)" "")];
-              options.colorMode = "value";
-              thresholds = thresholdsGreenRed [];
-            })
-            (stat {
-              title = "Lowest reliability";
-              w = 5;
-              h = 4;
-              description = "The engine that fails most often: share of its searches that worked.";
-              targets = [(pq "min(${eng "searxng_engines_reliability_total"})" "")];
-              unit = "percent";
-              decimals = 0;
-              thresholds = {
-                mode = "absolute";
-                steps = [
-                  {
-                    color = "red";
-                    value = null;
-                  }
-                  {
-                    color = "orange";
-                    value = 50;
-                  }
-                  {
-                    color = "green";
-                    value = 90;
-                  }
-                ];
-              };
-            })
-            (bars {
-              title = "Requests to the search site";
-              w = 24;
-              h = 7;
-              description = "From the web server in front of SearXNG, by result: 2xx worked, 3xx redirect, 4xx refused or not found, 5xx server error.";
-              targets = [(pq ''sum by (status_class) (increase(neo_http_requests_total{host=~"$host", service="searxng"}[$__interval]))'' "{{status_class}}")];
-            })
+          panels = with lib.neo.grafana;
+            [
+              (row "Searches" null)
+              (runningStat {
+                service = "searxng";
+                description = "SearXNG answers the monitoring agent.";
+              })
+              (stat {
+                title = "Page views";
+                w = 5;
+                h = 4;
+                description = "Requests to the search site in the selected time range (searches, result pages, images and other files).";
+                targets = [(pq ''round(sum(increase(neo_http_requests_total{host=~"$host", service="searxng"}[$__range]))) or vector(0)'' "")];
+                options.colorMode = "value";
+                thresholds = thresholdsGreenRed [];
+              })
+              (stat {
+                title = "Server errors";
+                w = 5;
+                h = 4;
+                description = "Requests that failed on the server side (5xx) in the selected time range.";
+                targets = [(pq ''round(sum(increase(neo_http_requests_total{host=~"$host", service="searxng", status_class="5xx"}[$__range]))) or vector(0)'' "")];
+                thresholds = redAt 1;
+              })
+              (stat {
+                title = "Engines in use";
+                w = 5;
+                h = 4;
+                description = "Search engines that got at least one search since SearXNG started.";
+                targets = [(pq "count(${eng "searxng_engines_request_count_total"} > 0) or vector(0)" "")];
+                options.colorMode = "value";
+                thresholds = thresholdsGreenRed [];
+              })
+              (stat {
+                title = "Lowest reliability";
+                w = 5;
+                h = 4;
+                description = "The engine that fails most often: share of its searches that worked.";
+                targets = [(pq "min(${eng "searxng_engines_reliability_total"})" "")];
+                unit = "percent";
+                decimals = 0;
+                thresholds = thresholds "red" {
+                  orange = 50;
+                  green = 90;
+                };
+              })
+              (bars {
+                title = "Requests to the search site";
+                w = 24;
+                h = 7;
+                description = "From the web server in front of SearXNG, by result: 2xx worked, 3xx redirect, 4xx refused or not found, 5xx server error.";
+                targets = [(pq ''sum by (status_class) (increase(neo_http_requests_total{host=~"$host", service="searxng"}[$__interval]))'' "{{status_class}}")];
+              })
 
-            (row "Search engines" null)
-            (timeseries {
-              title = "Searches per engine";
-              description = "How often SearXNG asks each search engine.";
-              targets = [(pq "sum by (engine_name) (rate(${eng "searxng_engines_request_count_total"}[$__rate_interval]))" "{{engine_name}}")];
-              unit = "reqps";
-            })
-            (bargauge {
-              title = "Searches per engine in this time range";
-              targets = [(pq "sort_desc(sum by (engine_name) (increase(${eng "searxng_engines_request_count_total"}[$__range])) > 0)" "{{engine_name}}")];
-              decimals = 0;
-              thresholds = thresholdsGreenRed [];
-            })
-            (bargauge {
-              title = "Reliability per engine";
-              description = "Share of searches that worked, since SearXNG started. Low values mean the engine blocks or times out; routing through a VPN or turning the engine off can help.";
-              targets = [(pq "sort(max by (engine_name) (${eng "searxng_engines_reliability_total"}))" "{{engine_name}}")];
-              unit = "percent";
-              min = 0;
-              max = 100;
-              decimals = 0;
-              thresholds = {
-                mode = "absolute";
-                steps = [
-                  {
-                    color = "red";
-                    value = null;
-                  }
-                  {
-                    color = "orange";
-                    value = 50;
-                  }
-                  {
-                    color = "green";
-                    value = 90;
-                  }
+              (row "Search engines" null)
+              (timeseries {
+                title = "Searches per engine";
+                description = "How often SearXNG asks each search engine.";
+                targets = [(pq "sum by (engine_name) (rate(${eng "searxng_engines_request_count_total"}[$__rate_interval]))" "{{engine_name}}")];
+                unit = "reqps";
+              })
+              (bargauge {
+                title = "Searches per engine in this time range";
+                targets = [(pq "sort_desc(sum by (engine_name) (increase(${eng "searxng_engines_request_count_total"}[$__range])) > 0)" "{{engine_name}}")];
+                decimals = 0;
+                thresholds = thresholdsGreenRed [];
+              })
+              (bargauge {
+                title = "Reliability per engine";
+                description = "Share of searches that worked, since SearXNG started. Low values mean the engine blocks or times out; routing through a VPN or turning the engine off can help.";
+                targets = [(pq "sort(max by (engine_name) (${eng "searxng_engines_reliability_total"}))" "{{engine_name}}")];
+                unit = "percent";
+                min = 0;
+                max = 100;
+                decimals = 0;
+                thresholds = thresholds "red" {
+                  orange = 50;
+                  green = 90;
+                };
+              })
+              (bargauge {
+                title = "Results per search";
+                description = "Typical number of results each engine returns for one search (median since SearXNG started).";
+                targets = [(pq "sort_desc(max by (engine_name) (${eng "searxng_engines_result_count_total"}))" "{{engine_name}}")];
+                decimals = 0;
+                thresholds = thresholdsGreenRed [];
+              })
+              (timeseries {
+                title = "Response time per engine";
+                description = "Typical time an engine takes to answer, including SearXNG's own work on the results (median since SearXNG started).";
+                targets = [(pq "max by (engine_name) (${eng "searxng_engines_response_time_total_seconds"})" "{{engine_name}}")];
+                unit = "s";
+              })
+              (bargauge {
+                title = "Slowest engines";
+                description = "Median answer time: waiting for the engine's website, and the total including SearXNG's processing.";
+                targets = [
+                  (pq "topk(10, max by (engine_name) (${eng "searxng_engines_response_time_total_seconds"}))" "{{engine_name}} total")
+                  (pq "topk(10, max by (engine_name) (${eng "searxng_engines_response_time_http_seconds"}))" "{{engine_name}} website")
                 ];
-              };
-            })
-            (bargauge {
-              title = "Results per search";
-              description = "Typical number of results each engine returns for one search (median since SearXNG started).";
-              targets = [(pq "sort_desc(max by (engine_name) (${eng "searxng_engines_result_count_total"}))" "{{engine_name}}")];
-              decimals = 0;
-              thresholds = thresholdsGreenRed [];
-            })
-            (timeseries {
-              title = "Response time per engine";
-              description = "Typical time an engine takes to answer, including SearXNG's own work on the results (median since SearXNG started).";
-              targets = [(pq "max by (engine_name) (${eng "searxng_engines_response_time_total_seconds"})" "{{engine_name}}")];
-              unit = "s";
-            })
-            (bargauge {
-              title = "Slowest engines";
-              description = "Median answer time: waiting for the engine's website, and the total including SearXNG's processing.";
-              targets = [
-                (pq "topk(10, max by (engine_name) (${eng "searxng_engines_response_time_total_seconds"}))" "{{engine_name}} total")
-                (pq "topk(10, max by (engine_name) (${eng "searxng_engines_response_time_http_seconds"}))" "{{engine_name}} website")
-              ];
-              unit = "s";
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "orange";
-                  value = 2;
-                }
-                {
-                  color = "red";
-                  value = 5;
-                }
-              ];
-            })
+                unit = "s";
+                thresholds = thresholds "green" {
+                  orange = 2;
+                  red = 5;
+                };
+              })
 
-            (row "Containers" null)
-            (timeseries {
-              title = "Processor";
-              targets = [(pq ''sum by (name) (rate(container_cpu_usage_seconds_total{host=~"$host", name=~"searxng.*"}[$__rate_interval]))'' "{{name}}")];
-              unit = "percentunit";
-            })
-            (timeseries {
-              title = "Memory";
-              targets = [(pq ''sum by (name) (container_memory_working_set_bytes{host=~"$host", name=~"searxng.*"})'' "{{name}}")];
-              unit = "bytes";
-            })
-            (logs {
-              title = "Errors and warnings";
-              w = 24;
-              h = 10;
-              targets = [(lq ''{job="journal", host=~"$host", unit=~"docker-searxng.*|searxng-metrics.*"} |~ "(?i)(error|warn|exception|fail)"'')];
-            })
-          ];
+              (row "Containers" null)
+            ]
+            ++ containerPanels ''name=~"searxng.*"''
+            ++ [
+              (logs {
+                title = "Errors and warnings";
+                w = 24;
+                h = 10;
+                targets = [(lq ''{job="journal", host=~"$host", unit=~"docker-searxng.*|searxng-metrics.*"} |~ "(?i)(error|warn|exception|fail)"'')];
+              })
+            ];
         };
       };
     };

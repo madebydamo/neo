@@ -65,207 +65,166 @@
           title = "Authentik";
           description = "Sign-ins, login flows, background tasks and the server and worker of Authentik.";
           time = "now-7d";
-          panels = with lib.neo.grafana; [
-            (row "Overview" null)
-            (stat {
-              title = "Running";
-              w = 4;
-              h = 4;
-              description = "The Authentik server and its background worker both answer.";
-              targets = [(pq "min(up{${sel}})" "")];
-              mappings = upDown;
-              thresholds = {
-                mode = "absolute";
-                steps = [
-                  {
-                    color = "red";
-                    value = null;
-                  }
-                  {
-                    color = "green";
-                    value = 1;
-                  }
+          panels = with lib.neo.grafana;
+            [
+              (row "Overview" null)
+              (runningStat {
+                service = "authentik";
+                description = "The Authentik server and its background worker both answer.";
+              })
+              (stat {
+                title = "Sign-ins";
+                w = 4;
+                h = 4;
+                description = "Successful sign-ins in the selected time range.";
+                datasource = loki;
+                targets = [(lq "${eventCount "login" "$__range"} or vector(0)")];
+                options.colorMode = "value";
+                thresholds = thresholdsGreenRed [];
+              })
+              (stat {
+                title = "Failed sign-ins";
+                w = 4;
+                h = 4;
+                description = "Wrong passwords or codes in the selected time range. Many of them can mean someone is guessing.";
+                datasource = loki;
+                targets = [(lq "${eventCount "login_failed" "$__range"} or vector(0)")];
+                thresholds = thresholds "green" {
+                  orange = 10;
+                  red = 100;
+                };
+              })
+              (stat {
+                title = "Workers connected";
+                w = 4;
+                h = 4;
+                description = "Background workers that checked in during the last minute. Without one, emails, outposts and clean-up stop.";
+                targets = [(pq "${workers} or vector(0)" "")];
+                thresholds = thresholds "red" {green = 1;};
+              })
+              (stat {
+                title = "Outposts connected";
+                w = 4;
+                h = 4;
+                description = "Separate outposts (proxy, LDAP, RADIUS) connected right now. Zero is normal when you run none.";
+                targets = [(pq "sum(max by (outpost, uid) (authentik_outposts_connected{${sel}})) or vector(0)" "")];
+                options.colorMode = "value";
+                thresholds = thresholdsGreenRed [];
+              })
+              (stat {
+                title = "Memory";
+                w = 4;
+                h = 4;
+                description = "All Authentik containers together.";
+                targets = [(pq ''sum(container_memory_working_set_bytes{host=~"$host", name=~"authentik.*"})'' "")];
+                unit = "bytes";
+                options.colorMode = "value";
+                thresholds = thresholdsGreenRed [];
+              })
+
+              (row "Sign-ins" null)
+              (bars {
+                title = "Sign-ins and sign-outs";
+                description = "Successful sign-ins, failed attempts and sign-outs over time.";
+                datasource = loki;
+                targets = [(lqLegend ''sum by (action) (count_over_time(${events} | action=~"login|login_failed|logout" [$__interval]))'' "{{action}}")];
+              })
+              (logs {
+                title = "Sign-in events";
+                description = "Who signed in or failed to, and from which address.";
+                targets = [(lq ''${events} | action=~"login|login_failed" | json user="user.username", tried="context.username", ip="client_ip" | line_format "{{.action}}: {{if .tried}}{{.tried}}{{else}}{{.user}}{{end}} from {{.ip}}"'')];
+              })
+
+              (row "Login flows" null)
+              (bars {
+                title = "Flows started";
+                description = "How often each flow (sign-in, enrollment, password reset, …) was started.";
+                targets = [(pq ''sum by (flow_slug) (increase(authentik_flows_plan_time_count{${sel}}[$__interval]))'' "{{flow_slug}}")];
+              })
+              (timeseries {
+                title = "Time to start a flow (95%)";
+                description = "How long Authentik needs to prepare a flow before the first page shows.";
+                targets = [(pq ''histogram_quantile(0.95, sum by (flow_slug, le) (rate(authentik_flows_plan_time_bucket{${sel}}[$__rate_interval])))'' "{{flow_slug}}")];
+                unit = "s";
+              })
+              (timeseries {
+                title = "Slowest flow steps (95%)";
+                description = "The ten slowest kinds of steps (password, two-factor code, consent, …).";
+                targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (stage_type, le) (rate(authentik_flows_execution_stage_time_bucket{${sel}}[$__rate_interval]))))'' "{{stage_type}}")];
+                unit = "s";
+              })
+              (timeseries {
+                title = "Slowest policies (95%)";
+                description = "The ten slowest access rules Authentik checks, by what they are attached to.";
+                targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (binding_target_type, binding_target_name, le) (rate(authentik_policies_execution_time_bucket{${sel}}[$__rate_interval]))))'' "{{binding_target_type}} {{binding_target_name}}")];
+                unit = "s";
+              })
+
+              (row "Background tasks" null)
+              (bars {
+                title = "Tasks done";
+                description = "Background tasks (emails, outpost updates, clean-up, syncs) the worker ran.";
+                targets = [(pq ''topk(10, sum by (actor_name) (increase(authentik_tasks_total{${sel}}[$__interval])))'' "{{actor_name}}")];
+              })
+              (bars {
+                title = "Tasks failed";
+                targets = [(pq ''sum by (actor_name) (increase(authentik_tasks_errors_total{${sel}}[$__interval]))'' "{{actor_name}}")];
+              })
+              (timeseries {
+                title = "Tasks waiting and running";
+                targets = [
+                  (pq ''sum(max by (queue_name, actor_name) (authentik_tasks_queued{${sel}})) or vector(0)'' "waiting")
+                  (pq ''sum(authentik_tasks_in_progress{${sel}}) or vector(0)'' "running")
+                  (pq "${workers} or vector(0)" "workers")
                 ];
-              };
-            })
-            (stat {
-              title = "Sign-ins";
-              w = 4;
-              h = 4;
-              description = "Successful sign-ins in the selected time range.";
-              datasource = loki;
-              targets = [(lq "${eventCount "login" "$__range"} or vector(0)")];
-              options.colorMode = "value";
-              thresholds = thresholdsGreenRed [];
-            })
-            (stat {
-              title = "Failed sign-ins";
-              w = 4;
-              h = 4;
-              description = "Wrong passwords or codes in the selected time range. Many of them can mean someone is guessing.";
-              datasource = loki;
-              targets = [(lq "${eventCount "login_failed" "$__range"} or vector(0)")];
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "orange";
-                  value = 10;
-                }
-                {
-                  color = "red";
-                  value = 100;
-                }
-              ];
-            })
-            (stat {
-              title = "Workers connected";
-              w = 4;
-              h = 4;
-              description = "Background workers that checked in during the last minute. Without one, emails, outposts and clean-up stop.";
-              targets = [(pq "${workers} or vector(0)" "")];
-              thresholds = {
-                mode = "absolute";
-                steps = [
-                  {
-                    color = "red";
-                    value = null;
-                  }
-                  {
-                    color = "green";
-                    value = 1;
-                  }
+              })
+              (timeseries {
+                title = "Task time (95%)";
+                description = "The ten slowest kinds of background task.";
+                targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (actor_name, le) (rate(authentik_tasks_duration_milliseconds_bucket{${sel}}[$__rate_interval]))))'' "{{actor_name}}")];
+                unit = "ms";
+              })
+
+              (row "Requests" null)
+              (timeseries {
+                title = "Requests";
+                description = "Requests per second, to Authentik itself (core) and to apps behind its built-in outpost.";
+                targets = [(pq ''sum by (dest) (rate(authentik_main_request_duration_seconds_count{${sel}}[$__rate_interval]))'' "{{dest}}")];
+                unit = "reqps";
+              })
+              (timeseries {
+                title = "Response time";
+                description = "How long answers take: typical (50%) and slow (95%) requests over the last minute.";
+                targets = [
+                  (pq ''max by (dest) (authentik_main_request_duration_seconds{${sel}, quantile="0.5"})'' "{{dest}} 50%")
+                  (pq ''max by (dest) (authentik_main_request_duration_seconds{${sel}, quantile="0.95"})'' "{{dest}} 95%")
                 ];
-              };
-            })
-            (stat {
-              title = "Outposts connected";
-              w = 4;
-              h = 4;
-              description = "Separate outposts (proxy, LDAP, RADIUS) connected right now. Zero is normal when you run none.";
-              targets = [(pq "sum(max by (outpost, uid) (authentik_outposts_connected{${sel}})) or vector(0)" "")];
-              options.colorMode = "value";
-              thresholds = thresholdsGreenRed [];
-            })
-            (stat {
-              title = "Memory";
-              w = 4;
-              h = 4;
-              description = "All Authentik containers together.";
-              targets = [(pq ''sum(container_memory_working_set_bytes{host=~"$host", name=~"authentik.*"})'' "")];
-              unit = "bytes";
-              options.colorMode = "value";
-              thresholds = thresholdsGreenRed [];
-            })
+                unit = "s";
+              })
+              (timeseries {
+                title = "Answers by status";
+                description = "Answers per second by HTTP status. Many 4xx or 5xx point at a problem.";
+                targets = [(pq ''sum by (status) (rate(django_http_responses_total_by_status_total{${sel}}[$__rate_interval]))'' "{{status}}")];
+                unit = "reqps";
+              })
+              (timeseries {
+                title = "Slowest pages (95%)";
+                description = "The ten slowest parts of Authentik (API, flows, admin pages).";
+                targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (view, le) (rate(django_http_requests_latency_seconds_by_view_method_bucket{${sel}}[$__rate_interval]))))'' "{{view}}")];
+                unit = "s";
+              })
 
-            (row "Sign-ins" null)
-            (bars {
-              title = "Sign-ins and sign-outs";
-              description = "Successful sign-ins, failed attempts and sign-outs over time.";
-              datasource = loki;
-              targets = [(lqLegend ''sum by (action) (count_over_time(${events} | action=~"login|login_failed|logout" [$__interval]))'' "{{action}}")];
-            })
-            (logs {
-              title = "Sign-in events";
-              description = "Who signed in or failed to, and from which address.";
-              targets = [(lq ''${events} | action=~"login|login_failed" | json user="user.username", tried="context.username", ip="client_ip" | line_format "{{.action}}: {{if .tried}}{{.tried}}{{else}}{{.user}}{{end}} from {{.ip}}"'')];
-            })
-
-            (row "Login flows" null)
-            (bars {
-              title = "Flows started";
-              description = "How often each flow (sign-in, enrollment, password reset, …) was started.";
-              targets = [(pq ''sum by (flow_slug) (increase(authentik_flows_plan_time_count{${sel}}[$__interval]))'' "{{flow_slug}}")];
-            })
-            (timeseries {
-              title = "Time to start a flow (95%)";
-              description = "How long Authentik needs to prepare a flow before the first page shows.";
-              targets = [(pq ''histogram_quantile(0.95, sum by (flow_slug, le) (rate(authentik_flows_plan_time_bucket{${sel}}[$__rate_interval])))'' "{{flow_slug}}")];
-              unit = "s";
-            })
-            (timeseries {
-              title = "Slowest flow steps (95%)";
-              description = "The ten slowest kinds of steps (password, two-factor code, consent, …).";
-              targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (stage_type, le) (rate(authentik_flows_execution_stage_time_bucket{${sel}}[$__rate_interval]))))'' "{{stage_type}}")];
-              unit = "s";
-            })
-            (timeseries {
-              title = "Slowest policies (95%)";
-              description = "The ten slowest access rules Authentik checks, by what they are attached to.";
-              targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (binding_target_type, binding_target_name, le) (rate(authentik_policies_execution_time_bucket{${sel}}[$__rate_interval]))))'' "{{binding_target_type}} {{binding_target_name}}")];
-              unit = "s";
-            })
-
-            (row "Background tasks" null)
-            (bars {
-              title = "Tasks done";
-              description = "Background tasks (emails, outpost updates, clean-up, syncs) the worker ran.";
-              targets = [(pq ''topk(10, sum by (actor_name) (increase(authentik_tasks_total{${sel}}[$__interval])))'' "{{actor_name}}")];
-            })
-            (bars {
-              title = "Tasks failed";
-              targets = [(pq ''sum by (actor_name) (increase(authentik_tasks_errors_total{${sel}}[$__interval]))'' "{{actor_name}}")];
-            })
-            (timeseries {
-              title = "Tasks waiting and running";
-              targets = [
-                (pq ''sum(max by (queue_name, actor_name) (authentik_tasks_queued{${sel}})) or vector(0)'' "waiting")
-                (pq ''sum(authentik_tasks_in_progress{${sel}}) or vector(0)'' "running")
-                (pq "${workers} or vector(0)" "workers")
-              ];
-            })
-            (timeseries {
-              title = "Task time (95%)";
-              description = "The ten slowest kinds of background task.";
-              targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (actor_name, le) (rate(authentik_tasks_duration_milliseconds_bucket{${sel}}[$__rate_interval]))))'' "{{actor_name}}")];
-              unit = "ms";
-            })
-
-            (row "Requests" null)
-            (timeseries {
-              title = "Requests";
-              description = "Requests per second, to Authentik itself (core) and to apps behind its built-in outpost.";
-              targets = [(pq ''sum by (dest) (rate(authentik_main_request_duration_seconds_count{${sel}}[$__rate_interval]))'' "{{dest}}")];
-              unit = "reqps";
-            })
-            (timeseries {
-              title = "Response time";
-              description = "How long answers take: typical (50%) and slow (95%) requests over the last minute.";
-              targets = [
-                (pq ''max by (dest) (authentik_main_request_duration_seconds{${sel}, quantile="0.5"})'' "{{dest}} 50%")
-                (pq ''max by (dest) (authentik_main_request_duration_seconds{${sel}, quantile="0.95"})'' "{{dest}} 95%")
-              ];
-              unit = "s";
-            })
-            (timeseries {
-              title = "Answers by status";
-              description = "Answers per second by HTTP status. Many 4xx or 5xx point at a problem.";
-              targets = [(pq ''sum by (status) (rate(django_http_responses_total_by_status_total{${sel}}[$__rate_interval]))'' "{{status}}")];
-              unit = "reqps";
-            })
-            (timeseries {
-              title = "Slowest pages (95%)";
-              description = "The ten slowest parts of Authentik (API, flows, admin pages).";
-              targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (view, le) (rate(django_http_requests_latency_seconds_by_view_method_bucket{${sel}}[$__rate_interval]))))'' "{{view}}")];
-              unit = "s";
-            })
-
-            (row "Processes and containers" null)
-            (timeseries {
-              title = "Processor";
-              targets = [(pq ''sum by (name) (rate(container_cpu_usage_seconds_total{host=~"$host", name=~"authentik.*"}[$__rate_interval]))'' "{{name}}")];
-              unit = "percentunit";
-            })
-            (timeseries {
-              title = "Memory";
-              targets = [(pq ''sum by (name) (container_memory_working_set_bytes{host=~"$host", name=~"authentik.*"})'' "{{name}}")];
-              unit = "bytes";
-            })
-            (logs {
-              title = "Errors and warnings";
-              w = 24;
-              h = 10;
-              targets = [(lq ''${journal} |~ "(?i)(error|warn|exception|fail)" != "Created Event"'')];
-            })
-          ];
+              (row "Processes and containers" null)
+            ]
+            ++ containerPanels ''name=~"authentik.*"''
+            ++ [
+              (logs {
+                title = "Errors and warnings";
+                w = 24;
+                h = 10;
+                targets = [(lq ''${journal} |~ "(?i)(error|warn|exception|fail)" != "Created Event"'')];
+              })
+            ];
         };
       };
     };

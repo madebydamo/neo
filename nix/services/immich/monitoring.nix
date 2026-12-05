@@ -53,152 +53,119 @@
           title = "Immich";
           description = "Photo library, uploads, background jobs, machine learning and the server processes of Immich.";
           time = "now-7d";
-          panels = with lib.neo.grafana; [
-            (row "Library" null)
-            (stat {
-              title = "Running";
-              w = 4;
-              h = 4;
-              description = "Both Immich processes (API and background workers) answer.";
-              targets = [(pq "min(up{${sel}})" "")];
-              mappings = upDown;
-              thresholds = {
-                mode = "absolute";
-                steps = [
-                  {
-                    color = "red";
-                    value = null;
-                  }
-                  {
-                    color = "green";
-                    value = 1;
-                  }
-                ];
-              };
-            })
-            (stat {
-              title = "Users";
-              w = 4;
-              h = 4;
-              targets = [(pq "max(immich_users_total{${sel}})" "")];
-              options.colorMode = "value";
-              thresholds = thresholdsGreenRed [];
-            })
-            (stat {
-              title = "Photos and videos added";
-              w = 4;
-              h = 4;
-              description = "New assets in the selected time range.";
-              targets = [(pq ''round(sum(increase(immich_repository_duration_count{${sel}, repository="asset", method="create"}[$__range]))) or vector(0)'' "")];
-              options.colorMode = "value";
-              thresholds = thresholdsGreenRed [];
-            })
-            (stat {
-              title = "Waiting jobs";
-              w = 4;
-              h = 4;
-              description = "Background jobs (thumbnails, faces, search, …) not done yet.";
-              targets = [(pq ''sum(immich_queue_jobs{${sel}, state=~"active|waiting|delayed"}) or vector(0)'' "")];
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "orange";
-                  value = 1000;
-                }
-              ];
-            })
-            (stat {
-              title = "Failed jobs";
-              w = 4;
-              h = 4;
-              description = "Background jobs that failed in the selected time range.";
-              targets = [(pq ''round(sum(increase(immich_jobs_total{${sel}, status="failed"}[$__range]))) or vector(0)'' "")];
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "red";
-                  value = 1;
-                }
-              ];
-            })
-            (stat {
-              title = "Memory";
-              w = 4;
-              h = 4;
-              description = "All Immich containers together.";
-              targets = [(pq ''sum(container_memory_working_set_bytes{host=~"$host", name=~"immich-.*"})'' "")];
-              unit = "bytes";
-              options.colorMode = "value";
-              thresholds = thresholdsGreenRed [];
-            })
-            (bars {
-              title = "Photos and videos added";
-              w = 24;
-              h = 7;
-              targets = [(pq ''sum(increase(immich_repository_duration_count{${sel}, repository="asset", method="create"}[$__interval]))'' "added")];
-            })
+          panels = with lib.neo.grafana;
+            [
+              (row "Library" null)
+              (runningStat {
+                service = "immich";
+                description = "Both Immich processes (API and background workers) answer.";
+              })
+              (stat {
+                title = "Users";
+                w = 4;
+                h = 4;
+                targets = [(pq "max(immich_users_total{${sel}})" "")];
+                options.colorMode = "value";
+                thresholds = thresholdsGreenRed [];
+              })
+              (stat {
+                title = "Photos and videos added";
+                w = 4;
+                h = 4;
+                description = "New assets in the selected time range.";
+                targets = [(pq ''round(sum(increase(immich_repository_duration_count{${sel}, repository="asset", method="create"}[$__range]))) or vector(0)'' "")];
+                options.colorMode = "value";
+                thresholds = thresholdsGreenRed [];
+              })
+              (stat {
+                title = "Waiting jobs";
+                w = 4;
+                h = 4;
+                description = "Background jobs (thumbnails, faces, search, …) not done yet.";
+                targets = [(pq ''sum(immich_queue_jobs{${sel}, state=~"active|waiting|delayed"}) or vector(0)'' "")];
+                thresholds = thresholds "green" {orange = 1000;};
+              })
+              (stat {
+                title = "Failed jobs";
+                w = 4;
+                h = 4;
+                description = "Background jobs that failed in the selected time range.";
+                targets = [(pq ''round(sum(increase(immich_jobs_total{${sel}, status="failed"}[$__range]))) or vector(0)'' "")];
+                thresholds = redAt 1;
+              })
+              (stat {
+                title = "Memory";
+                w = 4;
+                h = 4;
+                description = "All Immich containers together.";
+                targets = [(pq ''sum(container_memory_working_set_bytes{host=~"$host", name=~"immich-.*"})'' "")];
+                unit = "bytes";
+                options.colorMode = "value";
+                thresholds = thresholdsGreenRed [];
+              })
+              (bars {
+                title = "Photos and videos added";
+                w = 24;
+                h = 7;
+                targets = [(pq ''sum(increase(immich_repository_duration_count{${sel}, repository="asset", method="create"}[$__interval]))'' "added")];
+              })
 
-            (row "Background jobs" null)
-            (timeseries {
-              title = "Queues";
-              description = "Jobs per queue that are running or waiting.";
-              targets = [(pq ''sum by (queue) (immich_queue_jobs{${sel}, state=~"active|waiting|delayed"})'' "{{queue}}")];
-            })
-            (bars {
-              title = "Jobs done";
-              targets = [(pq ''sum by (task) (increase(immich_jobs_total{${sel}, status="success"}[$__interval]))'' "{{task}}")];
-            })
-            (bars {
-              title = "Jobs failed or skipped";
-              targets = [(pq ''sum by (task, status) (increase(immich_jobs_total{${sel}, status!="success"}[$__interval]))'' "{{task}} {{status}}")];
-            })
-            (bargauge {
-              title = "Jobs per task";
-              description = "Successful jobs in the selected time range.";
-              targets = [(pq ''sort_desc(sum by (task) (increase(immich_jobs_total{${sel}, status="success"}[$__range])))'' "{{task}}")];
-              thresholds = thresholdsGreenRed [];
-            })
+              (row "Background jobs" null)
+              (timeseries {
+                title = "Queues";
+                description = "Jobs per queue that are running or waiting.";
+                targets = [(pq ''sum by (queue) (immich_queue_jobs{${sel}, state=~"active|waiting|delayed"})'' "{{queue}}")];
+              })
+              (bars {
+                title = "Jobs done";
+                targets = [(pq ''sum by (task) (increase(immich_jobs_total{${sel}, status="success"}[$__interval]))'' "{{task}}")];
+              })
+              (bars {
+                title = "Jobs failed or skipped";
+                targets = [(pq ''sum by (task, status) (increase(immich_jobs_total{${sel}, status!="success"}[$__interval]))'' "{{task}} {{status}}")];
+              })
+              (bargauge {
+                title = "Jobs per task";
+                description = "Successful jobs in the selected time range.";
+                targets = [(pq ''sort_desc(sum by (task) (increase(immich_jobs_total{${sel}, status="success"}[$__range])))'' "{{task}}")];
+                thresholds = thresholdsGreenRed [];
+              })
 
-            (row "Machine learning and database" null)
-            (timeseries {
-              title = "Machine learning calls";
-              description = "Requests to the machine learning container (faces, smart search, text in photos).";
-              targets = [(pq ''sum by (method) (rate(immich_repository_duration_count{${sel}, repository="machine_learning", method!~"tick|is_healthy|set_healthy|setup|teardown|check"}[$__rate_interval]))'' "{{method}}")];
-              unit = "reqps";
-            })
-            (timeseries {
-              title = "Machine learning time (95%)";
-              targets = [(pq ''histogram_quantile(0.95, sum by (method, le) (rate(immich_repository_duration_bucket{${sel}, repository="machine_learning", method!~"tick|is_healthy|set_healthy|setup|teardown|check"}[$__rate_interval])))'' "{{method}}")];
-              unit = "s";
-            })
-            (timeseries {
-              title = "Slowest data access (95%)";
-              description = "The ten repositories (database, storage, search) with the slowest 95th percentile.";
-              targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (repository, le) (rate(immich_repository_duration_bucket{${sel}, repository!="machine_learning"}[$__rate_interval]))))'' "{{repository}}")];
-              unit = "s";
-            })
-            (timeseries {
-              title = "Data access calls";
-              targets = [(pq ''topk(10, sum by (repository) (rate(immich_repository_duration_count{${sel}, repository!="machine_learning"}[$__rate_interval])))'' "{{repository}}")];
-              unit = "reqps";
-            })
+              (row "Machine learning and database" null)
+              (timeseries {
+                title = "Machine learning calls";
+                description = "Requests to the machine learning container (faces, smart search, text in photos).";
+                targets = [(pq ''sum by (method) (rate(immich_repository_duration_count{${sel}, repository="machine_learning", method!~"tick|is_healthy|set_healthy|setup|teardown|check"}[$__rate_interval]))'' "{{method}}")];
+                unit = "reqps";
+              })
+              (timeseries {
+                title = "Machine learning time (95%)";
+                targets = [(pq ''histogram_quantile(0.95, sum by (method, le) (rate(immich_repository_duration_bucket{${sel}, repository="machine_learning", method!~"tick|is_healthy|set_healthy|setup|teardown|check"}[$__rate_interval])))'' "{{method}}")];
+                unit = "s";
+              })
+              (timeseries {
+                title = "Slowest data access (95%)";
+                description = "The ten repositories (database, storage, search) with the slowest 95th percentile.";
+                targets = [(pq ''topk(10, histogram_quantile(0.95, sum by (repository, le) (rate(immich_repository_duration_bucket{${sel}, repository!="machine_learning"}[$__rate_interval]))))'' "{{repository}}")];
+                unit = "s";
+              })
+              (timeseries {
+                title = "Data access calls";
+                targets = [(pq ''topk(10, sum by (repository) (rate(immich_repository_duration_count{${sel}, repository!="machine_learning"}[$__rate_interval])))'' "{{repository}}")];
+                unit = "reqps";
+              })
 
-            (row "Processes and containers" null)
-            (timeseries {
-              title = "Processor";
-              targets = [(pq ''sum by (name) (rate(container_cpu_usage_seconds_total{host=~"$host", name=~"immich-.*"}[$__rate_interval]))'' "{{name}}")];
-              unit = "percentunit";
-            })
-            (timeseries {
-              title = "Memory";
-              targets = [(pq ''sum by (name) (container_memory_working_set_bytes{host=~"$host", name=~"immich-.*"})'' "{{name}}")];
-              unit = "bytes";
-            })
-            (logs {
-              title = "Errors and warnings";
-              w = 24;
-              h = 10;
-              targets = [(lq ''{job="journal", host=~"$host", unit=~"docker-immich-.*"} |~ "(?i)(error|warn|exception|fail)"'')];
-            })
-          ];
+              (row "Processes and containers" null)
+            ]
+            ++ containerPanels ''name=~"immich-.*"''
+            ++ [
+              (logs {
+                title = "Errors and warnings";
+                w = 24;
+                h = 10;
+                targets = [(lq ''{job="journal", host=~"$host", unit=~"docker-immich-.*"} |~ "(?i)(error|warn|exception|fail)"'')];
+              })
+            ];
         };
       };
     };

@@ -53,26 +53,9 @@
             time = "now-7d";
             panels = with lib.neo.grafana; [
               (row "Overview" null)
-              (stat {
-                title = "Running";
-                w = 4;
-                h = 4;
+              (runningStat {
+                service = "vikunja";
                 description = "Vikunja answers.";
-                targets = [(pq "min(up{${sel}})" "")];
-                mappings = upDown;
-                thresholds = {
-                  mode = "absolute";
-                  steps = [
-                    {
-                      color = "red";
-                      value = null;
-                    }
-                    {
-                      color = "green";
-                      value = 1;
-                    }
-                  ];
-                };
               })
               (count "Users" "vikunja_user_count" "Accounts on this Vikunja.")
               (count "Projects" "vikunja_project_count" "Projects of all users, archived ones included.")

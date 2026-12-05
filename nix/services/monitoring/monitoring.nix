@@ -32,26 +32,9 @@
           time = "now-7d";
           panels = with lib.neo.grafana; [
             (row "At a glance" null)
-            (stat {
-              title = "Running";
-              w = 4;
-              h = 4;
+            (runningStat {
+              service = "monitoring";
               description = "Grafana, Prometheus and Loki all answer.";
-              targets = [(pq "min(up{${sel}})" "")];
-              mappings = upDown;
-              thresholds = {
-                mode = "absolute";
-                steps = [
-                  {
-                    color = "red";
-                    value = null;
-                  }
-                  {
-                    color = "green";
-                    value = 1;
-                  }
-                ];
-              };
             })
             (stat {
               title = "Log lines received";
@@ -68,12 +51,7 @@
               h = 4;
               description = "Log lines Loki threw away (too old, too many, too long). These are lost.";
               targets = [(pq "round(sum(increase(loki_discarded_samples_total{${sel}}[$__range]))) or vector(0)" "")];
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "red";
-                  value = 1;
-                }
-              ];
+              thresholds = redAt 1;
             })
             (stat {
               title = "Deliveries refused";
@@ -81,12 +59,7 @@
               h = 4;
               description = "Batches of numbers from the agents that Prometheus did not accept.";
               targets = [(pq ''round(sum(increase(prometheus_http_requests_total{${sel}, handler="/api/v1/write", code!~"2.."}[$__range]))) or vector(0)'' "")];
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "red";
-                  value = 1;
-                }
-              ];
+              thresholds = redAt 1;
             })
             (stat {
               title = "Lost on the way";
@@ -96,12 +69,7 @@
               targets = [
                 (pq "round((sum(increase(loki_write_dropped_entries_total{${agent}}[$__range])) or vector(0)) + (sum(increase(prometheus_remote_storage_samples_failed_total{${agent}}[$__range])) or vector(0)))" "")
               ];
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "red";
-                  value = 1;
-                }
-              ];
+              thresholds = redAt 1;
             })
             (stat {
               title = "Alert messages failed";
@@ -109,12 +77,7 @@
               h = 4;
               description = "Alert messages Grafana could not deliver (to the assistant or another contact point).";
               targets = [(pq "round(sum(increase(grafana_alerting_notifications_failed_total{${sel}}[$__range]))) or vector(0)" "")];
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "red";
-                  value = 1;
-                }
-              ];
+              thresholds = redAt 1;
             })
 
             (row "What arrives" null)

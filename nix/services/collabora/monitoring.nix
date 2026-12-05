@@ -64,26 +64,9 @@
           time = "now-7d";
           panels = with lib.neo.grafana; [
             (row "Documents" null)
-            (stat {
-              title = "Running";
-              w = 4;
-              h = 4;
+            (runningStat {
+              service = "collabora";
               description = "Collabora answers.";
-              targets = [(pq "min(up{${sel}})" "")];
-              mappings = upDown;
-              thresholds = {
-                mode = "absolute";
-                steps = [
-                  {
-                    color = "red";
-                    value = null;
-                  }
-                  {
-                    color = "green";
-                    value = 1;
-                  }
-                ];
-              };
             })
             (stat {
               title = "Documents open";
@@ -108,12 +91,7 @@
               h = 4;
               description = "Document processes that crashed or ran out of memory in the selected time range.";
               targets = [(pq "round((sum(increase(${m "kit_segfault_count"}[$__range])) or vector(0)) + (sum(increase(${m "kit_killed_oom_count"}[$__range])) or vector(0)))" "")];
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "red";
-                  value = 1;
-                }
-              ];
+              thresholds = redAt 1;
             })
             (stat {
               title = "Load time";
@@ -123,12 +101,7 @@
               targets = [(pq "max(${m "document_all_view_load_duration_average_milliseconds"}) / 1000" "")];
               unit = "s";
               decimals = 1;
-              thresholds = thresholdsGreenRed [
-                {
-                  color = "orange";
-                  value = 5;
-                }
-              ];
+              thresholds = thresholds "green" {orange = 5;};
             })
             (stat {
               title = "Memory";

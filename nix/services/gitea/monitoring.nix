@@ -65,26 +65,9 @@
           time = "now-7d";
           panels = with lib.neo.grafana; [
             (row "Overview" null)
-            (stat {
-              title = "Running";
-              w = 4;
-              h = 4;
+            (runningStat {
+              service = "gitea";
               description = "Gitea answers.";
-              targets = [(pq "min(up{${sel}})" "")];
-              mappings = upDown;
-              thresholds = {
-                mode = "absolute";
-                steps = [
-                  {
-                    color = "red";
-                    value = null;
-                  }
-                  {
-                    color = "green";
-                    value = 1;
-                  }
-                ];
-              };
             })
             (count "Users" "Accounts that are activated and can sign in." ''gitea_users{state="active"}'')
             (count "Repositories" "All repositories, including mirrors." "gitea_repositories")

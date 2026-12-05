@@ -1,5 +1,5 @@
 {g}: let
-  inherit (g) bargauge bars dashboard instantLoki logs loki lq pos pq signIns thresholdsGreenRed;
+  inherit (g) bargauge bars dashboard instantLoki logs loki lq pos pq redAt signIns thresholds;
 in
   dashboard {
     uid = "neo-logins";
@@ -17,24 +17,14 @@ in
         gridPos = pos 0 7 8 9;
         datasource = loki;
         targets = [(instantLoki ''topk(15, sum by (username) (count_over_time({event="login", result="failure"} [$__range])))'' "{{username}}")];
-        thresholds = thresholdsGreenRed [
-          {
-            color = "red";
-            value = 5;
-          }
-        ];
+        thresholds = redAt 5;
       })
       (bargauge {
         title = "Failed sign-ins per address";
         gridPos = pos 8 7 8 9;
         datasource = loki;
         targets = [(instantLoki ''topk(15, sum by (ip) (count_over_time({event="login", result="failure"} [$__range])))'' "{{ip}}")];
-        thresholds = thresholdsGreenRed [
-          {
-            color = "red";
-            value = 5;
-          }
-        ];
+        thresholds = redAt 5;
       })
       (bargauge {
         title = "Refused web requests per address";
@@ -42,12 +32,7 @@ in
         description = "Requests answered with 401, 403 or 404, by visitor address.";
         datasource = loki;
         targets = [(instantLoki ''topk(15, sum by (ip) (count_over_time({job="swag", status_class="4xx"} | status=~"401|403|404" [$__range])))'' "{{ip}}")];
-        thresholds = thresholdsGreenRed [
-          {
-            color = "orange";
-            value = 100;
-          }
-        ];
+        thresholds = thresholds "green" {orange = 100;};
       })
       (logs {
         title = "Sign-in events";

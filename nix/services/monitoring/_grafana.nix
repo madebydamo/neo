@@ -1,28 +1,14 @@
 {lib}: let
-  inherit (lib.neo.grafana) prom loki pq pqInstant lq lqLegend pos thresholdsGreenRed panel stat timeseries bars bargauge logs upDown stateTimeline table text row queryVar hostVar dashboard;
+  inherit (lib.neo.grafana) prom loki pq pqInstant lq lqLegend instantLoki pos thresholds thresholdsGreenRed redAt panel stat timeseries bars bargauge logs upDown stateTimeline table text row queryVar hostVar dashboard;
 
   fsFilter = ''fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|nsfs|fuse.*|autofs|9p",mountpoint!~"/(nix/store|boot)"'';
   diskUsed = sel: "100 * (1 - node_filesystem_avail_bytes{${sel}} / node_filesystem_size_bytes{${sel}})";
   diskUsedPct = diskUsed fsFilter;
   # attempt="scan" (monitoring-agent/_alloy.nix) shown as its own result.
   signIns = by: ''sum by (${by}) (label_replace(increase(neo_auth_events_total{event="login"}[$__interval]), "result", "scan", "attempt", "scan"))'';
-  instantLoki = expr: legend: (lqLegend expr legend) // {queryType = "instant";};
-  uptimeThresholds = {
-    mode = "absolute";
-    steps = [
-      {
-        color = "red";
-        value = null;
-      }
-      {
-        color = "orange";
-        value = 99;
-      }
-      {
-        color = "green";
-        value = 99.9;
-      }
-    ];
+  uptimeThresholds = thresholds "red" {
+    orange = 99;
+    green = 99.9;
   };
   fixedColor = matcher: color: {
     inherit matcher;
@@ -163,7 +149,7 @@
 
   # What the dashboard files (_dashboards/, _iso27001/) get as `g`.
   helpers = {
-    inherit prom loki pq pqInstant lq lqLegend pos thresholdsGreenRed panel stat timeseries bars bargauge logs upDown stateTimeline table row queryVar hostVar dashboard fsFilter rule text diskUsed diskUsedPct signIns instantLoki uptimeThresholds fixedColor;
+    inherit prom loki pq pqInstant lq lqLegend pos thresholds thresholdsGreenRed redAt panel stat timeseries bars bargauge logs upDown stateTimeline table row queryVar hostVar dashboard fsFilter rule text diskUsed diskUsedPct signIns instantLoki uptimeThresholds fixedColor;
   };
   iso = import ./_iso27001.nix {
     inherit lib;

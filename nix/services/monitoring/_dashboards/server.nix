@@ -1,5 +1,5 @@
 {g}: let
-  inherit (g) bargauge dashboard diskUsed fixedColor fsFilter hostVar logs lq pos pq pqInstant stat table thresholdsGreenRed timeseries;
+  inherit (g) bargauge dashboard diskUsed fixedColor fsFilter hostVar logs lq pos pq pqInstant redAt stat table thresholds thresholdsGreenRed timeseries;
 
   # sum() drops the labels so the ARC term can fall back to vector(0) without ZFS; the ARC is in neither Cached nor MemAvailable.
   mem = field: ''sum(node_memory_${field}_bytes{host="$host"})'';
@@ -52,12 +52,7 @@ in
         title = "Failed units";
         gridPos = pos 12 0 4 4;
         targets = [(pq ''sum(node_systemd_unit_state{host="$host",state="failed"}) or vector(0)'' "")];
-        thresholds = thresholdsGreenRed [
-          {
-            color = "red";
-            value = 1;
-          }
-        ];
+        thresholds = redAt 1;
       })
       (table {
         title = "Failed units";
@@ -164,16 +159,10 @@ in
         unit = "percent";
         min = 0;
         max = 100;
-        thresholds = thresholdsGreenRed [
-          {
-            color = "orange";
-            value = 80;
-          }
-          {
-            color = "red";
-            value = 90;
-          }
-        ];
+        thresholds = thresholds "green" {
+          orange = 80;
+          red = 90;
+        };
       })
       (timeseries {
         title = "Disk activity";

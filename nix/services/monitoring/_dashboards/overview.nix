@@ -1,5 +1,5 @@
 {g}: let
-  inherit (g) bargauge bars dashboard diskUsedPct fixedColor logs lq pos pq row signIns stat stateTimeline thresholdsGreenRed timeseries uptimeThresholds;
+  inherit (g) bargauge bars dashboard diskUsedPct fixedColor logs lq pos pq redAt row signIns stat stateTimeline thresholds thresholdsGreenRed timeseries uptimeThresholds;
 in
   dashboard {
     uid = "neo-overview";
@@ -29,40 +29,24 @@ in
         # An app is checked from its own server and from the Monitoring server: count it once.
         description = "Apps whose uptime check fails right now.";
         targets = [(pq "count(group by (target) (probe_success == 0)) or vector(0)" "")];
-        thresholds = thresholdsGreenRed [
-          {
-            color = "red";
-            value = 1;
-          }
-        ];
+        thresholds = redAt 1;
       })
       (stat {
         title = "Failed units";
         gridPos = pos 12 0 4 4;
         description = "Services and containers systemd reports as failed, on all servers.";
         targets = [(pq ''sum(node_systemd_unit_state{state="failed"}) or vector(0)'' "")];
-        thresholds = thresholdsGreenRed [
-          {
-            color = "red";
-            value = 1;
-          }
-        ];
+        thresholds = redAt 1;
       })
       (stat {
         title = "Failed logins";
         gridPos = pos 16 0 4 4;
         description = "Failed sign-ins (homeserver login and SSH) in the selected time range. Without SSH scans (user names that do not exist, keys-only server): those are under Logins.";
         targets = [(pq ''round(sum(increase(neo_auth_events_total{event="login",result="failure",attempt!="scan"}[$__range]))) or vector(0)'' "")];
-        thresholds = thresholdsGreenRed [
-          {
-            color = "orange";
-            value = 10;
-          }
-          {
-            color = "red";
-            value = 50;
-          }
-        ];
+        thresholds = thresholds "green" {
+          orange = 10;
+          red = 50;
+        };
       })
       (stat {
         title = "Server errors";
@@ -71,16 +55,10 @@ in
         targets = [(pq ''100 * (sum(increase(neo_http_requests_total{status_class="5xx"}[$__range])) or vector(0)) / sum(increase(neo_http_requests_total[$__range]))'' "")];
         unit = "percent";
         decimals = 2;
-        thresholds = thresholdsGreenRed [
-          {
-            color = "orange";
-            value = 1;
-          }
-          {
-            color = "red";
-            value = 5;
-          }
-        ];
+        thresholds = thresholds "green" {
+          orange = 1;
+          red = 5;
+        };
       })
 
       (row "Servers" 4)
@@ -91,16 +69,10 @@ in
         unit = "percent";
         min = 0;
         max = 100;
-        thresholds = thresholdsGreenRed [
-          {
-            color = "orange";
-            value = 70;
-          }
-          {
-            color = "red";
-            value = 90;
-          }
-        ];
+        thresholds = thresholds "green" {
+          orange = 70;
+          red = 90;
+        };
       })
       (bargauge {
         title = "Memory";
@@ -109,16 +81,10 @@ in
         unit = "percent";
         min = 0;
         max = 100;
-        thresholds = thresholdsGreenRed [
-          {
-            color = "orange";
-            value = 80;
-          }
-          {
-            color = "red";
-            value = 95;
-          }
-        ];
+        thresholds = thresholds "green" {
+          orange = 80;
+          red = 95;
+        };
       })
       (bargauge {
         title = "Fullest disk";
@@ -127,16 +93,10 @@ in
         unit = "percent";
         min = 0;
         max = 100;
-        thresholds = thresholdsGreenRed [
-          {
-            color = "orange";
-            value = 80;
-          }
-          {
-            color = "red";
-            value = 90;
-          }
-        ];
+        thresholds = thresholds "green" {
+          orange = 80;
+          red = 90;
+        };
       })
       (bargauge {
         title = "Running since";
@@ -144,15 +104,7 @@ in
         targets = [(pq "node_time_seconds - node_boot_time_seconds" "{{host}}")];
         unit = "s";
         options.displayMode = "basic";
-        thresholds = {
-          mode = "absolute";
-          steps = [
-            {
-              color = "blue";
-              value = null;
-            }
-          ];
-        };
+        thresholds = thresholds "blue" {};
       })
 
       (row "Uptime and app health" 11)
