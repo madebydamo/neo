@@ -1,4 +1,3 @@
-# Hermes skill for swag.
 {...}: {
   flake.modules.nixos.swag-skills = {
     config,
@@ -26,7 +25,7 @@
         - Real client IPs: only on the PROXY-protocol path; old access.log lines stay private-proxy IPs until new traffic
 
         ## CrowdSec (`services.swag.crowdsec`, off by default)
-        - Container `crowdsec` (local API http://crowdsec:8080, internal network) reads SWAG's nginx logs; state in `appdata/swag/crowdsec-engine`
+        - Container `crowdsec` (local API http://crowdsec:8080, on SWAG's network `app-swag`) reads SWAG's nginx logs; state in `appdata/swag/crowdsec-engine`
         - SWAG loads the `swag-crowdsec` mod (lua bouncer, live mode): banned public IPs get 403; private IPs are never checked
         - `crowdsec-bouncer.service` registers bouncer `swag` with the generated key (`appdata/swag/neo/crowdsec-bouncer.env`) and reloads nginx; reruns when either container restarts
         - `docker exec crowdsec cscli decisions list` / `alerts list` / `decisions delete --ip <ip>` (unban) / `bouncers list` / `metrics`
