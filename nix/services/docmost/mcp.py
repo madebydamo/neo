@@ -64,9 +64,6 @@ MAX_FILE = 50 * 1024 * 1024
 MAX_BODY = MAX_FILE * 4 // 3 + 1024 * 1024
 
 
-# --- signed blobs ---------------------------------------------------------
-
-
 def b64(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
@@ -113,9 +110,6 @@ def spend(blob, exp):
             return False
         spent[blob] = exp
         return True
-
-
-# --- OAuth ------------------------------------------------------------------
 
 
 def redirect_ok(uri):
@@ -260,9 +254,6 @@ def consent_page(client, params, email, consent):
     )
 
 
-# --- Docmost as the user ---------------------------------------------------
-
-
 def upload(token, page_id, name, mime, data):
     """POST one file to Docmost's /files/upload (multipart); the attachment row."""
     boundary = secrets.token_hex(16)
@@ -304,9 +295,7 @@ def page_summary(page):
     return out
 
 
-# --- Markdown fidelity ------------------------------------------------------
-#
-# Docmost converts Markdown itself (marked on import, turndown on export).
+# Markdown fidelity: Docmost converts Markdown itself (marked on import, turndown on export).
 # Two of its quirks would make every read-modify-write damage a page:
 #  - tables: the export keeps <colgroup>, so turndown's GFM plugin misses the
 #    header row and adds an empty one; the real header becomes a body row
@@ -592,8 +581,7 @@ def ensure_markdown_safe(page_id, doc, args):
         )
 
 
-# --- page positions (fractional indexing, as Docmost's fractional-indexing-jittered)
-
+# Page positions: fractional indexing, as Docmost's fractional-indexing-jittered.
 DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 
@@ -637,9 +625,6 @@ def position_after(last):
 
 def children(email, space_id=None, page_id=None):
     return list(sessions.paged(email, "/pages/sidebar-pages", {"pageId": page_id} if page_id else {"spaceId": space_id}))
-
-
-# --- tools ---------------------------------------------------------------------
 
 
 class Markdown:
@@ -833,9 +818,6 @@ def tool_move_page(email, args):
 def tool_delete_page(email, args):
     sessions.call(email, "/pages/delete", {"pageId": page_uuid(email, args["pageId"])})
     return {"deleted": args["pageId"], "note": "moved to the space trash; restore it in the Docmost UI"}
-
-
-# --- file upload -------------------------------------------------------------
 
 
 def public_address(host, port):
@@ -1245,9 +1227,6 @@ def rpc(email, msg):
             content = [{"type": "text", "text": json.dumps(result, ensure_ascii=False, indent=1)}]
         return ok({"content": content})
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"Method not found: {method}"}}
-
-
-# --- HTTP ----------------------------------------------------------------------
 
 
 class Handler(BaseHTTPRequestHandler):
