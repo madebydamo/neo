@@ -10,21 +10,25 @@
 })(typeof window !== 'undefined' ? window : null, function () {
   'use strict';
 
-  /** Breadcrumb label of a tab ('services' | 'guides' | 'settings' | 'versioning'). */
-  function sectionLabel(tab) {
-    if (tab === 'settings') return 'Settings';
-    if (tab === 'versioning') return 'Versioning';
-    if (tab === 'guides') return 'Guides';
-    return 'Services';
+  var TABS = {
+    services: { label: 'Services', url: '/configuration' },
+    guides: { label: 'Guides', url: '/configuration/guides' },
+    settings: { label: 'Settings', url: '/configuration/settings' },
+    versioning: { label: 'Versioning', url: '/configuration/versioning' },
+  };
+
+  function tabInfo(tab) {
+    return Object.prototype.hasOwnProperty.call(TABS, tab) ? TABS[tab] : TABS.services;
   }
 
-  /** Canonical tab content URL under /configuration/... */
+  /** Breadcrumb label of a tab; unknown tabs are Services. */
+  function sectionLabel(tab) {
+    return tabInfo(tab).label;
+  }
+
+  /** Content URL of a tab; unknown tabs are Services. */
   function tabUrl(tab) {
-    if (tab === 'settings') return '/configuration/settings';
-    if (tab === 'versioning') return '/configuration/versioning';
-    if (tab === 'guides') return '/configuration/guides';
-    // Prefer /configuration (not /configuration/services) as the services home URL.
-    return '/configuration';
+    return tabInfo(tab).url;
   }
 
   /** Whether an htmx target (element or selector string) is #config-content. */
@@ -47,14 +51,9 @@
     );
   }
 
-  /** Whether an option form's Alpine data (values / isAtOriginal) holds unsaved edits. */
+  /** Whether an option form's Alpine data holds unsaved edits. */
   function formDirty(data) {
-    if (!data || !data.values || typeof data.isAtOriginal !== 'function') return false;
-    var names = Object.keys(data.values);
-    for (var i = 0; i < names.length; i++) {
-      if (!data.isAtOriginal(names[i])) return true;
-    }
-    return false;
+    return !!(data && typeof data.isDirty === 'function' && data.isDirty());
   }
 
   /** Requests after which the open pane holds stale values (changes discarded). */

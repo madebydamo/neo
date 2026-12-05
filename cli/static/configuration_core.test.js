@@ -39,10 +39,9 @@ test('isNavRequest recognises #config-content however htmx reports it', () => {
   assert.equal(C.isNavRequest({ target: { id: 'action-bar-dynamic' } }), false);
 });
 
-test('formDirty asks the form for every value', () => {
-  const form = (dirty) => ({ values: { a: 1, b: 2 }, isAtOriginal: (k) => !dirty.includes(k) });
-  assert.equal(C.formDirty(form([])), false);
-  assert.equal(C.formDirty(form(['b'])), true);
+test('formDirty asks the form', () => {
+  assert.equal(C.formDirty({ isDirty: () => false }), false);
+  assert.equal(C.formDirty({ isDirty: () => true }), true);
   assert.equal(C.formDirty(null), false);
   assert.equal(C.formDirty({ values: { a: 1 } }), false);
 });
