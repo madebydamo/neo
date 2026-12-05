@@ -49,7 +49,7 @@ pub fn load_or_empty(dir: &Path) -> Decisions {
     })
 }
 
-pub fn save(dir: &Path, d: &Decisions) -> Result<()> {
+fn save(dir: &Path, d: &Decisions) -> Result<()> {
     super::write_json(&dir.join(FILE), d)
 }
 
@@ -100,7 +100,7 @@ pub fn wants_review(d: &Decisions, g: &Group) -> bool {
         x.kind == Kind::Review
             && g.verdict
                 .as_ref()
-                .is_none_or(|v| v.by != "user" && v.at <= x.at)
+                .is_none_or(|v| !v.is_user() && v.at <= x.at)
     })
 }
 

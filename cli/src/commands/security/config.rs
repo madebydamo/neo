@@ -9,19 +9,27 @@ use std::path::{Path, PathBuf};
 use super::model::Severity;
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct Config {
-    #[serde(default = "default_floor")]
     pub min_severity: Severity,
-    #[serde(default = "default_theme")]
     pub theme: String,
-    #[serde(default)]
     pub ai: AiConfig,
     /// report.json and verdicts.json (the service's appdata).
     pub data_dir: Option<String>,
     /// Enabled neo services: units, containers, address and exposure.
-    #[serde(default)]
     pub services: BTreeMap<String, ServiceInfo>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            min_severity: Severity::High,
+            theme: "light".into(),
+            ai: AiConfig::default(),
+            data_dir: None,
+            services: BTreeMap::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -98,14 +106,6 @@ impl ServiceInfo {
     }
 }
 
-fn default_floor() -> Severity {
-    Severity::High
-}
-
-fn default_theme() -> String {
-    "light".into()
-}
-
 impl Config {
     /// `NEO_SECURITY_CONFIG` (the units), else `/etc/neo/security.json` (a
     /// root shell on the server), else defaults.
@@ -124,7 +124,7 @@ impl Config {
                     std::fs::read_to_string(&path).with_context(|| format!("read {path}"))?;
                 serde_json::from_str(&text).with_context(|| format!("parse {path}"))
             }
-            None => Ok(serde_json::from_str("{}")?),
+            None => Ok(Self::default()),
         }
     }
 

@@ -15,7 +15,7 @@ use serde::Serialize;
 
 use super::config::{data_dir, Config};
 use super::load_report;
-use super::model::{Group, Origin, Report, Severity, Status};
+use super::model::{is_finding_id, Group, Origin, Report, Severity, Status, Verdict};
 use crate::commands::web::{agent, chat};
 use crate::utils::command::env_or;
 
@@ -105,21 +105,25 @@ struct ScanReq {}
 #[post("/scan", format = "json", data = "<_req>")]
 fn request_scan(_req: Json<ScanReq>) -> Result<Json<ScanState>, (HttpStatus, String)> {
     if !scan_running() {
-        std::fs::write(request_file(), "manual\n").map_err(|e| {
-            (
-                HttpStatus::InternalServerError,
-                format!("could not request a check: {e}"),
-            )
-        })?;
+        request("manual", "request a check")?;
     }
     Ok(Json(scan_state()))
+}
+
+fn request(kind: &str, what: &str) -> Result<(), (HttpStatus, String)> {
+    std::fs::write(request_file(), format!("{kind}\n")).map_err(|e| {
+        (
+            HttpStatus::InternalServerError,
+            format!("could not {what}: {e}"),
+        )
+    })
 }
 
 /// One writer at a time for decisions.json.
 static DECIDE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn decide(id: &str, reason: Option<&str>) -> Result<Json<serde_json::Value>, (HttpStatus, String)> {
-    if !id.chars().all(|c| c.is_ascii_hexdigit()) {
+    if !is_finding_id(id) {
         return Err((HttpStatus::BadRequest, "unknown finding".into()));
     }
     let _guard = DECIDE.lock().unwrap_or_else(|e| e.into_inner());
@@ -146,12 +150,7 @@ fn accept(id: &str, req: Json<AcceptReq>) -> Result<Json<serde_json::Value>, (Ht
 fn reset(id: &str, _req: Json<ScanReq>) -> Result<Json<serde_json::Value>, (HttpStatus, String)> {
     let out = decide(id, None)?;
     if !scan_requested() {
-        std::fs::write(request_file(), "triage\n").map_err(|e| {
-            (
-                HttpStatus::InternalServerError,
-                format!("could not queue the review: {e}"),
-            )
-        })?;
+        request("triage", "queue the review")?;
     }
     Ok(out)
 }
@@ -165,24 +164,12 @@ fn report_json() -> (ContentType, String) {
 
 #[get("/")]
 fn index() -> Template {
-    let cfg = Config::load().ok();
-    let theme = cfg
-        .as_ref()
-        .map(|c| c.theme.clone())
-        .unwrap_or_else(|| "light".into());
-    let floor = cfg
-        .as_ref()
-        .map(|c| c.min_severity)
-        .unwrap_or(Severity::High);
+    let cfg = Config::load().unwrap_or_default();
+    let floor = cfg.min_severity;
     let view = match load_report(&data_dir()) {
-        Ok(r) => page(
-            &r,
-            theme,
-            floor,
-            cfg.as_ref().map_or(40, |c| c.ai.max_reviews),
-        ),
+        Ok(r) => page(&r, cfg.theme, floor, cfg.ai.max_reviews),
         Err(_) => Page {
-            theme,
+            theme: cfg.theme,
             empty: true,
             floor: severity_label(floor),
             ..Default::default()
@@ -207,7 +194,6 @@ struct Page {
     running: bool,
     /// The scan unit runs or a check was requested.
     scanning: bool,
-    started_at: u64,
     finished_at: u64,
     ai: Option<String>,
     max_reviews: usize,
@@ -240,7 +226,6 @@ struct Row {
     package: String,
     version: String,
     fixed_version: Option<String>,
-    origin: &'static str,
     places: Vec<Place>,
     place_summary: String,
     title: Option<String>,
@@ -283,8 +268,7 @@ fn severity_label(s: Severity) -> &'static str {
 }
 
 fn row(g: &Group) -> Row {
-    let status = g.verdict.as_ref().map(|v| v.status);
-    let (status, status_label, status_class) = match status {
+    let (status, status_label, status_class) = match g.status() {
         Some(Status::Attention) => ("attention", "Needs attention", "badge-error"),
         Some(Status::Waiting) => ("waiting", "Waiting for a fix", "badge-warning"),
         Some(Status::Harmless) => ("harmless", "Harmless here", "badge-success"),
@@ -365,10 +349,6 @@ fn row(g: &Group) -> Row {
         package: g.package.clone(),
         version: g.version.clone(),
         fixed_version: g.fixed_version.clone(),
-        origin: match g.origin {
-            Origin::Nix => "System",
-            Origin::Image => "Containers",
-        },
         search: format!(
             "{} {} {} {}",
             g.vuln_id,
@@ -392,12 +372,10 @@ fn row(g: &Group) -> Row {
                 .map(|m| format!("AI · {m}"))
                 .unwrap_or_else(|| other.to_string()),
         }),
-        confidence: v
-            .filter(|v| v.by.starts_with("ai:"))
-            .map(|v| v.confidence.clone()),
+        confidence: v.filter(|v| v.is_ai()).map(|v| v.confidence.clone()),
         note: v.and_then(|v| v.note.clone()),
-        accepted: v.is_some_and(|v| v.by == "user"),
-        reviewable: v.is_some_and(|v| v.by != "user"),
+        accepted: v.is_some_and(Verdict::is_user),
+        reviewable: v.is_some_and(|v| !v.is_user()),
         new: g.new,
         loaded,
         loaded_class,
@@ -409,31 +387,14 @@ fn row(g: &Group) -> Row {
 
 fn page(r: &Report, theme: String, floor: Severity, max_reviews: usize) -> Page {
     let mut groups: Vec<&Group> = r.groups.iter().collect();
-    groups.sort_by_key(|g| {
-        (
-            match g.verdict.as_ref().map(|v| v.status) {
-                Some(Status::Attention) => 0,
-                None => 1,
-                Some(Status::Waiting) => 2,
-                Some(Status::Harmless) => 3,
-            },
-            std::cmp::Reverse(g.severity),
-            g.vuln_id.clone(),
-        )
-    });
-    let count = |s: Option<Status>| {
-        r.groups
-            .iter()
-            .filter(|g| g.verdict.as_ref().map(|v| v.status) == s)
-            .count()
-    };
+    groups.sort_by_cached_key(|g| (g.rank(), g.vuln_id.clone()));
+    let count = |s: Option<Status>| r.count(s);
     Page {
         theme,
         assistant: false,
         empty: false,
         running: r.finished_at == 0,
         scanning: false,
-        started_at: r.started_at,
         finished_at: r.finished_at,
         ai: r.ai.clone(),
         max_reviews,

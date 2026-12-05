@@ -234,7 +234,7 @@ fn exposed_on_internet(cfg: &Config, g: &Group) -> bool {
 
 /// Critical findings in an internet-facing service are never dismissed on a
 /// guess: a harmless verdict needs high confidence.
-pub fn guard(cfg: &Config, g: &Group, mut v: Verdict) -> Verdict {
+fn guard(cfg: &Config, g: &Group, mut v: Verdict) -> Verdict {
     if v.status == Status::Harmless
         && v.confidence != "high"
         && g.severity == Severity::Critical
@@ -290,7 +290,7 @@ fn earlier_verdict(verdicts: &Verdicts, g: &Group) -> Option<(String, Verdict)> 
     verdicts
         .range(prefix.clone()..)
         .take_while(|(k, _)| k.starts_with(&prefix))
-        .filter(|(k, v)| *k != &g.key && v.by.starts_with("ai:"))
+        .filter(|(k, v)| *k != &g.key && v.is_ai())
         .max_by_key(|(k, v)| (v.at, (*k).clone()))
         .map(|(k, v)| (key_version(k).to_string(), v.clone()))
 }
@@ -339,7 +339,7 @@ pub fn review(
 ) -> Result<()> {
     for g in report.groups.iter_mut() {
         // Operator verdicts live in decisions.json (older reports kept them here).
-        let cached = verdicts.get(&g.key).filter(|v| !redo_ai && v.by != "user");
+        let cached = verdicts.get(&g.key).filter(|v| !redo_ai && !v.is_user());
         g.verdict = rule_verdict(g).or_else(|| cached.cloned());
         if let Some(v) = decisions::accept_for(decisions, g) {
             g.verdict = Some(v);

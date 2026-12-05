@@ -135,6 +135,16 @@ pub struct Verdict {
     pub note: Option<String>,
 }
 
+impl Verdict {
+    pub fn is_user(&self) -> bool {
+        self.by == "user"
+    }
+
+    pub fn is_ai(&self) -> bool {
+        self.by.starts_with("ai:")
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Group {
     /// Stable id from `key` (for `neo security accept <id>` and anchors).
@@ -167,6 +177,26 @@ pub struct Group {
 }
 
 impl Group {
+    pub fn status(&self) -> Option<Status> {
+        self.verdict.as_ref().map(|v| v.status)
+    }
+
+    /// List order: attention, unreviewed, waiting, harmless; then by severity.
+    pub fn rank(&self) -> (u8, std::cmp::Reverse<Severity>) {
+        let s = match self.status() {
+            Some(Status::Attention) => 0,
+            None => 1,
+            Some(Status::Waiting) => 2,
+            Some(Status::Harmless) => 3,
+        };
+        (s, std::cmp::Reverse(self.severity))
+    }
+
+    /// Not judged harmless (the open findings).
+    pub fn open(&self) -> bool {
+        self.status() != Some(Status::Harmless)
+    }
+
     pub fn services(&self) -> Vec<String> {
         let mut out: Vec<String> = self
             .targets
@@ -196,6 +226,16 @@ pub struct Report {
     pub errors: Vec<String>,
     pub ai: Option<String>,
     pub groups: Vec<Group>,
+}
+
+impl Report {
+    pub fn count(&self, status: Option<Status>) -> usize {
+        self.groups.iter().filter(|g| g.status() == status).count()
+    }
+}
+
+pub fn is_finding_id(id: &str) -> bool {
+    id.len() == 12 && id.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// Verdict cache: group key → verdict. Operator verdicts (`by = "user"`)

@@ -359,27 +359,8 @@ fn show(report: &Report, all: bool) -> Result<()> {
     for e in &report.errors {
         println!("! {e}");
     }
-    let mut groups: Vec<_> = report
-        .groups
-        .iter()
-        .filter(|g| {
-            all || g
-                .verdict
-                .as_ref()
-                .is_none_or(|v| v.status != Status::Harmless)
-        })
-        .collect();
-    groups.sort_by_key(|g| {
-        (
-            match g.verdict.as_ref().map(|v| v.status) {
-                Some(Status::Attention) => 0,
-                None => 1,
-                Some(Status::Waiting) => 2,
-                Some(Status::Harmless) => 3,
-            },
-            std::cmp::Reverse(g.severity),
-        )
-    });
+    let mut groups: Vec<_> = report.groups.iter().filter(|g| all || g.open()).collect();
+    groups.sort_by_key(|g| g.rank());
     for g in groups {
         let place = if g.origin == Origin::Nix {
             "system".to_string()
@@ -389,7 +370,7 @@ fn show(report: &Report, all: bool) -> Result<()> {
         println!(
             "{}  {:<10} {:<8?} {:<20} {} {}  [{}]",
             g.id,
-            label(g.verdict.as_ref().map(|v| v.status)),
+            label(g.status()),
             g.severity,
             g.vuln_id,
             g.package,

@@ -8,13 +8,12 @@
 use anyhow::{anyhow, bail, Context, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use super::config::AiConfig;
 use super::model::{Group, Status, Verdict};
-use crate::utils::command::now_secs;
+use crate::utils::command::{now_secs, output_with_stdin, stdout_checked};
 use crate::utils::text::truncate;
 
 pub struct Client {
@@ -133,33 +132,25 @@ impl Client {
                 k.replace('"', "")
             ));
         }
-        let mut child = Command::new("curl")
-            .args([
-                "-sS",
-                "--fail-with-body",
-                "-X",
-                "POST",
-                "-H",
-                "Content-Type: application/json",
-            ])
-            .arg("-m")
-            .arg(timeout.to_string())
-            .arg("--data-binary")
-            .arg(format!("@{}", body_file.display()))
-            .args(["-K", "-"])
-            .arg(format!("{}{}", self.base, path))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .context("run curl")?;
-        child
-            .stdin
-            .take()
-            .ok_or_else(|| anyhow!("curl stdin"))?
-            .write_all(cfg.as_bytes())
-            .context("curl config")?;
-        let out = child.wait_with_output().context("curl")?;
+        let out = output_with_stdin(
+            Command::new("curl")
+                .args([
+                    "-sS",
+                    "--fail-with-body",
+                    "-X",
+                    "POST",
+                    "-H",
+                    "Content-Type: application/json",
+                ])
+                .arg("-m")
+                .arg(timeout.to_string())
+                .arg("--data-binary")
+                .arg(format!("@{}", body_file.display()))
+                .args(["-K", "-"])
+                .arg(format!("{}{}", self.base, path)),
+            cfg.as_bytes(),
+            "curl",
+        )?;
         let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
         if !out.status.success() {
             bail!(
@@ -188,15 +179,14 @@ fn is_transient(err: &str) -> bool {
 
 /// OSV's record for a CVE/GHSA id (summary, details, affected ranges), or None.
 pub fn osv_record(id: &str) -> Option<Value> {
-    let out = Command::new("curl")
-        .args(["-sS", "--fail", "-m", "20"])
-        .arg(format!("https://api.osv.dev/v1/vulns/{id}"))
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let v: Value = serde_json::from_slice(&out.stdout).ok()?;
+    let out = stdout_checked(
+        Command::new("curl")
+            .args(["-sS", "--fail", "-m", "20"])
+            .arg(format!("https://api.osv.dev/v1/vulns/{id}")),
+        "curl",
+    )
+    .ok()?;
+    let v: Value = serde_json::from_str(&out).ok()?;
     // Keep what helps the review; the full record can be huge.
     let affected: Vec<Value> = v["affected"]
         .as_array()

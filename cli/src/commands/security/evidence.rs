@@ -29,7 +29,7 @@ impl Proc {
 
 #[derive(Debug, Default)]
 pub struct ProcIndex {
-    pub procs: Vec<Proc>,
+    procs: Vec<Proc>,
 }
 
 impl ProcIndex {

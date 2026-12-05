@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::config::data_dir;
 use super::load_report;
-use super::model::{Group, Origin, Report, Status};
+use super::model::{is_finding_id, Group, Origin, Report, Status};
 use crate::commands::web::chat::refs::{self, RefItem};
 use crate::commands::web::chat::{BoxFut, ChatHost};
 use crate::commands::web::guides::{render, RenderCtx};
@@ -22,16 +22,12 @@ const STYLE: &str = "You are answering in the chat of the neo security report, a
 /// The chat host of the security report page.
 pub struct SecurityHost;
 
-fn finding_id_ok(id: &str) -> bool {
-    id.len() == 12 && id.chars().all(|c| c.is_ascii_hexdigit())
-}
-
 fn report() -> Option<Report> {
     load_report(&data_dir()).ok()
 }
 
 fn status_word(g: &Group) -> &'static str {
-    match g.verdict.as_ref().map(|v| v.status) {
+    match g.status() {
         Some(Status::Attention) => "needs attention",
         Some(Status::Waiting) => "waiting for a fix",
         Some(Status::Harmless) => "harmless here",
@@ -117,19 +113,9 @@ fn tokens(r: &Report) -> Vec<(String, &Group)> {
     out
 }
 
-fn rank(g: &Group) -> (u8, std::cmp::Reverse<super::model::Severity>) {
-    let s = match g.verdict.as_ref().map(|v| v.status) {
-        Some(Status::Attention) => 0,
-        None => 1,
-        Some(Status::Waiting) => 2,
-        Some(Status::Harmless) => 3,
-    };
-    (s, std::cmp::Reverse(g.severity))
-}
-
 fn candidates(r: &Report) -> Vec<RefItem> {
     let mut list = tokens(r);
-    list.sort_by_key(|(_, g)| rank(g));
+    list.sort_by_key(|(_, g)| g.rank());
     list.into_iter()
         .map(|(token, g)| RefItem {
             kind: "finding",
@@ -138,10 +124,7 @@ fn candidates(r: &Report) -> Vec<RefItem> {
             icon: None,
             enabled: true,
             url: format!("#f-{}", g.id),
-            advanced: g
-                .verdict
-                .as_ref()
-                .is_some_and(|v| v.status == Status::Harmless),
+            advanced: !g.open(),
             secret: false,
             token,
         })
@@ -149,22 +132,9 @@ fn candidates(r: &Report) -> Vec<RefItem> {
 }
 
 fn summary(r: &Report) -> Value {
-    let count = |s: Option<Status>| {
-        r.groups
-            .iter()
-            .filter(|g| g.verdict.as_ref().map(|v| v.status) == s)
-            .count()
-    };
-    let mut open: Vec<&Group> = r
-        .groups
-        .iter()
-        .filter(|g| {
-            g.verdict
-                .as_ref()
-                .is_none_or(|v| v.status != Status::Harmless)
-        })
-        .collect();
-    open.sort_by_key(|g| rank(g));
+    let count = |s: Option<Status>| r.count(s);
+    let mut open: Vec<&Group> = r.groups.iter().filter(|g| g.open()).collect();
+    open.sort_by_key(|g| g.rank());
     json!({
         "findings": r.groups.len(),
         "needs_attention": count(Some(Status::Attention)),
@@ -187,7 +157,7 @@ impl ChatHost for SecurityHost {
             "" | "general" | "security" | GENERAL => Some(GENERAL.to_string()),
             _ => raw
                 .strip_prefix("security:")
-                .filter(|id| finding_id_ok(id))
+                .filter(|id| is_finding_id(id))
                 .map(|id| format!("security:{id}")),
         }
     }

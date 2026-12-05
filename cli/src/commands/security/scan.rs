@@ -120,7 +120,6 @@ pub struct Container {
     pub id: String,
     pub image_ref: String,
     pub image_id: String,
-    pub running: bool,
 }
 
 pub fn list_containers() -> Result<Vec<Container>> {
@@ -137,7 +136,7 @@ pub fn list_containers() -> Result<Vec<Container>> {
             .args([
                 "inspect",
                 "--format",
-                "{{.Name}}\t{{.Id}}\t{{.Config.Image}}\t{{.Image}}\t{{.State.Running}}",
+                "{{.Name}}\t{{.Id}}\t{{.Config.Image}}\t{{.Image}}",
             ])
             .args(&ids),
         "docker inspect",
@@ -146,12 +145,11 @@ pub fn list_containers() -> Result<Vec<Container>> {
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\t').collect();
-            (f.len() == 5).then(|| Container {
+            (f.len() == 4).then(|| Container {
                 name: f[0].trim_start_matches('/').to_string(),
                 id: f[1].to_string(),
                 image_ref: f[2].to_string(),
                 image_id: f[3].to_string(),
-                running: f[4] == "true",
             })
         })
         .collect())
@@ -176,7 +174,6 @@ pub fn add_configured(containers: &mut Vec<Container>, cfg: &super::config::Conf
                     id: String::new(),
                     image_ref: image_ref.clone(),
                     image_id: id.trim().to_string(),
-                    running: false,
                 });
             }
         }
