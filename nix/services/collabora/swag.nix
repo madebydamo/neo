@@ -6,27 +6,25 @@
     ...
   }: let
     cfg = config.neo.services.collabora;
-    upstream = lib.neo.swagUpstream {
-      app = "collabora";
-      port = 9980;
-      proxyConf = false;
-    };
+    upstream = args:
+      lib.neo.swagUpstream ({
+          app = "collabora";
+          port = 9980;
+        }
+        // args);
   in {
     config.neo.services.collabora.proxyConf = lib.mkDefault (lib.neo.mkSwagServer {
       inherit cfg;
       maxBodySize = null;
       body = ''
         location / {
-          ${lib.neo.swagUpstream {
-          app = "collabora";
-          port = 9980;
-        }}
+          ${upstream {}}
           # proxy.conf already sets Host/Upgrade/Connection/X-Forwarded-*;
           # re-setting Upgrade would send "websocket, websocket" and break WS.
         }
 
         location ^~ /hosting/ {
-          ${upstream}
+          ${upstream {proxyConf = false;}}
           proxy_set_header Host $host;
           proxy_set_header X-Real-IP $remote_addr;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -34,18 +32,14 @@
         }
 
         location ^~ /browser/ {
-          ${upstream}
+          ${upstream {proxyConf = false;}}
           proxy_set_header Host $host;
           proxy_set_header X-Real-IP $remote_addr;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         }
 
         location ^~ /cool/ {
-          ${lib.neo.swagUpstream {
-          app = "collabora";
-          port = 9980;
-          webSocket = true;
-        }}
+          ${upstream {webSocket = true;}}
         }
       '';
     });

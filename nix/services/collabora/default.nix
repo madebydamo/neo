@@ -9,7 +9,6 @@
     with lib; let
       cfgNextcloud = config.neo.services.nextcloud;
       cfg = config.neo.services.collabora;
-      domain = config.neo.services.swag.domain;
       nextcloudUrl = lib.neo.publicHost config cfgNextcloud;
       collaboraUrl = lib.neo.publicHost config cfg;
       # WOPI allowlist hosts: primary Nextcloud FQDN plus every customDomain.
@@ -81,45 +80,15 @@
             attachTo = ["collabora"];
             after = ["nextcloud-setup.service"];
             wants = ["nextcloud-setup.service"];
-            retryInterval = 60;
-            script = let
-              docker = "${pkgs.docker}/bin/docker";
-              occ = "${docker} exec --user www-data nextcloud php occ";
-            in ''
-              echo "Configuring Collabora integration..."
-
-              # Wait until Nextcloud is out of maintenance / upgrade so occ app
-              # commands and richdocuments:* are available (mkSetupService retries).
-              status_out="$(${occ} status 2>/dev/null)" || {
-                echo "Nextcloud occ status not ready" >&2
-                exit 1
-              }
-              if echo "$status_out" | grep -Eq 'maintenance:[[:space:]]*true'; then
-                echo "Nextcloud still in maintenance mode" >&2
-                exit 1
-              fi
-              if echo "$status_out" | grep -Eq 'needsDbUpgrade:[[:space:]]*true'; then
-                echo "Nextcloud needs DB upgrade" >&2
-                exit 1
-              fi
-
-              ${occ} app:install richdocuments || true
-              ${occ} app:disable richdocuments
-              ${occ} app:disable richdocumentscode
-              ${occ} app:enable richdocuments
-
-              ${occ} list 2>/dev/null | grep -q richdocuments || {
-                echo "richdocuments occ commands not available yet" >&2
-                exit 1
-              }
-
-              ${occ} config:app:set richdocuments wopi_url --value 'http://collabora:9980'
-              ${occ} config:app:set richdocuments public_wopi_url --value "https://${collaboraUrl}"
-              ${occ} config:app:set richdocuments wopi_callback_url --value "https://${nextcloudUrl}"
-              ${occ} config:app:set richdocuments wopi_allowlist --value "0.0.0.0/0"
-              ${occ} richdocuments:activate-config
-              echo "Collabora setup completed."
-            '';
+            script = lib.getExe (pkgs.writeShellApplication {
+              name = "collabora-setup";
+              runtimeInputs = [pkgs.docker pkgs.gnugrep];
+              runtimeEnv = {
+                PUBLIC_WOPI_URL = "https://${collaboraUrl}";
+                CALLBACK_URL = "https://${nextcloudUrl}";
+              };
+              text = builtins.readFile ./setup.sh;
+            });
           };
         }
       ]);
