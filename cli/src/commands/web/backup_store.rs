@@ -532,7 +532,7 @@ fn client_card(c: &ClientReport, t: i64, store_total: Option<u64>) -> Value {
         "last_connection": c.last_connection.map(|l| ago(t - l)),
         "last_connection_utc": c.last_connection.map(format_utc),
         "keys": c.keys,
-        "roles_known": c.keys.iter().any(|k| !k.role.is_empty()),
+        "roles_known": c.roles_known(),
         "unlock_keys": keys_with(c, "unlock"),
         "server_keys": keys_with(c, "server"),
         "access_keys": keys_with(c, "access"),

@@ -7,22 +7,22 @@
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use super::recipients::{self, Role, Unlock};
 use super::{BackupEntry, ClientReport, KeyInfo, Report, StoreConfig, StoreSummary};
+use crate::utils::backup::encrypted::HEADER;
+use crate::utils::command::{output_with_stdin, stdout_checked};
 use crate::utils::fsutil::write_atomic;
 use crate::utils::profile::DEFAULT_CONFIG_REL;
 use crate::utils::time::{now_epoch, parse_rfc3339};
 
 /// The marker backup.sh writes after a good run to a store.
-pub const MARKER: &str = "neo-backup.last";
+const MARKER: &str = "neo-backup.last";
 /// Plain-text snapshot list backup.sh writes next to an encrypted backup
 /// (short ID, timestamp, logical size, packed delta — no secrets or paths).
-pub const SNAPSHOTS_FILE: &str = "neo-backup.snapshots";
-const HEADER: &str = "neo-backup.age";
+const SNAPSHOTS_FILE: &str = "neo-backup.snapshots";
 /// Basename of the backed-up folder in a files backup (`/var/neo` → `neo`).
 const FILES_FOLDER: &str = "neo";
 /// Folders searched below a home for backup folders.
@@ -77,12 +77,7 @@ fn client_keys(public_keys: &[String], unlock: Option<&Unlock>) -> Vec<KeyInfo> 
         .filter_map(|line| {
             let mut k = key_info(line)?;
             if let Some(u) = unlock.filter(|u| u.known || !u.tags.is_empty()) {
-                k.role = match u.role_of(line) {
-                    Some(Role::Server) => "server",
-                    Some(Role::Admin) => "unlock",
-                    None => "access",
-                }
-                .into();
+                k.role = u.role_of(line).map_or("access", Role::name).into();
             }
             Some(k)
         })
@@ -96,11 +91,7 @@ fn client_keys(public_keys: &[String], unlock: Option<&Unlock>) -> Vec<KeyInfo> 
             keys.push(KeyInfo {
                 label: r.label(),
                 fingerprint,
-                role: match r.role {
-                    Role::Server => "server",
-                    Role::Admin => "unlock",
-                }
-                .into(),
+                role: r.role.name().into(),
             });
         }
     }
@@ -139,13 +130,7 @@ fn build(
             clients.push(r);
         }
     }
-    let total_size_bytes = if clients.is_empty() {
-        Some(0)
-    } else if clients.iter().any(|c| c.size_bytes.is_some()) {
-        Some(clients.iter().filter_map(|c| c.size_bytes).sum())
-    } else {
-        None
-    };
+    let total_size_bytes = super::sum_sizes(&clients);
     let (disk_total_bytes, disk_used_bytes, disk_available_bytes) = store_space(store);
     Report {
         generated: now_epoch(),
@@ -181,9 +166,9 @@ fn client(store: &StoreConfig, name: &str, format: &str) -> ClientReport {
             }
         }
         "files" | "encrypted" => {
-            r.folders = backup_folders(&home, format);
-            let single_home = r.folders.len() == 1 && r.folders[0] == ".";
-            for folder in &r.folders {
+            let folders = backup_folders(&home, format);
+            let single_home = folders.len() == 1 && folders[0] == ".";
+            for folder in &folders {
                 let dir = home.join(folder);
                 if format == "encrypted" {
                     let entries = encrypted_backups(&dir, folder);
@@ -195,11 +180,7 @@ fn client(store: &StoreConfig, name: &str, format: &str) -> ClientReport {
                             None => (None, true, None),
                         },
                     };
-                    if last > r.last_backup {
-                        r.last_backup = last;
-                        r.estimated = estimated;
-                        r.host = host.or(r.host.take());
-                    }
+                    note_last(&mut r, last, estimated, host);
                     r.versions = Some(r.versions.unwrap_or(0) + entries.len() as u64);
                     r.backups.extend(entries);
                 } else {
@@ -207,11 +188,7 @@ fn client(store: &StoreConfig, name: &str, format: &str) -> ClientReport {
                         Some((t, h)) => (Some(t), false, h),
                         None => (mtime(&dir.join(FILES_FOLDER)), true, None),
                     };
-                    if last > r.last_backup {
-                        r.last_backup = last;
-                        r.estimated = estimated;
-                        r.host = host.or(r.host.take());
-                    }
+                    note_last(&mut r, last, estimated, host);
                     let folder_size = if single_home {
                         r.size_bytes
                     } else {
@@ -231,19 +208,37 @@ fn client(store: &StoreConfig, name: &str, format: &str) -> ClientReport {
                             estimated,
                         });
                     }
-                    r.versions = Some(r.folders.len() as u64);
+                    r.versions = Some(folders.len() as u64);
                     if r.git_remote.is_none() {
                         r.git_remote = files_git_remote(&dir);
                     }
                 }
             }
+            r.folders = folders;
         }
         _ => {}
     }
-    r.backups
-        .sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
+    newest_first(&mut r.backups);
     r.oldest_backup = r.backups.iter().map(|b| b.time).min();
     r
+}
+
+/// A newer backup of another folder becomes the client's last one.
+fn note_last(r: &mut ClientReport, last: Option<i64>, estimated: bool, host: Option<String>) {
+    if last > r.last_backup {
+        r.last_backup = last;
+        r.estimated = estimated;
+        r.host = host.or(r.host.take());
+    }
+}
+
+fn newest_first(backups: &mut [BackupEntry]) {
+    backups.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
+}
+
+/// The 8-character lowercase id restic shows.
+fn short_id(id: &str) -> String {
+    id.chars().take(8).collect::<String>().to_ascii_lowercase()
 }
 
 /// A removed client's format, from what its home holds.
@@ -316,7 +311,7 @@ fn parse_marker(text: &str) -> Option<(i64, Option<String>)> {
     Some((time, host))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 struct SnapshotMeta {
     time: i64,
     size_bytes: Option<u64>,
@@ -354,7 +349,7 @@ fn encrypted_backups(dir: &Path, folder: &str) -> Vec<BackupEntry> {
             }
         })
         .collect();
-    entries.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
+    newest_first(&mut entries);
     entries
 }
 
@@ -387,9 +382,8 @@ fn parse_snapshots_file(text: &str) -> BTreeMap<String, SnapshotMeta> {
                 s.parse().ok()
             }
         };
-        let short_id = raw_id[..raw_id.len().min(8)].to_ascii_lowercase();
         map.insert(
-            short_id,
+            short_id(raw_id),
             SnapshotMeta {
                 time,
                 size_bytes: opt_u64(2),
@@ -411,14 +405,8 @@ fn restic_snapshot_files(dir: &Path) -> Vec<(String, i64)> {
         .filter_map(|e| fs::read_dir(e.path().join("snapshots")).ok())
         .flat_map(|snaps| {
             snaps.flatten().filter_map(|s| {
-                let name = s.file_name().to_string_lossy().into_owned();
                 let time = mtime(&s.path())?;
-                let short_id = name
-                    .chars()
-                    .take(8)
-                    .collect::<String>()
-                    .to_ascii_lowercase();
-                Some((short_id, time))
+                Some((short_id(&s.file_name().to_string_lossy()), time))
             })
         })
         .collect()
@@ -509,7 +497,7 @@ fn parse_zfs_backups(dataset: &str, out: &str) -> (Option<i64>, Option<u64>, Vec
             estimated: false,
         });
     }
-    backups.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
+    newest_first(&mut backups);
     let last = backups.first().map(|b| b.time);
     let versions = Some(backups.len() as u64);
     (last, versions, backups)
@@ -571,20 +559,13 @@ fn parse_df_space(out: &str) -> Option<(u64, u64, u64)> {
 }
 
 /// Comment and fingerprint of an authorized key line.
-pub(crate) fn key_info(line: &str) -> Option<KeyInfo> {
-    let mut child = Command::new("ssh-keygen")
-        .args(["-l", "-f", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    child
-        .stdin
-        .take()?
-        .write_all(format!("{line}\n").as_bytes())
-        .ok()?;
-    let out = child.wait_with_output().ok()?;
+pub(super) fn key_info(line: &str) -> Option<KeyInfo> {
+    let out = output_with_stdin(
+        Command::new("ssh-keygen").args(["-l", "-f", "-"]),
+        format!("{line}\n").as_bytes(),
+        "ssh-keygen",
+    )
+    .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -648,10 +629,7 @@ fn parse_connections(journal: &str) -> BTreeMap<String, i64> {
 }
 
 fn output(cmd: &mut Command) -> Option<String> {
-    let out = cmd.stderr(Stdio::null()).output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    stdout_checked(cmd, "command").ok()
 }
 
 #[cfg(test)]

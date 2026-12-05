@@ -82,7 +82,7 @@ impl StoreConfig {
         Self::from_file(Path::new(STORE_FILE))
     }
 
-    pub fn from_file(path: &Path) -> Result<Self> {
+    fn from_file(path: &Path) -> Result<Self> {
         let text = std::fs::read_to_string(path)
             .with_context(|| format!("read {} (is the backup store on?)", path.display()))?;
         serde_json::from_str(&text).with_context(|| format!("parse {}", path.display()))
@@ -90,6 +90,14 @@ impl StoreConfig {
 
     pub fn home(&self, client: &str) -> PathBuf {
         Path::new(&self.path).join(client)
+    }
+
+    /// An authorized_keys line that may only read the client's backups.
+    pub fn read_only_key_line(&self, format: &str, gate_prefix: &str, key: &str) -> String {
+        format!(
+            "restrict,command=\"{} --read-only {format} {gate_prefix}\" {key}\n",
+            self.gate
+        )
     }
 
     /// The client's dataset (dataset storage).
@@ -181,6 +189,13 @@ pub struct ClientReport {
     pub backups: Vec<BackupEntry>,
 }
 
+impl ClientReport {
+    /// The report knows which keys open the backup (encrypted clients).
+    pub fn roles_known(&self) -> bool {
+        self.keys.iter().any(|k| !k.role.is_empty())
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreSummary {
@@ -225,17 +240,21 @@ impl Report {
     /// Total bytes stored across all clients: from `store.total_size_bytes`, or
     /// summed from the clients for reports written before that field existed.
     pub fn total_size_bytes(&self) -> Option<u64> {
-        if let Some(total) = self.store.total_size_bytes {
-            return Some(total);
-        }
-        if self.clients.is_empty() {
-            return Some(0);
-        }
-        self.clients
-            .iter()
-            .any(|c| c.size_bytes.is_some())
-            .then(|| self.clients.iter().filter_map(|c| c.size_bytes).sum())
+        self.store
+            .total_size_bytes
+            .or_else(|| sum_sizes(&self.clients))
     }
+}
+
+/// None when no client's size is known (but 0 for no clients).
+fn sum_sizes(clients: &[ClientReport]) -> Option<u64> {
+    (clients.is_empty() || clients.iter().any(|c| c.size_bytes.is_some()))
+        .then(|| clients.iter().filter_map(|c| c.size_bytes).sum())
+}
+
+/// A client account's keys file below an AuthorizedKeysFile folder.
+pub fn keys_file_name(client: &str) -> String {
+    format!("backup-{client}")
 }
 
 /// Client names: what the store's settings allow (also keeps paths sane).

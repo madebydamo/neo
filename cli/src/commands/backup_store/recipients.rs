@@ -18,11 +18,11 @@ use std::fs;
 use std::path::Path;
 
 use super::{StoreConfig, RECIPIENT_KEYS_DIR};
+use crate::utils::backup::encrypted::HEADER;
 use crate::utils::fsutil::write_atomic;
 
 /// Written by backup.sh next to the header.
-pub const FILE: &str = "neo-backup.recipients";
-const HEADER: &str = "neo-backup.age";
+const FILE: &str = "neo-backup.recipients";
 const KEY_TYPE: &str = "ssh-ed25519";
 /// More lines than any server has admins: the rest is ignored.
 const MAX_KEYS: usize = 64;
@@ -36,6 +36,16 @@ pub enum Role {
     Admin,
 }
 
+impl Role {
+    /// `KeyInfo::role`: `server`, or `unlock` for an admin key that opens the backup.
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::Server => "server",
+            Role::Admin => "unlock",
+        }
+    }
+}
+
 /// One ssh-ed25519 key the header is encrypted to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recipient {
@@ -47,7 +57,7 @@ pub struct Recipient {
 
 impl Recipient {
     /// `ssh-ed25519 AAAA… comment`
-    pub fn line(&self) -> String {
+    fn line(&self) -> String {
         if self.comment.is_empty() {
             format!("{KEY_TYPE} {}", self.key)
         } else {
@@ -178,12 +188,12 @@ fn clean_comment(s: &str) -> String {
 
 /// age's ssh-ed25519 stanza tag: the first 4 bytes of SHA-256 of the
 /// wire-format key, base64 without padding.
-pub fn age_tag(blob: &[u8]) -> String {
+fn age_tag(blob: &[u8]) -> String {
     STANDARD_NO_PAD.encode(&Sha256::digest(blob)[..4])
 }
 
 /// Tags of the ssh-ed25519 stanzas of an age header, armored or binary.
-pub fn header_tags(file: &[u8]) -> BTreeSet<String> {
+fn header_tags(file: &[u8]) -> BTreeSet<String> {
     let text = String::from_utf8_lossy(file);
     let binary;
     let header: &str = if text.starts_with("-----BEGIN AGE ENCRYPTED FILE-----") {
@@ -227,13 +237,7 @@ pub fn keys_file(
         .keys
         .iter()
         .filter(|r| r.role == Role::Admin && !in_settings.contains(r.key.as_str()))
-        .map(|r| {
-            format!(
-                "restrict,command=\"{} --read-only {format} {gate_prefix}\" {}\n",
-                store.gate,
-                r.line()
-            )
-        })
+        .map(|r| store.read_only_key_line(format, gate_prefix, &r.line()))
         .collect()
 }
 
@@ -243,7 +247,7 @@ pub fn write_all(files: &BTreeMap<String, String>) -> Result<()> {
     let dir = Path::new(RECIPIENT_KEYS_DIR);
     fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     for (client, body) in files {
-        let path = dir.join(format!("backup-{client}"));
+        let path = dir.join(super::keys_file_name(client));
         if body.is_empty() {
             let _ = fs::remove_file(&path);
         } else if fs::read_to_string(&path).ok().as_deref() != Some(body.as_str()) {

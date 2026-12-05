@@ -64,38 +64,7 @@ pub fn run(json: bool) -> Result<()> {
 }
 
 fn build(store: &StoreConfig, report: Option<Report>, host_key: &str, host: &str) -> StoreListing {
-    let (generated, total_size_bytes, disk_total_bytes, disk_available_bytes, clients) =
-        match report {
-            Some(r) => {
-                let total = r.total_size_bytes();
-                (
-                    Some(r.generated),
-                    total,
-                    r.store.disk_total_bytes,
-                    r.store.disk_available_bytes,
-                    r.clients,
-                )
-            }
-            // Before the first report: the clients of the settings, without data.
-            None => (
-                None,
-                None,
-                None,
-                None,
-                store
-                    .clients
-                    .iter()
-                    .map(|(name, c)| ClientReport {
-                        name: name.clone(),
-                        format: c.format.clone(),
-                        configured: true,
-                        keys: c.public_keys.iter().filter_map(|k| key_info(k)).collect(),
-                        ..Default::default()
-                    })
-                    .collect(),
-            ),
-        };
-    StoreListing {
+    let listing = StoreListing {
         host: host.to_string(),
         url: store.url.clone(),
         ssh_port: store.ssh_port,
@@ -104,11 +73,32 @@ fn build(store: &StoreConfig, report: Option<Report>, host_key: &str, host: &str
             .take(2)
             .collect::<Vec<_>>()
             .join(" "),
-        generated,
-        total_size_bytes,
-        disk_total_bytes,
-        disk_available_bytes,
-        clients,
+        ..Default::default()
+    };
+    match report {
+        Some(r) => StoreListing {
+            generated: Some(r.generated),
+            total_size_bytes: r.total_size_bytes(),
+            disk_total_bytes: r.store.disk_total_bytes,
+            disk_available_bytes: r.store.disk_available_bytes,
+            clients: r.clients,
+            ..listing
+        },
+        // Before the first report: the clients of the settings, without data.
+        None => StoreListing {
+            clients: store
+                .clients
+                .iter()
+                .map(|(name, c)| ClientReport {
+                    name: name.clone(),
+                    format: c.format.clone(),
+                    configured: true,
+                    keys: c.public_keys.iter().filter_map(|k| key_info(k)).collect(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..listing
+        },
     }
 }
 
@@ -175,7 +165,7 @@ fn client_line(c: &ClientReport, width: usize, t: i64) -> String {
 /// Who can restore a client: the keys that open it.
 fn restorers(c: &ClientReport) -> String {
     let fmt = |k: &super::KeyInfo| format!("{} ({})", k.label, k.fingerprint);
-    if c.keys.iter().any(|k| !k.role.is_empty()) {
+    if c.roles_known() {
         let unlock: Vec<String> = c
             .keys
             .iter()

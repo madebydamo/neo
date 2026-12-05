@@ -19,18 +19,18 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::{Report, StoreClient, StoreConfig, RECENT_CONNECTION_SECS, RESCUE_KEYS_DIR};
+use super::{ago, Report, StoreClient, StoreConfig, RECENT_CONNECTION_SECS, RESCUE_KEYS_DIR};
 use crate::commands::restore::{self, RestoreArgs};
 use crate::utils::backup::config_repo::{commit_uncommitted, remote_url};
 use crate::utils::backup::restore::SNAPSHOT_PREFIX;
 use crate::utils::backup::{self, Access, Source};
 use crate::utils::command::{execute_command, shell_quote, stdout_checked};
-use crate::utils::fsutil::{write_private, TempDir};
+use crate::utils::fsutil::{write_atomic, write_private, TempDir};
 use crate::utils::locks::{LockManager, LockMode, LockSpec, OpInfo, Scope};
 use crate::utils::ops::{OpStatus, OperationKind, OperationLog};
 use crate::utils::profile::DEFAULT_CONFIG_REL;
 
-#[derive(clap::Args, Debug, Clone)]
+#[derive(clap::Args, Debug)]
 pub struct RescueArgs {
     /// The client (its name in the store's settings).
     pub client: String,
@@ -77,23 +77,16 @@ pub fn run(args: &RescueArgs) -> Result<()> {
     let op = OperationLog::new(OperationKind::Rescue, &suffix);
     let _tee = op.capture_stdio();
     let label = format!("Rescue of {}", args.client);
-    let lock = LockManager::system()
-        .try_acquire(
-            &lock_spec(&args.client),
-            &OpInfo::new("rescue", &label).with_op_id(op.id()),
-        )
-        .map_err(|e| anyhow::anyhow!("{e}"));
-    let lock = match lock {
-        Ok(l) => l,
-        Err(e) => {
-            op.write_state(OpStatus::Failed, "start", Some(&format!("{e:#}")), None);
-            shred(&args.key_file);
-            if let Some(p) = &args.passphrase_file {
-                shred(p);
-            }
-            return Err(e);
-        }
-    };
+    let lock = op
+        .step("start", || {
+            LockManager::system()
+                .try_acquire(
+                    &lock_spec(&args.client),
+                    &OpInfo::new("rescue", &label).with_op_id(op.id()),
+                )
+                .map_err(|e| anyhow::anyhow!("{e}"))
+        })
+        .inspect_err(|_| shred_inputs(args))?;
     let result = rescue(args, &op);
     drop(lock);
     match &result {
@@ -131,10 +124,16 @@ fn rescue(args: &RescueArgs, op: &OperationLog) -> Result<()> {
         if !store.internet {
             println!("! This store is not open to the internet (Access: no \"web\"): the new machine must reach {} from your network or tailnet.", store.url);
         }
-        warn_if_running(&args.client);
+        let report = Report::load().ok();
+        warn_if_running(report.as_ref(), &args.client);
         let folder = match client.format.as_str() {
             "zfs" => None,
-            _ => Some(pick_folder(&store, &args.client, args.folder.as_deref())?),
+            _ => Some(pick_folder(
+                &store,
+                report.as_ref(),
+                &args.client,
+                args.folder.as_deref(),
+            )?),
         };
         let spec = folder.as_ref().map(|f| store.backup_url(&args.client, f));
         Ok((store, client, spec, folder))
@@ -183,12 +182,8 @@ fn take_key(args: &RescueArgs, work: &Path, admin: &Path) -> Result<()> {
     let copied = fs::read(&args.key_file)
         .with_context(|| format!("read {}", args.key_file.display()))
         .and_then(|k| write_private(admin, &k));
-    shred(&args.key_file);
-    let pass = args.passphrase_file.as_ref().map(|p| {
-        let v = fs::read(p);
-        shred(p);
-        v
-    });
+    let pass = args.passphrase_file.as_ref().map(fs::read);
+    shred_inputs(args);
     copied?;
     if let Some(pass) = pass {
         let pass = pass.context("read the passphrase")?;
@@ -238,6 +233,13 @@ fn take_key(args: &RescueArgs, work: &Path, admin: &Path) -> Result<()> {
     Ok(())
 }
 
+fn shred_inputs(args: &RescueArgs) {
+    shred(&args.key_file);
+    if let Some(p) = &args.passphrase_file {
+        shred(p);
+    }
+}
+
 /// Overwrite, then delete. tmpfs and copy-on-write file systems may keep old
 /// blocks; the key is only ever in /run.
 fn shred(path: &Path) {
@@ -260,28 +262,26 @@ impl Drop for KeyFiles {
     }
 }
 
-fn warn_if_running(client: &str) {
-    let Ok(report) = Report::load() else {
-        return;
-    };
-    if let Some(t) = report.client(client).and_then(|c| c.last_connection) {
-        let ago = crate::utils::time::now_epoch() - t;
-        if ago < RECENT_CONNECTION_SECS {
-            let when = match ago / 60 {
-                0 => "just now".to_string(),
-                1 => "1 minute ago".to_string(),
-                m => format!("{m} minutes ago"),
-            };
-            println!("! {client} connected to this store {when}: if the old server still runs, turn it off, or both back up into the same place.");
+fn warn_if_running(report: Option<&Report>, client: &str) {
+    if let Some(t) = report
+        .and_then(|r| r.client(client))
+        .and_then(|c| c.last_connection)
+    {
+        let secs = crate::utils::time::now_epoch() - t;
+        if secs < RECENT_CONNECTION_SECS {
+            println!("! {client} connected to this store {}: if the old server still runs, turn it off, or both back up into the same place.", ago(secs));
         }
     }
 }
 
 /// The backup folder to restore from: given, or the only one there is.
-fn pick_folder(store: &StoreConfig, client: &str, wanted: Option<&str>) -> Result<String> {
-    let report = Report::load().ok();
+fn pick_folder(
+    store: &StoreConfig,
+    report: Option<&Report>,
+    client: &str,
+    wanted: Option<&str>,
+) -> Result<String> {
     let folders: Vec<String> = report
-        .as_ref()
         .and_then(|r| r.client(client))
         .map(|c| c.folders.clone())
         .unwrap_or_default();
@@ -399,17 +399,10 @@ impl ShortLivedKey {
         let public = fs::read_to_string(key.with_extension("pub"))?;
         let dir = Path::new(RESCUE_KEYS_DIR);
         fs::create_dir_all(dir)?;
-        let file = dir.join(format!("backup-{client}"));
-        let line = format!(
-            "restrict,command=\"{} --read-only {} {}\" {}\n",
-            store.gate,
-            c.format,
-            c.gate_prefix,
-            public.trim()
-        );
-        fs::write(&file, line)?;
+        let file = dir.join(super::keys_file_name(client));
+        let line = store.read_only_key_line(&c.format, &c.gate_prefix, public.trim());
         // sshd's StrictModes: root's, not writable by others.
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o644))?;
+        write_atomic(&file, line.as_bytes(), Some(0o644))?;
         Ok(Self { file })
     }
 }

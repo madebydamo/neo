@@ -12,6 +12,7 @@ use std::env;
 use std::os::unix::process::CommandExt;
 use std::process::{exit, Command};
 
+// Same as utils::backup::restore::SNAPSHOT_PREFIX (this binary stands alone).
 const SNAPSHOT_PREFIX: &str = "neo-backup-";
 
 #[derive(Debug, PartialEq)]

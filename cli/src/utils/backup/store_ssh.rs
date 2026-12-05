@@ -377,7 +377,7 @@ pub enum Opens {
 }
 
 pub fn opens(c: &ClientReport, mine: &[MyKey]) -> Opens {
-    let roles_known = c.keys.iter().any(|k| !k.role.is_empty());
+    let roles_known = c.roles_known();
     let find = |want: &dyn Fn(&KeyInfo) -> bool| {
         // A key with its private file first: age needs the file.
         let mut hits: Vec<&MyKey> = mine
