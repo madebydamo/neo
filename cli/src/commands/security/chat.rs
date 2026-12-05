@@ -1,7 +1,5 @@
-//! The security report's half of the chat drawer: the routes, the drawer and
-//! the `@` popup are neo web's (`web::chat`, static/agent_chat*.js). Contexts:
-//! `security:general` (the whole report) and `security:<finding id>`; `@` tags
-//! findings by CVE id.
+//! The security page's half of the chat drawer (routes and UI are `web::chat`). Contexts:
+//! `security:general` and `security:<finding id>`; `@` tags findings by CVE id.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -19,7 +17,6 @@ const GENERAL: &str = "security:general";
 
 const STYLE: &str = "You are answering in the chat of the neo security report, a page listing known vulnerabilities an automatic scan found on this home server (the NixOS system and the Docker images), each with a verdict from an AI review. The person may not be technical: use plain words and short steps. Help them understand a finding, whether it matters on this server and what they can do. Check facts read-only (versions, files, /proc, docker inspect) and change nothing unless the user asks for it. Fixes usually come from upstream: a newer image (`neo docker-update <container>`) or a system update (`neo update`, then `neo activate`), once the maintainers ship one. On the server, `neo security show` lists the findings, `neo security accept <id> --reason \"…\"` marks one as not relevant here (kept across scans), `neo security reset <id>` has it reviewed again, `systemctl start neo-security-scan` runs a new check. Never show a password, token or key (write *** instead).";
 
-/// The chat host of the security report page.
 pub struct SecurityHost;
 
 fn report() -> Option<Report> {
@@ -49,7 +46,6 @@ fn place(g: &Group) -> String {
     }
 }
 
-/// What a referenced or opened finding is, for the assistant.
 fn finding_context(g: &Group) -> Value {
     json!({
         "kind": "finding",

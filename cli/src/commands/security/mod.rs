@@ -1,12 +1,5 @@
 //! `neo security`: vulnerability scan of the NixOS system and the container
 //! images, reviewed by an AI, shown on its own page (nix/services/security).
-//!
-//! scan    run the scanners, group and filter, review (root; the timer runs it)
-//! triage  review the last scan again without scanning
-//! show    print the last report
-//! accept  mark a finding as not relevant here (kept across scans)
-//! reset   forget the verdict of a finding so the next review sees it again
-//! serve   the report page (neo-security-web)
 
 pub mod ai;
 pub mod chat;
@@ -132,7 +125,6 @@ pub fn security(action: SecurityAction) -> Result<()> {
     }
 }
 
-/// The review reads the root-only AI key.
 fn require_root() -> Result<()> {
     if !is_root() {
         bail!("run as root (the AI key is root-only), e.g. `sudo neo security triage`");
@@ -158,7 +150,6 @@ fn wait_for_system(target: &str) {
     eprintln!("security: {target} did not become the running system, checking what runs");
 }
 
-/// Whether the system or the set of images differs from the last report.
 fn changed_since_last(dir: &Path) -> Result<bool> {
     let Ok(prev) = load_raw_report(dir) else {
         return Ok(true);
@@ -307,7 +298,6 @@ fn run_triage(dir: &Path, all: bool) -> Result<()> {
     )
 }
 
-/// The last report as the scan wrote it.
 fn load_raw_report(dir: &Path) -> Result<Report> {
     let p = dir.join("report.json");
     let text =
@@ -315,8 +305,7 @@ fn load_raw_report(dir: &Path) -> Result<Report> {
     serde_json::from_str(&text).with_context(|| format!("parse {}", p.display()))
 }
 
-/// The last report with the operator's decisions laid over it (what the page,
-/// the chat and `show` see).
+/// With the operator's decisions laid over it: what the page, the chat and `show` see.
 pub fn load_report(dir: &Path) -> Result<Report> {
     let mut r = load_raw_report(dir)?;
     match decisions::load(dir) {
@@ -330,7 +319,7 @@ fn load_verdicts(dir: &Path) -> Result<Verdicts> {
     crate::utils::fsutil::read_json_or_default(&dir.join("verdicts.json"))
 }
 
-/// Write via a temp file and rename, so the page never reads half a report.
+/// Atomic, so the page never reads half a report.
 fn write_json(path: &Path, value: &impl serde::Serialize) -> Result<()> {
     crate::utils::fsutil::write_atomic(path, &serde_json::to_vec_pretty(value)?, None)
 }

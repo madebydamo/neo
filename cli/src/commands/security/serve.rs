@@ -1,8 +1,4 @@
-//! The report page: read-only, renders report.json with neo's own CSS
-//! (`/static/neo-ui.css`) so it looks like the neo web UI. Served on loopback
-//! behind SWAG + tinyauth; changes go through the `neo security` CLI. With
-//! Hermes on, neo web's chat drawer and its routes (`web::chat`) are mounted
-//! too, with this page's contexts and `@` findings (`chat.rs`).
+//! The report page and its scan, accept and reset routes (loopback, behind SWAG + tinyauth).
 
 use anyhow::{Context, Result};
 use rocket::fs::FileServer;
@@ -138,14 +134,12 @@ struct AcceptReq {
     reason: String,
 }
 
-/// Not relevant here (kept across checks and later versions).
 #[post("/findings/<id>/accept", format = "json", data = "<req>")]
 fn accept(id: &str, req: Json<AcceptReq>) -> Result<Json<serde_json::Value>, (HttpStatus, String)> {
     decide(id, Some(&req.reason))
 }
 
-/// Undo an accept or review again: queues a review-only run (after a running
-/// check, through the same request file as Check now).
+/// Also queues a review-only run through the Check now request file.
 #[post("/findings/<id>/reset", format = "json", data = "<_req>")]
 fn reset(id: &str, _req: Json<ScanReq>) -> Result<Json<serde_json::Value>, (HttpStatus, String)> {
     let out = decide(id, None)?;
@@ -187,7 +181,6 @@ fn index() -> Template {
 #[derive(Serialize, Default)]
 struct Page {
     theme: String,
-    /// Hermes is reachable: show the chat drawer and its buttons.
     assistant: bool,
     empty: bool,
     /// Report still being written (reviews in progress).
@@ -235,13 +228,9 @@ struct Row {
     action: Option<String>,
     by: Option<String>,
     confidence: Option<String>,
-    /// E.g. an accept carried over from an earlier version.
     note: Option<String>,
-    /// You marked it as not relevant (shows Undo instead of the accept form).
     accepted: bool,
-    /// An AI or rule verdict that can be reviewed again.
     reviewable: bool,
-    /// Not in the previous check.
     new: bool,
     loaded: String,
     loaded_class: &'static str,

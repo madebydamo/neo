@@ -1,11 +1,5 @@
-//! `neo backup-store list [--json]`: what the store holds, who can restore it
-//! and how to reach the store over this server's normal SSH
-//! (docs/design/backup-store-ssh.md §3). Runs as any user: store.json and
-//! report.json are world-readable and hold no secret; the host key is the
-//! public half.
-//!
-//! `neo restore --from-store <login>` runs `ssh <login> neo backup-store list
-//! --json` and reads [`StoreListing`].
+//! `neo backup-store list`: runs as any user, since store.json, report.json and the
+//! public host key hold no secret. `neo restore --from-store` reads its --json.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -14,27 +8,19 @@ use std::fs;
 use super::{ago, report::key_info, size, ClientReport, Report, StoreConfig, REPORT_FILE};
 use crate::utils::time::{format_utc, now_epoch};
 
-/// What `list --json` prints.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreListing {
-    /// The store server's hostname.
     pub host: String,
-    /// The store's HTTPS address (`storeUrl` on the clients).
     pub url: String,
-    /// The store's sshd on 127.0.0.1.
     pub ssh_port: u16,
     /// Its host key: `ssh-ed25519 AAAA…`, without the comment.
     pub host_key: String,
-    /// When report.json was written (None: not yet).
     pub generated: Option<i64>,
-    /// Total bytes stored across all clients in this store.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_size_bytes: Option<u64>,
-    /// Total capacity of the store's dataset/filesystem, in bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_total_bytes: Option<u64>,
-    /// Bytes available on the store's dataset/filesystem.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_available_bytes: Option<u64>,
     pub clients: Vec<ClientReport>,
@@ -102,7 +88,6 @@ fn build(store: &StoreConfig, report: Option<Report>, host_key: &str, host: &str
     }
 }
 
-/// One line per fact, for people.
 pub fn text(l: &StoreListing, t: i64) -> String {
     let mut out = format!("Backup store on {} ({})\n", l.host, l.url);
     out.push_str(&format!(
@@ -162,7 +147,6 @@ fn client_line(c: &ClientReport, width: usize, t: i64) -> String {
     parts.join("  ")
 }
 
-/// Who can restore a client: the keys that open it.
 fn restorers(c: &ClientReport) -> String {
     let fmt = |k: &super::KeyInfo| format!("{} ({})", k.label, k.fingerprint);
     if c.roles_known() {
@@ -192,7 +176,6 @@ fn restorers(c: &ClientReport) -> String {
     )
 }
 
-/// `ssh-ed25519 AAAAC3…xyz1` (the start and the end of the key).
 fn short_key(line: &str) -> String {
     let mut w = line.split_whitespace();
     match (w.next(), w.next()) {

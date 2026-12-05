@@ -113,7 +113,6 @@ fn parse_vulnxscan(csv_text: &str) -> Result<Vec<Finding>> {
     Ok(out)
 }
 
-/// A container on this machine and the image it runs.
 #[derive(Debug, Clone)]
 pub struct Container {
     pub name: String,
@@ -256,7 +255,6 @@ fn parse_trivy(json: &str) -> Result<Vec<Finding>> {
     Ok(out)
 }
 
-/// Group image ids by the containers that use them.
 pub fn images_in_use(containers: &[Container]) -> BTreeMap<String, Vec<&Container>> {
     let mut m: BTreeMap<String, Vec<&Container>> = BTreeMap::new();
     for c in containers {

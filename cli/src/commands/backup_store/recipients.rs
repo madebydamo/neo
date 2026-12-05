@@ -21,7 +21,6 @@ use super::{StoreConfig, RECIPIENT_KEYS_DIR};
 use crate::utils::backup::encrypted::HEADER;
 use crate::utils::fsutil::write_atomic;
 
-/// Written by backup.sh next to the header.
 const FILE: &str = "neo-backup.recipients";
 const KEY_TYPE: &str = "ssh-ed25519";
 /// More lines than any server has admins: the rest is ignored.
@@ -56,7 +55,6 @@ pub struct Recipient {
 }
 
 impl Recipient {
-    /// `ssh-ed25519 AAAA… comment`
     fn line(&self) -> String {
         if self.comment.is_empty() {
             format!("{KEY_TYPE} {}", self.key)
@@ -65,7 +63,6 @@ impl Recipient {
         }
     }
 
-    /// The comment, else the key type.
     pub fn label(&self) -> String {
         if self.comment.is_empty() {
             KEY_TYPE.into()
@@ -74,7 +71,6 @@ impl Recipient {
         }
     }
 
-    /// `SHA256:…` as `ssh-keygen -l` prints it.
     pub fn fingerprint(&self) -> String {
         let blob = STANDARD.decode(&self.key).unwrap_or_default();
         format!("SHA256:{}", STANDARD_NO_PAD.encode(Sha256::digest(&blob)))
@@ -100,13 +96,12 @@ impl Unlock {
         if let Some(r) = self.keys.iter().find(|r| r.key == key) {
             return Some(r.role);
         }
-        // In a header without a list (an old client): it opens, role unknown.
+        // A header without a list: the key opens it, role unknown.
         let tag = age_tag(&ed25519_blob(line.split_whitespace().next()?, key)?);
         self.tags.contains(&tag).then_some(Role::Admin)
     }
 }
 
-/// Read the lists and headers of a client's backup folders.
 pub fn collect(home: &Path, folders: &[String]) -> Unlock {
     let mut u = Unlock::default();
     let mut seen = BTreeSet::new();
@@ -138,7 +133,6 @@ pub fn collect(home: &Path, folders: &[String]) -> Unlock {
     u
 }
 
-/// The lines of neo-backup.recipients that hold a valid ed25519 key.
 pub fn parse(text: &str) -> Vec<Recipient> {
     text.lines()
         .filter_map(|line| {
@@ -161,7 +155,6 @@ pub fn parse(text: &str) -> Vec<Recipient> {
         .collect()
 }
 
-/// The wire-format key of an `ssh-ed25519 AAAA…` pair, when it is one.
 fn ed25519_blob(kind: &str, key: &str) -> Option<Vec<u8>> {
     if kind != KEY_TYPE {
         return None;
@@ -219,9 +212,8 @@ fn header_tags(file: &[u8]) -> BTreeSet<String> {
         .collect()
 }
 
-/// The keys file of a client's account: each admin key that opens its
-/// backups, with read-only access. Keys already in the settings keep the
-/// access they have there.
+/// Read-only lines for each admin key that opens the client's backups; keys in
+/// the settings keep the access they have there.
 pub fn keys_file(
     store: &StoreConfig,
     format: &str,
@@ -241,8 +233,6 @@ pub fn keys_file(
         .collect()
 }
 
-/// Write the keys files of every client into the sshd's third
-/// AuthorizedKeysFile folder; remove those of clients without one.
 pub fn write_all(files: &BTreeMap<String, String>) -> Result<()> {
     let dir = Path::new(RECIPIENT_KEYS_DIR);
     fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;

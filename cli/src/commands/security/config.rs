@@ -1,5 +1,4 @@
-//! Settings for `neo security`, written by nix/services/security/default.nix
-//! as JSON (`NEO_SECURITY_CONFIG`), and the data directory (`NEO_SECURITY_DIR`).
+//! Settings for `neo security`, written as JSON by nix/services/security/default.nix.
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -14,9 +13,7 @@ pub struct Config {
     pub min_severity: Severity,
     pub theme: String,
     pub ai: AiConfig,
-    /// report.json and verdicts.json (the service's appdata).
     pub data_dir: Option<String>,
-    /// Enabled neo services: units, containers, address and exposure.
     pub services: BTreeMap<String, ServiceInfo>,
 }
 
@@ -65,13 +62,11 @@ pub struct ServiceInfo {
     pub ingress: Vec<String>,
     #[serde(default)]
     pub auth: bool,
-    /// container name → image reference
     #[serde(default)]
     pub containers: BTreeMap<String, String>,
 }
 
 impl ServiceInfo {
-    /// "web address https://x, reachable from the internet, behind the login".
     pub fn exposure(&self, name: &str) -> String {
         let Some(url) = &self.url else {
             return format!("{name}: no web address (internal only)");
@@ -128,7 +123,6 @@ impl Config {
         }
     }
 
-    /// Service that owns a container (by container name).
     pub fn container_service(&self, container: &str) -> Option<&str> {
         self.services
             .iter()

@@ -1,8 +1,4 @@
-//! The review: one OpenAI-compatible chat completion per finding group, with
-//! the evidence in the prompt. Works against Hermes' API server (which runs
-//! its own agent and may look around the system itself) as well as plain
-//! model endpoints (Ollama, OpenAI, …), since nothing depends on tool calls.
-//!
+//! The AI review over any OpenAI-compatible endpoint (Hermes, Ollama, …): it needs no tool calls.
 //! HTTP goes through curl: the key is passed on stdin (`-K -`), never argv.
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -50,7 +46,6 @@ impl Client {
         }))
     }
 
-    /// "Hermes (model)" / the model name, for the page and `Verdict.by`.
     pub fn label(&self) -> String {
         match (&self.model, self.hermes) {
             (Some(m), true) => format!("Hermes ({m})"),
@@ -60,8 +55,7 @@ impl Client {
         }
     }
 
-    /// Review several findings of one package in one request. Returns a
-    /// verdict per vulnerability id the answer covered.
+    /// Returns a verdict per vulnerability id the answer covered.
     pub fn review(
         &self,
         batch: &[(&Group, Option<Value>)],
@@ -177,7 +171,6 @@ fn is_transient(err: &str) -> bool {
     .any(|m| err.contains(m))
 }
 
-/// OSV's record for a CVE/GHSA id (summary, details, affected ranges), or None.
 pub fn osv_record(id: &str) -> Option<Value> {
     let out = stdout_checked(
         Command::new("curl")
@@ -239,7 +232,6 @@ but do not change anything and do not install or update anything.",
     s
 }
 
-/// The package and its evidence once, then each vulnerability.
 fn user_prompt(batch: &[(&Group, Option<Value>)]) -> String {
     let Some((g, _)) = batch.first() else {
         return String::new();

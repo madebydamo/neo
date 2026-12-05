@@ -1,6 +1,4 @@
-//! Report data: findings grouped by vulnerability × package × version, the
-//! evidence gathered for each group and the verdict (rule, AI or operator).
-//! `report.json` and `verdicts.json` in the data dir hold these as JSON.
+//! report.json and verdicts.json: findings grouped by vulnerability × package × version.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -16,7 +14,6 @@ pub enum Severity {
 }
 
 impl Severity {
-    /// Trivy's LOW/MEDIUM/HIGH/CRITICAL; anything else is unknown.
     pub fn parse(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
             "low" | "negligible" => Self::Low,
@@ -50,7 +47,6 @@ impl Severity {
     }
 }
 
-/// Where a group was found: the NixOS system closure or container images.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
@@ -58,7 +54,6 @@ pub enum Origin {
     Image,
 }
 
-/// One scanner hit before grouping.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Finding {
     pub vuln_id: String,
@@ -76,12 +71,9 @@ pub struct Finding {
     pub scanners: Vec<String>,
     /// Trivy: os-pkgs or the language package type (python-pkg, jar, …).
     pub pkg_class: Option<String>,
-    /// Trivy: file the language package was found in.
     pub pkg_path: Option<String>,
 }
 
-/// A place a group occurs: an image (with the containers and services that
-/// run it) or the system.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Target {
     /// Image reference, or "system".
@@ -90,21 +82,15 @@ pub struct Target {
     pub services: Vec<String>,
 }
 
-/// Facts collected on the machine for one group, shown to the AI and on the page.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Evidence {
     /// Running processes that have the package's files mapped, "unit (comm)".
     pub loaded_by: Vec<String>,
-    /// Whether the maps check could answer at all (container running, OS
-    /// package with a file list, Nix store path match).
+    /// The maps check could answer (container running, file list known, store path matched).
     pub load_checked: bool,
-    /// Services involved: those running the image, or whose units have the
-    /// package loaded.
     #[serde(default)]
     pub services: Vec<String>,
-    /// The same services with how they are reached.
     pub exposure: Vec<String>,
-    /// Plain notes from the deterministic checks.
     pub notes: Vec<String>,
 }
 
@@ -123,7 +109,6 @@ pub enum Status {
 pub struct Verdict {
     pub status: Status,
     pub confidence: String,
-    /// One plain sentence for the list.
     pub summary: String,
     pub explanation: String,
     pub action: String,
@@ -170,8 +155,7 @@ pub struct Group {
     /// Not in the previous check (same vulnerability and package, any version).
     #[serde(default)]
     pub new: bool,
-    /// The AI verdict for an earlier version of the package (`note` = that
-    /// version), for the review.
+    /// The AI verdict for an earlier version (`note` = that version), for the review.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<Verdict>,
 }
@@ -192,7 +176,6 @@ impl Group {
         (s, std::cmp::Reverse(self.severity))
     }
 
-    /// Not judged harmless (the open findings).
     pub fn open(&self) -> bool {
         self.status() != Some(Status::Harmless)
     }
@@ -219,9 +202,7 @@ pub struct Report {
     /// changed since (a check requested after an update is skipped otherwise).
     #[serde(default)]
     pub image_ids: Vec<String>,
-    /// Findings left out below the severity floor.
     pub below_floor: usize,
-    /// Raw scanner hits before grouping.
     pub raw_findings: usize,
     pub errors: Vec<String>,
     pub ai: Option<String>,
@@ -238,8 +219,6 @@ pub fn is_finding_id(id: &str) -> bool {
     id.len() == 12 && id.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// Verdict cache: group key → verdict. Operator verdicts (`by = "user"`)
-/// are never replaced by a review.
 pub type Verdicts = BTreeMap<String, Verdict>;
 
 /// FNV-1a, so ids stay the same across builds (std's hasher may change).
@@ -265,7 +244,6 @@ pub fn package_key(origin: Origin, vuln_id: &str, package: &str) -> String {
     format!("{o}|{vuln_id}|{package}|")
 }
 
-/// The package version a key (and its cached verdict) is for.
 pub fn key_version(key: &str) -> &str {
     key.rsplit_once('|').map_or("", |(_, v)| v)
 }

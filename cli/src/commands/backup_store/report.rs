@@ -1,8 +1,5 @@
-//! `neo backup-store report`: what the store holds per client, for the rescue
-//! portal (docs/design/backup-store-rescue.md §2). Runs as root from
-//! backup-store-report.service: the client homes are 0700 per account, and
-//! `du` is too slow for a page request. First it updates the restore keys of
-//! the encrypted clients ([`super::recipients`]).
+//! `neo backup-store report`: runs as root from a timer, since client homes are
+//! 0700 per account and `du` is too slow for a page request.
 
 use anyhow::Result;
 use std::collections::BTreeMap;
@@ -25,7 +22,6 @@ const MARKER: &str = "neo-backup.last";
 const SNAPSHOTS_FILE: &str = "neo-backup.snapshots";
 /// Basename of the backed-up folder in a files backup (`/var/neo` → `neo`).
 const FILES_FOLDER: &str = "neo";
-/// Folders searched below a home for backup folders.
 const MAX_DEPTH: usize = 3;
 /// Bound snapshot metadata lines read from an untrusted client file.
 const MAX_SNAPSHOTS: usize = 2000;
@@ -48,8 +44,6 @@ pub fn run(out: &Path) -> Result<()> {
     Ok(())
 }
 
-/// What opens each encrypted client's backups, and the read-only keys file
-/// of its account.
 fn restore_keys(store: &StoreConfig) -> Result<BTreeMap<String, Unlock>> {
     let mut unlocks = BTreeMap::new();
     let mut files = BTreeMap::new();
@@ -69,8 +63,6 @@ fn restore_keys(store: &StoreConfig) -> Result<BTreeMap<String, Unlock>> {
     Ok(unlocks)
 }
 
-/// The keys shown for a client: those of the settings and, for an encrypted
-/// one, the admin keys its backup is encrypted to.
 fn client_keys(public_keys: &[String], unlock: Option<&Unlock>) -> Vec<KeyInfo> {
     let mut keys: Vec<KeyInfo> = public_keys
         .iter()
@@ -241,7 +233,6 @@ fn short_id(id: &str) -> String {
     id.chars().take(8).collect::<String>().to_ascii_lowercase()
 }
 
-/// A removed client's format, from what its home holds.
 fn guess_format(store: &StoreConfig, name: &str) -> String {
     let home = store.home(name);
     if !backup_folders(&home, "encrypted").is_empty() {
@@ -258,7 +249,6 @@ fn guess_format(store: &StoreConfig, name: &str) -> String {
     }
 }
 
-/// Folders below `home` that hold a backup of `format`, relative ("." = home).
 fn backup_folders(home: &Path, format: &str) -> Vec<String> {
     let mut found = Vec::new();
     walk(home, home, 0, format, &mut found);
@@ -295,7 +285,6 @@ fn walk(home: &Path, dir: &Path, depth: usize, format: &str, found: &mut Vec<Str
     }
 }
 
-/// `time=` and `host=` of neo-backup.last.
 fn read_marker(dir: &Path) -> Option<(i64, Option<String>)> {
     parse_marker(&fs::read_to_string(dir.join(MARKER)).ok()?)
 }
@@ -318,9 +307,7 @@ struct SnapshotMeta {
     delta_bytes: Option<u64>,
 }
 
-/// Snapshot entries of an encrypted backup folder: every file in
-/// `restic-*/snapshots/`, enriched with exact time and sizes from
-/// `neo-backup.snapshots` when the client uploaded it.
+/// Every `restic-*/snapshots/` file, with time and sizes from neo-backup.snapshots when uploaded.
 fn encrypted_backups(dir: &Path, folder: &str) -> Vec<BackupEntry> {
     let meta = fs::read_to_string(dir.join(SNAPSHOTS_FILE))
         .map(|text| parse_snapshots_file(&text))
@@ -394,7 +381,6 @@ fn parse_snapshots_file(text: &str) -> BTreeMap<String, SnapshotMeta> {
     map
 }
 
-/// `(short_id, mtime)` of every snapshot file across `restic-*` repositories.
 fn restic_snapshot_files(dir: &Path) -> Vec<(String, i64)> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
@@ -419,7 +405,6 @@ fn mtime(p: &Path) -> Option<i64> {
         .map(|d| d.as_secs() as i64)
 }
 
-/// The config repo's origin in a files backup (plain text in .git/config).
 fn files_git_remote(dir: &Path) -> Option<String> {
     let config = dir
         .join(FILES_FOLDER)
@@ -428,7 +413,6 @@ fn files_git_remote(dir: &Path) -> Option<String> {
     origin_url(&fs::read_to_string(config).ok()?)
 }
 
-/// `url` of `[remote "origin"]` in a git config.
 fn origin_url(git_config: &str) -> Option<String> {
     let mut in_origin = false;
     for line in git_config.lines() {
@@ -446,8 +430,6 @@ fn origin_url(git_config: &str) -> Option<String> {
     None
 }
 
-/// All `@neo-backup-*` snapshots below the client's dataset, with creation
-/// time, unique `used` delta and full `referenced` size.
 fn zfs_backups(dataset: &str) -> (Option<i64>, Option<u64>, Vec<BackupEntry>) {
     let Some(out) = output(Command::new("zfs").args([
         "list",
@@ -516,7 +498,6 @@ fn dir_size(path: &Path) -> Option<u64> {
     out.split_whitespace().next()?.parse().ok()
 }
 
-/// `(total, used, available)` bytes of the store's dataset or filesystem.
 fn store_space(store: &StoreConfig) -> (Option<u64>, Option<u64>, Option<u64>) {
     if store.storage == "dataset" && !store.dataset.is_empty() {
         if let Some(out) = output(Command::new("zfs").args([
@@ -558,7 +539,6 @@ fn parse_df_space(out: &str) -> Option<(u64, u64, u64)> {
     Some((total, used, avail))
 }
 
-/// Comment and fingerprint of an authorized key line.
 pub(super) fn key_info(line: &str) -> Option<KeyInfo> {
     let out = output_with_stdin(
         Command::new("ssh-keygen").args(["-l", "-f", "-"]),
@@ -580,7 +560,6 @@ pub(super) fn key_info(line: &str) -> Option<KeyInfo> {
     })
 }
 
-/// The comment of `type base64 [comment]`, else the type.
 fn key_label(line: &str) -> String {
     let parts: Vec<&str> = line.split_whitespace().collect();
     match parts.as_slice() {
@@ -590,8 +569,6 @@ fn key_label(line: &str) -> String {
     }
 }
 
-/// Last "Accepted publickey for backup-<client>" per client in the store
-/// sshd's journal (30 days).
 fn last_connections() -> BTreeMap<String, i64> {
     let out = output(Command::new("journalctl").args([
         "-u",

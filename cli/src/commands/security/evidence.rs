@@ -1,19 +1,15 @@
-//! What is actually running: /proc/<pid>/maps of every process, grouped by
-//! systemd unit or container, and the file lists of OS packages inside the
-//! containers. A vulnerable library that nothing has mapped is much less
-//! urgent than one a web-facing service has loaded.
+//! What is actually running: /proc/<pid>/maps per unit or container. A vulnerable library
+//! nothing has mapped is much less urgent than one a web-facing service has loaded.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 
-/// One process: who runs it and the files it has mapped (exe included).
 #[derive(Debug, Clone)]
 pub struct Proc {
     pub pid: u32,
     pub comm: String,
     /// systemd unit without `.service`, e.g. `hermes-agent`.
     pub unit: Option<String>,
-    /// Full container id when the process runs in a Docker container.
     pub container_id: Option<String>,
     pub paths: HashSet<String>,
 }
@@ -185,7 +181,6 @@ fn usr_merged(p: &str) -> String {
     p.strip_prefix("/usr").unwrap_or(p).to_string()
 }
 
-/// Result of the loaded-library check for one image group.
 pub struct ImageLoad {
     pub loaded_by: BTreeSet<String>,
     pub checked: bool,

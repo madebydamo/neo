@@ -1,7 +1,3 @@
-//! From scanner hits to the report: severity floor, grouping across images,
-//! evidence, deterministic rules, cached verdicts, then the AI review of
-//! what is still open.
-
 use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -18,7 +14,6 @@ use super::scan::Container;
 use crate::utils::command::now_secs;
 use crate::utils::text::{first_line, truncate};
 
-/// A scanner hit and where it was found.
 pub struct Located {
     pub finding: Finding,
     pub origin: Origin,
@@ -89,7 +84,6 @@ pub fn group(hits: Vec<Located>, floor: Severity) -> (Vec<Group>, usize) {
     (out, below)
 }
 
-/// The target for an image: its reference, containers and their services.
 pub fn image_target(cfg: &Config, image_ref: &str, containers: &[&Container]) -> Target {
     let mut services: BTreeSet<String> = BTreeSet::new();
     for c in containers {
@@ -104,7 +98,6 @@ pub fn image_target(cfg: &Config, image_ref: &str, containers: &[&Container]) ->
     }
 }
 
-/// Loaded-by, exposure and notes for every group.
 pub fn collect_evidence(cfg: &Config, groups: &mut [Group], containers: &[Container]) {
     let procs = ProcIndex::scan();
     let owners = unit_owners(&cfg.services);
@@ -196,7 +189,6 @@ pub fn collect_evidence(cfg: &Config, groups: &mut [Group], containers: &[Contai
     }
 }
 
-/// Verdicts that need no AI.
 fn rule_verdict(g: &Group) -> Option<Verdict> {
     let v = |status, summary: &str, explanation: &str, action: &str| Verdict {
         status,
@@ -283,8 +275,6 @@ fn batches(groups: &[Group], order: &[usize]) -> Vec<Vec<usize>> {
     out
 }
 
-/// The newest AI verdict for the same finding in another version of the
-/// package, with that version.
 fn earlier_verdict(verdicts: &Verdicts, g: &Group) -> Option<(String, Verdict)> {
     let prefix = package_key(g.origin, &g.vuln_id, &g.package);
     verdicts
@@ -338,7 +328,7 @@ pub fn review(
     save: &dyn Fn(&Report, &Verdicts) -> Result<()>,
 ) -> Result<()> {
     for g in report.groups.iter_mut() {
-        // Operator verdicts live in decisions.json (older reports kept them here).
+        // Operator verdicts come from decisions.json, never from the cache.
         let cached = verdicts.get(&g.key).filter(|v| !redo_ai && !v.is_user());
         g.verdict = rule_verdict(g).or_else(|| cached.cloned());
         if let Some(v) = decisions::accept_for(decisions, g) {

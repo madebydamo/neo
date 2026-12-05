@@ -1,8 +1,5 @@
-//! The operator's decisions on findings (`decisions.json` in the data dir):
-//! "not relevant here" (accept) and "review again". Written by the report page
-//! (as homeserver) and `neo security accept|reset`; the scan only reads them, so
-//! a decision taken during a running check is never overwritten. Every read of
-//! the report lays them over the verdicts ([`apply`]).
+//! The operator's accept and review-again decisions (decisions.json): written by the page and
+//! `neo security accept|reset`; the scan only reads them, so a running check never overwrites one.
 
 use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -30,7 +27,6 @@ pub struct Decision {
     pub at: u64,
 }
 
-/// Group key (origin|vuln|package|version) → decision.
 pub type Decisions = BTreeMap<String, Decision>;
 
 const FILE: &str = "decisions.json";
@@ -94,7 +90,6 @@ pub fn accept_for(d: &Decisions, g: &Group) -> Option<Verdict> {
         })
 }
 
-/// A "review again" newer than the group's AI or rule verdict.
 pub fn wants_review(d: &Decisions, g: &Group) -> bool {
     d.get(&g.key).is_some_and(|x| {
         x.kind == Kind::Review
@@ -104,7 +99,6 @@ pub fn wants_review(d: &Decisions, g: &Group) -> bool {
     })
 }
 
-/// Lay the decisions over a report's verdicts.
 pub fn apply(report: &mut Report, d: &Decisions) {
     for g in &mut report.groups {
         if let Some(v) = accept_for(d, g) {

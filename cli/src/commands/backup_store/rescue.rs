@@ -1,16 +1,5 @@
-//! `neo backup-store rescue <client> --host root@IP --key-file …`: restore a
-//! client onto a new machine from its backup store
-//! (docs/design/backup-store-rescue.md §4). Runs as root, in a transient unit
-//! the web portal starts (`systemd-run -p RuntimeDirectory=…`).
-//!
-//! 1. The admin key moves into this job's private folder (the original is
-//!    shredded); a passphrase is removed from the copy there.
-//! 2. The config repo comes from the local copy of the backup.
-//! 3. A short-lived key may read the client's backup over the tunnel
-//!    (`neo-store-gate --read-only`), for the new machine.
-//! 4. `neo restore <repo> --host … --from-backup https://<client>@<store>/…`
-//!    (remote mode, the code a laptop runs).
-//! 5. The short-lived key goes; the keys are shredded.
+//! `neo backup-store rescue`: restores a client onto a new machine as root, in a
+//! transient unit the web portal starts (docs/design/backup-store-rescue.md §4).
 
 use anyhow::{bail, Context, Result};
 use clap::Parser;
@@ -176,8 +165,7 @@ fn rescue(args: &RescueArgs, op: &OperationLog) -> Result<()> {
     Ok(())
 }
 
-/// The admin key (and its passphrase) in the job's folder; the originals are
-/// shredded at once, whatever happens next.
+/// The originals of the admin key and passphrase are shredded at once, whatever happens next.
 fn take_key(args: &RescueArgs, work: &Path, admin: &Path) -> Result<()> {
     let copied = fs::read(&args.key_file)
         .with_context(|| format!("read {}", args.key_file.display()))
@@ -274,7 +262,6 @@ fn warn_if_running(report: Option<&Report>, client: &str) {
     }
 }
 
-/// The backup folder to restore from: given, or the only one there is.
 fn pick_folder(
     store: &StoreConfig,
     report: Option<&Report>,
@@ -309,7 +296,6 @@ fn pick_folder(
     }
 }
 
-/// files / encrypted: the config repo from the backup folder on this machine.
 fn local_config(
     store: &StoreConfig,
     client: &str,
@@ -331,7 +317,6 @@ fn local_config(
     Ok(())
 }
 
-/// zfs: the config repo from the newest backup snapshot, mounted read-only.
 fn zfs_config(store: &StoreConfig, client: &str, work: &Path, out: &Path) -> Result<()> {
     let parent = store
         .client_dataset(client)
@@ -380,8 +365,7 @@ fn zfs_config(store: &StoreConfig, client: &str, work: &Path, out: &Path) -> Res
     copied
 }
 
-/// The short-lived key of the new machine: may only read this client's backup.
-/// Removed when dropped.
+/// May only read this client's backup; removed when dropped.
 struct ShortLivedKey {
     file: PathBuf,
 }

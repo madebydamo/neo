@@ -1,12 +1,9 @@
-//! Forced command of every backup-store account (nix/services/backup-store,
-//! docs/design/backup-restore.md §6): runs what the backup and `neo restore`
-//! ask for over SSH and refuses everything else. Never starts a shell.
+//! Forced command of every backup-store account: runs what the backup and
+//! `neo restore` ask for over SSH and refuses everything else. Never starts a shell.
 //!
 //! Usage: neo-store-gate [--read-only] <files|encrypted|zfs> <dataset prefix or ->,
 //! with the request in SSH_ORIGINAL_COMMAND and sftp-server in NEO_SFTP_SERVER.
-//!
-//! `--read-only` is the short-lived key of a rescue from the store
-//! (docs/design/backup-store-rescue.md §4): only what `neo restore` reads.
+//! `--read-only` (a rescue's short-lived key) allows only what `neo restore` reads.
 
 use std::env;
 use std::os::unix::process::CommandExt;
@@ -66,7 +63,6 @@ fn split(line: &str) -> Result<Vec<String>, String> {
     Ok(words)
 }
 
-/// A path inside the account's home folder.
 fn inside_home(path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
