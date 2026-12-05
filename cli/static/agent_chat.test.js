@@ -380,12 +380,14 @@ test('drawer scripts load in template order and define what they call', () => {
   const fs = require('fs');
   const path = require('path');
   const vm = require('vm');
-  const tpl = fs.readFileSync(path.join(__dirname, '../templates/configuration.html.hbs'), 'utf8');
+  const tpl = fs.readFileSync(path.join(__dirname, '../templates/partials/agent_chat_scripts.html.hbs'), 'utf8');
   const order = [...tpl.matchAll(/\/static\/(agent_chat[a-z_]*\.js)/g)].map((m) => m[1]);
   assert.deepEqual(order.slice(0, 2), ['agent_chat_core.js', 'agent_chat_refs.js']);
   assert.equal(order[order.length - 1], 'agent_chat.js');
-  const security = fs.readFileSync(path.join(__dirname, '../templates/security/report.html.hbs'), 'utf8');
-  assert.deepEqual([...security.matchAll(/\/static\/(agent_chat[a-z_]*\.js)/g)].map((m) => m[1]), order);
+  for (const page of ['configuration.html.hbs', 'security/report.html.hbs']) {
+    const src = fs.readFileSync(path.join(__dirname, '../templates', page), 'utf8');
+    assert.ok(src.includes('{{> partials/agent_chat_scripts}}'), page);
+  }
   const doc = {
     readyState: 'loading',
     getElementById: () => null,
