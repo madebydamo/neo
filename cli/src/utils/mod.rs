@@ -1,6 +1,4 @@
-//! Shared helpers used by CLI commands and the web UI.
-//!
-//! Keep `crate::commands` for subcommand entry points only.
+//! Shared helpers; `crate::commands` holds only subcommand entry points.
 
 pub mod backup;
 pub mod bins;

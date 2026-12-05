@@ -10,11 +10,8 @@ use std::path::Path;
 use super::{full_unit_name, write_holder_in_place, LockGuard};
 
 impl LockGuard {
-    /// Make systemd refuse to start `units` until [`Self::release_unit_guards`]
-    /// or drop. Marker files contain this holder's id so a stale-holder cleanup
-    /// never removes a newer holder's guard.
-    ///
-    /// Errors carry one flat message (callers print them with `{e}`).
+    /// Until [`Self::release_unit_guards`] or drop. Errors carry one flat message
+    /// (callers print them with `{e}`).
     pub fn guard_units(&mut self, units: &[String]) -> anyhow::Result<()> {
         let names: Vec<String> = units.iter().map(|u| full_unit_name(u)).collect();
         if let Some(bad) = names.iter().find(|n| !marker_name_ok(n)) {
@@ -39,7 +36,7 @@ impl LockGuard {
         Ok(())
     }
 
-    /// Remove all start guards (units may be started again). The scopes stay held.
+    /// The scopes stay held.
     pub fn release_unit_guards(&mut self) {
         let Some((_, file, holder)) = self.holder.as_mut() else {
             return;

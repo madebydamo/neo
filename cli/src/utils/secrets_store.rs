@@ -30,14 +30,13 @@ fn root_helper() -> Option<String> {
     Path::new(&p).is_file().then_some(p)
 }
 
-/// Run the root helper (directly as root, else `sudo -n`).
 fn helper_output(helper: &str, args: &[&str]) -> Result<Vec<u8>> {
     let mut cmd = root_command(helper, &bins::sudo(), true);
     let what = format!("{helper} {}", args.first().copied().unwrap_or(""));
     Ok(output_checked(cmd.args(args), &what)?.stdout)
 }
 
-/// `ssh-ed25519 <base64>` without the comment (what age expects).
+/// Without the comment, which age does not accept.
 pub fn normalize_ed25519(line: &str) -> Option<String> {
     let mut parts = line.split_whitespace();
     match (parts.next(), parts.next()) {
@@ -46,7 +45,6 @@ pub fn normalize_ed25519(line: &str) -> Option<String> {
     }
 }
 
-/// Admin recipients: every ssh-ed25519 key in core.ssh.authorizedKeys.
 pub fn admin_keys(doc: &DocumentMut) -> Vec<String> {
     let mut keys: Vec<String> = authorized_keys(doc)
         .into_iter()
@@ -66,7 +64,6 @@ pub fn ignored_keys(doc: &DocumentMut) -> Vec<String> {
         .collect()
 }
 
-/// The machine's public host key: from this machine, else the one recorded in settings.
 pub fn host_key(doc: &DocumentMut) -> Option<String> {
     fs::read_to_string(env_or("NEO_HOST_PUBLIC_KEY", HOST_PUB))
         .ok()
@@ -79,7 +76,6 @@ fn record_host_key(doc: &mut DocumentMut, host: &str) {
         .insert("hostKey", value(host));
 }
 
-/// Encrypt a tree to the given ssh-ed25519 recipients (no private key needed).
 pub fn encrypt(tree: &Tree, recipients: &[String]) -> Result<String> {
     if recipients.is_empty() {
         bail!("no recipients to encrypt to");
@@ -117,8 +113,6 @@ fn json_to_tree(v: &serde_json::Value) -> Result<Tree> {
     Ok(tree)
 }
 
-/// Decrypt a .sops.yaml file: the root helper (host key) on the machine,
-/// else sops with the caller's own SSH key (~/.ssh/id_ed25519).
 pub fn decrypt(path: &Path) -> Result<Tree> {
     let abs = fs::canonicalize(path).with_context(|| format!("resolve {}", path.display()))?;
     match root_helper() {
@@ -132,8 +126,7 @@ pub fn decrypt(path: &Path) -> Result<Tree> {
     }
 }
 
-/// Decrypt secrets.sops.yaml content (e.g. an older version from git) through
-/// a private temp file, the same way as [`decrypt`].
+/// Through a private temp file.
 pub fn decrypt_text(text: &str) -> Result<Tree> {
     let dir = TempDir::new("neo-decrypt")?;
     let tmp = dir.join(secrets_yaml::SOPS_FILE);
@@ -141,8 +134,7 @@ pub fn decrypt_text(text: &str) -> Result<Tree> {
     decrypt(&tmp)
 }
 
-/// Decrypt with sops directly, using `key` (an ssh-ed25519 private key) or
-/// sops' default (~/.ssh/id_ed25519, prompting for its passphrase).
+/// `None`: sops' default ~/.ssh/id_ed25519, prompting for its passphrase.
 pub fn decrypt_with_key(path: &Path, key: Option<&Path>) -> Result<Tree> {
     let mut cmd = Command::new(bins::sops());
     cmd.args(["decrypt", "--input-type", "yaml", "--output-type", "json"])
@@ -197,7 +189,6 @@ fn sops_config(host: &str, admins: &[String]) -> String {
     )
 }
 
-/// Recipients this repo should be encrypted to now.
 fn recipients(doc: &DocumentMut) -> Result<(String, Vec<String>)> {
     let admins = admin_keys(doc);
     if admins.is_empty() {
@@ -207,7 +198,6 @@ fn recipients(doc: &DocumentMut) -> Result<(String, Vec<String>)> {
     Ok((host, admins))
 }
 
-/// Files of one config repo.
 pub struct Store {
     pub dir: PathBuf,
 }
@@ -237,7 +227,6 @@ impl Store {
         super::settings::save(&self.settings_path(), doc)
     }
 
-    /// Stage these files: existing ones added, missing ones removed from the index.
     fn git_add(&self, names: &[&str]) -> Result<()> {
         let (present, gone): (Vec<&str>, Vec<&str>) =
             names.iter().partition(|n| self.path(n).exists());
@@ -248,10 +237,8 @@ impl Store {
         write_atomic(&self.path(name), content.as_bytes(), None)
     }
 
-    /// Whether the config's Nix files read the secrets files (the deploy
-    /// template's settings.nix since secrets support). An older settings.nix
-    /// (modules not refreshed from the template by `neo update` since) would
-    /// evaluate without the moved values.
+    /// An older settings.nix, not refreshed from the template, would evaluate
+    /// without the moved values.
     pub fn loads_secret_files(&self) -> bool {
         fn scan(dir: &Path, depth: usize) -> bool {
             let Ok(entries) = fs::read_dir(dir) else {
@@ -288,8 +275,7 @@ impl Store {
         Ok(())
     }
 
-    /// Move the secret values of `doc` into the secrets file; secrets cleared
-    /// within `scope` leave it. Nothing to do while secrets are inline.
+    /// Secrets cleared within `scope` leave the file.
     pub fn route_secrets(
         &self,
         doc: &mut DocumentMut,
@@ -310,7 +296,6 @@ impl Store {
         }
     }
 
-    /// Move inline secret settings into secrets.yaml. Returns the moved paths.
     pub fn split(&self, patterns: &[Vec<String>]) -> Result<Vec<Vec<String>>> {
         self.require_secret_files()?;
         let mut tree = match self.backend() {
@@ -332,8 +317,6 @@ impl Store {
         Ok(split.moved)
     }
 
-    /// Encrypt the secrets for the host and the admins. Verifies the result
-    /// decrypts to the same values before the plain file is removed.
     pub fn enable(&self, patterns: &[Vec<String>]) -> Result<EnableReport> {
         if matches!(self.backend(), Backend::Sops(_)) {
             bail!("secrets are already encrypted");
@@ -387,7 +370,6 @@ impl Store {
         })
     }
 
-    /// Decrypt back to a plain secrets.yaml.
     pub fn disable(&self) -> Result<usize> {
         let Backend::Sops(sops) = self.backend() else {
             bail!("secrets are not encrypted");
@@ -406,7 +388,6 @@ impl Store {
         Ok(count_leaves(&tree))
     }
 
-    /// Whether core.ssh.authorizedKeys changed since the last encryption.
     pub fn needs_rekey(&self) -> bool {
         if !matches!(self.backend(), Backend::Sops(_)) {
             return false;
@@ -420,7 +401,7 @@ impl Store {
         fs::read_to_string(self.path(SOPS_CONFIG)).ok() != Some(sops_config(&host, &admins))
     }
 
-    /// Re-encrypt for the current host + admin keys and re-escrow the host key.
+    /// Also re-escrows the host key.
     pub fn rekey(&self) -> Result<usize> {
         let Backend::Sops(sops) = self.backend() else {
             bail!("secrets are not encrypted");
@@ -439,9 +420,8 @@ impl Store {
         Ok(recipients.len())
     }
 
-    /// Apply a settings save to the encrypted file: changed secrets are set,
-    /// cleared ones (within `scope`) removed, placeholders left alone. Writes
-    /// only when something changed, so unrelated saves never re-encrypt.
+    /// Placeholders are left alone. Writes only when something changed, so
+    /// unrelated saves never re-encrypt.
     pub fn save_encrypted(
         &self,
         doc: &mut DocumentMut,

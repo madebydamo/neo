@@ -273,8 +273,7 @@ enum GenerationAction {
     },
 }
 
-/// Variables the CLI reads outside clap that the `sudo -u homeserver`
-/// re-exec must keep.
+/// Read outside clap, so the `sudo -u homeserver` re-exec must keep them.
 const PRESERVED_ENV_EXTRA: &[&str] = &[
     "NEO_GENSWITCH_SUFFIX",
     "TEMPLATE_DIR",
@@ -282,8 +281,6 @@ const PRESERVED_ENV_EXTRA: &[&str] = &[
     "DEFAULT_SETTINGS_PATH",
 ];
 
-/// Every `env = …` of the CLI's arguments (all subcommands) plus
-/// [`PRESERVED_ENV_EXTRA`], sorted, for `sudo --preserve-env`.
 fn preserved_env() -> Vec<String> {
     fn walk(cmd: &clap::Command, out: &mut Vec<String>) {
         for arg in cmd.get_arguments() {
@@ -333,8 +330,7 @@ fn run(cli: Cli) -> Result<()> {
         }
     };
 
-    // Runs as root (scan) or as the report page's user; needs neither the
-    // settings nor the homeserver re-exec below.
+    // Runs as root or as the report page's user: no settings, no homeserver re-exec.
     let command = match command {
         Commands::Security { action } => return commands::security::security(action),
         Commands::DockerLedger { action } => return commands::docker_ledger::docker_ledger(action),
@@ -366,8 +362,7 @@ fn run(cli: Cli) -> Result<()> {
     if etc_settings.exists() && env::var("USER").unwrap_or_default() != "homeserver" && !needs_root
     {
         let sudo_bin = cli.sudo_path.as_deref().unwrap_or(utils::bins::SUDO_CLI);
-        // The child prints its own error. A failed `neo init` still exits
-        // through this sudo, so do not describe that as a user-switch failure.
+        // The child prints its own error; do not report it as a user-switch failure.
         execute_command(
             Command::new(sudo_bin)
                 .arg("-u")
@@ -396,12 +391,10 @@ fn run(cli: Cli) -> Result<()> {
         .filter(|p| !p.is_empty())
         .unwrap_or_else(|| resolve_config_path(&doc, &profile));
 
-    // The writable settings file lives under configPath (same as `neo edit` uses).
-    // The original CLI --settings (or /etc/neo/settings.toml) is only the source we loaded from.
+    // Writes go under configPath; --settings is only the source we loaded from.
     let web_settings_path: PathBuf = PathBuf::from(&config_path).join(utils::settings::FILE);
 
     let dry_run = cli.dry_run;
-    // PATH lookups for the interactive CLI: see `utils::bins`.
     let nix_cmd = cli.nix_path.as_deref().unwrap_or(utils::bins::NIX_CLI);
     let sudo_cmd = cli.sudo_path.as_deref().unwrap_or(utils::bins::SUDO_CLI);
     if dry_run {
@@ -411,10 +404,8 @@ fn run(cli: Cli) -> Result<()> {
         );
     }
 
-    // Held until the command returns; nested `neo` calls inherit it.
-    // neo-bootstrap may start mid-`nixos-rebuild switch` while activate still
-    // holds the system lock. Re-init is unnecessary when the repo is already
-    // there — skip instead of failing the oneshot (and neo-web Requires=).
+    // neo-bootstrap may run mid-switch while activate holds the system lock; with the
+    // repo already there, skip init instead of failing the oneshot (neo-web Requires= it).
     let _lock = if dry_run {
         None
     } else {
@@ -510,8 +501,6 @@ fn run(cli: Cli) -> Result<()> {
     }
 }
 
-/// Operation lock a subcommand needs, and the web-tracked op it runs as (if any).
-/// See `utils::locks` for the scope model.
 fn command_lock(command: &Commands) -> Option<(LockSpec, OpInfo, Option<OperationLog>)> {
     let system =
         |kind: &str, label: &str| Some((LockSpec::system_change(), OpInfo::new(kind, label), None));
@@ -599,8 +588,7 @@ enum LockAcquireError {
     Other(anyhow::Error),
 }
 
-/// Take the command's lock (waiting up to `wait_secs`). Exclusive scopes are
-/// exported to child processes so nested `neo` calls do not block on them.
+/// Exclusive scopes are exported to children so nested `neo` calls do not block on them.
 fn try_acquire_command_lock(
     command: &Commands,
     wait_secs: Option<u64>,
@@ -635,9 +623,7 @@ fn try_acquire_command_lock(
     }
 }
 
-/// True when a concurrent activate/update/generation holds `system` and the
-/// server config repo already looks initialized (git + flake). Used so
-/// neo-bootstrap's `neo init` does not fail the switch under Activation.
+/// So neo-bootstrap's `neo init` does not fail a switch that already holds `system`.
 fn init_skippable_while_system_locked(err: &LockError, config_path: &str) -> bool {
     let LockError::Conflict(c) = err else {
         return false;

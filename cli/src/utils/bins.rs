@@ -1,20 +1,9 @@
-//! External programs neo runs, one place for their paths.
-//!
-//! Every program takes its `*_BINARY_PATH` env var first; the Nix modules set
-//! them for every unit that runs neo (neo-web, neo-security, the updater) and
-//! the CLI wrapper sets `SOPS_BINARY_PATH`.
-//!
-//! Without the variable:
-//! - docker, zfs and nix (`system_tool`) use the NixOS system profile when it
-//!   has the program: a systemd unit's PATH is a closed list, so a bare name
-//!   fails there with ENOENT. Where the profile lacks it (a dev machine, a
-//!   non-NixOS host) the PATH lookup stays.
-//! - sudo and sops look in PATH: the profile's sudo is not the setuid wrapper
-//!   (`/run/wrappers/bin`), and sops is no system package.
-//! - The interactive CLI resolves nix from PATH ([`NIX_CLI`], behind
-//!   `--nix-path` / `NIX_BINARY_PATH`): a shell, `nix run` and the restore
-//!   installer (whose /run/current-system is the installer's) bring their own
-//!   nix, and the web passes its nix to the CLI jobs it starts.
+//! External program paths. A `*_BINARY_PATH` env var always wins.
+//! Without it, `system_tool` uses the NixOS system profile when it has the
+//! program: a systemd unit's PATH is a closed list, so a bare name fails there.
+//! sudo and sops come from PATH: the profile's sudo is not the setuid wrapper
+//! (`/run/wrappers/bin`), and sops is no system package. The interactive CLI
+//! takes nix from PATH ([`NIX_CLI`]): a shell, `nix run` and the installer bring their own.
 
 use std::path::Path;
 
@@ -22,13 +11,10 @@ use super::command::env_or;
 
 const SYSTEM_PROFILE_BIN: &str = "/run/current-system/sw/bin";
 
-/// nix when the CLI has neither `--nix-path` nor `NIX_BINARY_PATH`.
 pub const NIX_CLI: &str = "nix";
 
-/// sudo when the CLI has neither `--sudo-path` nor `SUDO_BINARY_PATH`.
 pub const SUDO_CLI: &str = "sudo";
 
-/// `$var`, else the system profile's `name` when present, else `name`.
 fn system_tool(var: &str, name: &str) -> String {
     let system = format!("{SYSTEM_PROFILE_BIN}/{name}");
     let fallback = if Path::new(&system).exists() {
@@ -60,7 +46,6 @@ pub fn systemctl() -> String {
     system_tool("SYSTEMCTL_BINARY_PATH", "systemctl")
 }
 
-/// nix-store next to `nix` when it has one, else from PATH.
 pub fn nix_store(nix: &str) -> String {
     Path::new(nix)
         .parent()

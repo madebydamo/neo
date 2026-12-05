@@ -1,11 +1,5 @@
-//! `neo docker-ledger`: the docker updater's image ledger and garbage
-//! collection (docs/design/docker-image-retention.md). Run as root by
-//! `neo-docker-updater` (update.sh) and `neo-docker-rollback` (rollback.sh);
-//! the logic is in `utils::docker_ledger`, this file talks to docker.
-//!
-//! reconcile  record what every planned image reference points at now
-//! gc         reconcile, then delete every image outside the keep set
-//! select     versions to return to (`--at TIME` / `--previous`), one TSV line each
+//! Docker side of the updater's image ledger (docs/design/docker-image-retention.md);
+//! the logic is in `utils::docker_ledger`.
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
 use std::collections::{BTreeMap, BTreeSet};
@@ -132,7 +126,6 @@ pub fn docker_ledger(action: DockerLedgerAction) -> Result<()> {
             };
             let mut ledgers = vec![ledger::load(&path)?];
             for f in &fallback {
-                // A missing or broken fallback is no reason to fail.
                 match ledger::load(f) {
                     Ok(l) => ledgers.push(l),
                     Err(e) => eprintln!("ignoring {}: {e:#}", f.display()),
@@ -160,7 +153,6 @@ pub fn docker_ledger(action: DockerLedgerAction) -> Result<()> {
 fn save(common: &Common, l: &Ledger) -> Result<()> {
     ledger::save(&common.ledger, l)?;
     if let Some(copy) = &common.copy {
-        // The history copy is a fallback; never fail the run for it.
         if let Err(e) = ledger::save(copy, l) {
             eprintln!("warning: ledger copy {}: {e:#}", copy.display());
         }
@@ -168,8 +160,7 @@ fn save(common: &Common, l: &Ledger) -> Result<()> {
     Ok(())
 }
 
-/// Exclusive lock next to the ledger for the whole read-modify-write
-/// (updater run and rollback may overlap). Released on drop.
+/// Held for the whole read-modify-write: an updater run and a rollback may overlap.
 fn lock_ledger(path: &Path) -> Result<File> {
     let lock_path = path.with_extension("lock");
     if let Some(dir) = lock_path.parent() {
@@ -192,7 +183,6 @@ fn docker(args: &[&str]) -> std::io::Result<std::process::Output> {
     Command::new(bins::docker()).args(args).output()
 }
 
-/// stdout of a docker command that must succeed.
 fn docker_ok(args: &[&str]) -> Result<String> {
     stdout_checked(
         Command::new(bins::docker()).args(args),
@@ -200,7 +190,6 @@ fn docker_ok(args: &[&str]) -> Result<String> {
     )
 }
 
-/// What `reference` points at locally; None when it is not on disk.
 fn inspect_ref(reference: &str) -> Option<LocalImage> {
     let out = docker(&[
         "image",
@@ -224,8 +213,7 @@ fn inspect_ref(reference: &str) -> Option<LocalImage> {
     Some(LocalImage { id, repo_digests })
 }
 
-/// Ids of all images. `-a`: with the containerd image store, the dangling
-/// image a pull leaves behind is only listed with it.
+/// `-a`: with the containerd image store, the dangling image a pull leaves is listed only with it.
 fn all_image_ids() -> Result<BTreeSet<String>> {
     Ok(docker_ok(&["image", "ls", "-a", "-q", "--no-trunc"])?
         .lines()
@@ -234,7 +222,6 @@ fn all_image_ids() -> Result<BTreeSet<String>> {
         .collect())
 }
 
-/// Image ids of every container, running or stopped.
 fn container_image_ids() -> Result<BTreeSet<String>> {
     let ids: Vec<String> = docker_ok(&["ps", "-a", "-q", "--no-trunc"])?
         .lines()
@@ -288,8 +275,7 @@ fn first_line(b: &[u8]) -> String {
     text::first_line(&String::from_utf8_lossy(b)).to_string()
 }
 
-/// Remove an image without -f: drop its tags one by one (the last one removes
-/// it when no container uses it), then the id itself if it is still there.
+/// No -f: untag one by one, then the id, so an image a container still uses stays.
 fn remove_image(id: &str) -> Result<(), String> {
     for tag in repo_tags(id) {
         if let Ok(out) = docker(&["rmi", "--", &tag]) {
@@ -311,7 +297,6 @@ fn remove_image(id: &str) -> Result<(), String> {
     }
 }
 
-/// Tags under `neo-history/` and the legacy `neo-rollback` repository.
 fn marker_tags() -> Vec<(String, String)> {
     let mut out = Vec::new();
     for filter in ["reference=neo-history/*", "reference=neo-rollback"] {
@@ -333,9 +318,7 @@ fn marker_tags() -> Vec<(String, String)> {
     out
 }
 
-/// Held-back versions carry a `neo-history/…` tag; other marker tags go.
-/// `all = false` (between GCs) only untags images that are current, so
-/// nothing is deleted. Returns the number of held-back images.
+/// `all = false` (between GCs) only untags current images, so nothing is deleted.
 fn sync_history_tags(keeps: &[ledger::Keep], all: bool, dry_run: bool) -> usize {
     let wanted: BTreeMap<String, String> = keeps
         .iter()
@@ -385,7 +368,7 @@ fn gc(common: &Common, older_than: i64, keep_refs: Option<&Path>, dry_run: bool)
         save(common, &l)?;
     }
 
-    // Keep set. Any failure to learn part of it aborts before deleting anything.
+    // Any failure to learn part of the keep set aborts before deleting anything.
     let keeps = keep_set(&l, now, older_than);
     let mut keep: BTreeSet<String> = keeps.iter().map(|k| k.id.clone()).collect();
     keep.extend(state.refs.values().map(|li| li.id.clone()));

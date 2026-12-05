@@ -1,10 +1,5 @@
-//! Docker image ledger: which image ran under which image reference when
-//! (docs/design/docker-image-retention.md).
-//!
-//! Written by `neo docker-ledger` from the docker updater (`update.sh`) and
-//! `neo-docker-rollback`; read by the web UI to offer "return the app to the
-//! version it ran then" after a restore. Only pure logic lives here; the docker
-//! calls are in `commands::docker_ledger`.
+//! Which image ran under which image reference when (docs/design/docker-image-retention.md).
+//! Pure logic; the docker calls are in `commands::docker_ledger`.
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,10 +11,8 @@ use super::time::{format_time, parse_time};
 /// data restore. Also in `nix/services/docker-updater/default.nix`.
 pub const LEDGER_PATH: &str = "/var/lib/neo/docker-images.json";
 
-/// Repository prefix of the tags that mark held-back versions.
 pub const HISTORY_REPO: &str = "neo-history/";
 
-/// Versions that are gone from disk are forgotten after this long.
 const FORGET_AFTER: i64 = 365 * 86_400;
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq)]
@@ -32,7 +25,6 @@ pub struct Ledger {
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq)]
 pub struct Entry {
-    /// Units that use this reference (from the updater plan).
     #[serde(default)]
     pub units: Vec<String>,
     /// Newest first; at most one has `until = None` (the current version).
@@ -42,10 +34,8 @@ pub struct Entry {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Version {
-    /// Local image id (what is retagged).
     pub id: String,
-    /// Registry digest `repo@sha256:…` (what can be pulled again); None for
-    /// local or Nix-built images.
+    /// `repo@sha256:…` to pull again; None for local or Nix-built images.
     #[serde(default)]
     pub digest: Option<String>,
     pub from: String,
@@ -97,14 +87,12 @@ pub struct PlanImage {
     pub units: Vec<String>,
 }
 
-/// What a reference points at locally right now.
 #[derive(Debug, Clone, Default)]
 pub struct LocalImage {
     pub id: String,
     pub repo_digests: Vec<String>,
 }
 
-/// Local state: per planned reference, and (when known) every image id on disk.
 #[derive(Debug, Clone, Default)]
 pub struct State {
     pub refs: BTreeMap<String, LocalImage>,
@@ -118,11 +106,8 @@ pub fn valid_id(id: &str) -> bool {
     hex.is_some_and(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-/// Bring the ledger in line with the plan and what is on disk at `now`:
-/// a planned reference whose local id differs from its current version gets a
-/// new version (the old one is closed), references no longer planned are
-/// closed, `local` follows `present`, and versions that are gone and old (or
-/// gone and not pullable) are dropped.
+/// A changed local id opens a new version, unplanned references close, and versions
+/// that are gone and old (or gone and not pullable) are dropped.
 pub fn reconcile(ledger: &mut Ledger, plan: &[PlanImage], state: &State, now: i64) {
     let now_s = format_time(now);
     let planned: BTreeSet<&str> = plan.iter().map(|p| p.image.as_str()).collect();
@@ -183,7 +168,6 @@ pub fn reconcile(ledger: &mut Ledger, plan: &[PlanImage], state: &State, now: i6
     ledger.updated_at = Some(now_s);
 }
 
-/// Why an image is kept.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum KeepKind {
     Current,
@@ -198,9 +182,7 @@ pub struct Keep {
     pub kind: KeepKind,
 }
 
-/// Images the ledger keeps: every current version, and closed versions still
-/// on disk whose `until` is younger than `older_than` seconds. An id that is
-/// current somewhere is never also a holdback.
+/// `older_than` in seconds. An id that is current somewhere is never also a holdback.
 pub fn keep_set(ledger: &Ledger, now: i64, older_than: i64) -> Vec<Keep> {
     let current: BTreeSet<&str> = ledger
         .images
@@ -242,7 +224,6 @@ pub fn history_tag(reference: &str, id: &str) -> String {
     )
 }
 
-/// The first 12 hex digits of an image id, without `sha256:`.
 pub fn short_id(id: &str) -> &str {
     let hex = id.split_once(':').map(|(_, h)| h).unwrap_or(id);
     hex.char_indices().nth(12).map_or(hex, |(i, _)| &hex[..i])
@@ -276,8 +257,7 @@ fn repo_component(s: &str) -> String {
     }
 }
 
-/// Repository part of a reference, without tag or digest, with Docker Hub's
-/// implicit prefixes removed: `docker.io/library/redis:7` → `redis`.
+/// Without tag, digest and Docker Hub's implicit prefixes: `docker.io/library/redis:7` → `redis`.
 pub fn repo_of(reference: &str) -> String {
     let no_digest = reference.split('@').next().unwrap_or(reference);
     let (head, last) = match no_digest.rsplit_once('/') {
@@ -312,16 +292,13 @@ pub fn pick_digest(reference: &str, repo_digests: &[String]) -> Option<String> {
         .cloned()
 }
 
-/// What `select` looks for.
 #[derive(Debug, Clone, Copy)]
 pub enum Target {
-    /// The version that ran at this time.
     At(i64),
     /// The newest closed version.
     Previous,
 }
 
-/// A version to go back to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pick {
     pub reference: String,
@@ -329,11 +306,8 @@ pub struct Pick {
     pub units: Vec<String>,
 }
 
-/// Versions to return to, one per reference. `ledgers[0]` is authoritative
-/// (its current version is what runs now); later ones are fallbacks for
-/// references or times the first no longer knows. A reference is selected
-/// when it is in `images`, uses one of `units`, or both filters are empty.
-/// References whose target is what runs now are left out.
+/// `ledgers[0]` is authoritative (its current version runs now); later ones are
+/// fallbacks. Both filters empty selects every reference; targets that run now are left out.
 pub fn select(
     ledgers: &[Ledger],
     target: Target,
@@ -415,12 +389,12 @@ pub fn parse_age(s: &str) -> Result<i64> {
     Ok(n.saturating_mul(mult))
 }
 
-/// The ledger at `path`; empty when the file does not exist.
+/// Empty when the file does not exist.
 pub fn load(path: &Path) -> Result<Ledger> {
     super::fsutil::read_json_or_default(path)
 }
 
-/// Write atomically (temp file + rename), world-readable: the web UI reads it.
+/// Atomic, and world-readable because the web UI reads it.
 pub fn save(path: &Path, ledger: &Ledger) -> Result<()> {
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;

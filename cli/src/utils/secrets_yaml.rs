@@ -1,13 +1,7 @@
-//! Secret settings kept out of settings.toml (docs/design/secrets.md §3).
-//!
-//! `secrets.yaml` (plain) and `secrets.sops.yaml` (encrypted) sit next to
-//! settings.toml and mirror its paths. Nix reads them with
-//! `nix/lib/secrets-yaml.nix`; this module reads and writes the same subset:
-//! nested maps, two-space indentation, quoted or plain scalars, `|`/`>` block
-//! scalars. Writes are canonical (sorted keys, double-quoted values).
-//!
-//! Which settings are secret comes from `extract_secret_paths.nix`: a list of
-//! paths where `*` matches any key of an attrsOf.
+//! secrets.yaml / secrets.sops.yaml (docs/design/secrets.md §3). Only the YAML subset
+//! `nix/lib/secrets-yaml.nix` reads: nested maps, two-space indentation, quoted or
+//! plain scalars, `|`/`>` block scalars. Secret paths come from
+//! `extract_secret_paths.nix`, where `*` matches any key of an attrsOf.
 
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
@@ -29,14 +23,10 @@ pub enum Node {
 
 pub type Tree = BTreeMap<String, Node>;
 
-/// Where secret values live for the config repo that holds `settings_path`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Backend {
-    /// Inline in settings.toml (no secrets file yet).
     Inline,
-    /// secrets.yaml next to settings.toml.
     Plain(PathBuf),
-    /// secrets.sops.yaml next to settings.toml.
     Sops(PathBuf),
 }
 
@@ -56,8 +46,6 @@ pub fn backend_for(settings_path: &Path) -> Backend {
 pub fn is_placeholder(s: &str) -> bool {
     s.starts_with(PLACEHOLDER_PREFIX)
 }
-
-// ---------------------------------------------------------------- parsing --
 
 fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
@@ -224,7 +212,7 @@ fn insert(tree: &mut Tree, path: &[String], node: Node, n: usize) -> Result<()> 
     Ok(())
 }
 
-/// Parse the secrets YAML subset (the top-level `sops:` metadata is skipped).
+/// The top-level `sops:` metadata is skipped.
 pub fn parse(text: &str) -> Result<Tree> {
     let mut tree = Tree::new();
     let mut stack: Vec<Frame> = Vec::new();
@@ -344,8 +332,6 @@ pub fn lookup<'a, S: AsRef<str>>(tree: &'a Tree, path: &[S]) -> Option<&'a Node>
     }
 }
 
-// ---------------------------------------------------------------- writing --
-
 fn bare_key_ok(k: &str) -> bool {
     let mut chars = k.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_alphanumeric() || "_.-".contains(c))
@@ -390,7 +376,6 @@ fn emit_tree(tree: &Tree, depth: usize, out: &mut String) {
     }
 }
 
-/// Canonical text for secrets.yaml.
 pub fn emit(tree: &Tree) -> String {
     let mut out = String::from(HEADER);
     emit_tree(&prune(tree), 0, &mut out);
@@ -415,12 +400,9 @@ pub fn read_plain(path: &Path) -> Result<Tree> {
     parse(&text).with_context(|| format!("parse {}", path.display()))
 }
 
-/// Write secrets.yaml atomically, owner-only.
 pub fn write_plain(path: &Path, tree: &Tree) -> Result<()> {
     super::fsutil::write_atomic(path, emit(tree).as_bytes(), Some(0o600))
 }
-
-// -------------------------------------------------------- TOML ↔ secrets --
 
 fn item_to_node(item: &Item) -> Option<Node> {
     match item {
@@ -453,7 +435,6 @@ fn value_to_node(v: &Value) -> Option<Node> {
     }
 }
 
-/// Every concrete settings path in `table` that matches `pattern` ("*" = any key).
 fn matches(table: &Table, prefix: &[String], pattern: &[String], out: &mut Vec<Vec<String>>) {
     let Some((head, rest)) = pattern.split_first() else {
         return;
@@ -549,19 +530,15 @@ fn contains_placeholder(node: &Node) -> bool {
     }
 }
 
-/// Outcome of moving secret settings out of a TOML document.
 #[derive(Debug, Default)]
 pub struct Split {
-    /// Paths that now live in the secrets tree.
     pub moved: Vec<Vec<String>>,
-    /// Paths dropped because the value is an encrypted placeholder (unchanged).
+    /// Encrypted placeholders, dropped from the TOML and left unchanged.
     pub kept_encrypted: Vec<Vec<String>>,
 }
 
-/// Move every secret setting of `doc` into `tree` (overwriting what was there).
-/// Placeholders (an encrypted value echoed back by the form) are dropped from
-/// the TOML and leave `tree` alone. `scope` limits the change to paths below it
-/// (a service save), so a cleared secret is removed from the tree only there.
+/// Placeholders (an encrypted value echoed back by the form) leave `tree` alone.
+/// `scope` (a service save) limits removal of cleared secrets to paths below it.
 pub fn split_into(
     doc: &mut DocumentMut,
     tree: &mut Tree,

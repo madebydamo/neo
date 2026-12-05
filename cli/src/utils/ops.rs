@@ -1,8 +1,3 @@
-//! On-disk operation state + log files under `/tmp/neo-activations`.
-//!
-//! Shared by CLI activate/update/generation and the web UI (progress monitors,
-//! store repair, genswitch).
-
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -26,7 +21,7 @@ pub fn log_path(id: &str) -> PathBuf {
     operations_dir().join(format!("{id}.log"))
 }
 
-/// `status` of an op's JSON state (the web UI reads the same strings).
+/// The web UI reads the same strings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OpStatus {
@@ -45,7 +40,6 @@ impl OpStatus {
     }
 }
 
-/// One op's JSON state file, as the web UI polls it.
 #[derive(Debug, Serialize)]
 pub struct OpState<'a> {
     pub id: &'a str,
@@ -57,7 +51,7 @@ pub struct OpState<'a> {
     pub branch: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub started_at: Option<&'a str>,
-    /// More fields (mode, generation number); they may override the ones above.
+    /// May override the fields above.
     #[serde(skip)]
     pub extra: Option<serde_json::Value>,
 }
@@ -75,7 +69,6 @@ impl<'a> OpState<'a> {
         }
     }
 
-    /// The JSON object written to the state file (`log_path` included).
     fn to_json(&self) -> serde_json::Value {
         let mut s = serde_json::to_value(self).unwrap_or_else(|_| serde_json::json!({}));
         if let Some(obj) = s.as_object_mut() {
@@ -90,8 +83,7 @@ impl<'a> OpState<'a> {
         s
     }
 
-    /// Replace the op's state file. The web UI polls it: it is replaced in
-    /// one step, never truncated; a failed write is reported, not fatal.
+    /// Replaced in one step, never truncated: the web UI polls it. A failed write is not fatal.
     pub fn write(&self) {
         let _ = fs::create_dir_all(operations_dir());
         let written = serde_json::to_vec_pretty(&self.to_json())
@@ -109,16 +101,13 @@ pub fn append_log(path: &Path, line: &str) {
     }
 }
 
-/// Background operation kind. Op ids are `<prefix>_<suffix>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OperationKind {
     Activation,
     Update,
-    /// System generation switch/boot (web triggers via systemd-run).
     Generation,
-    /// Nix store verify/repair (web only).
+    /// Nix store verify/repair.
     Repair,
-    /// Restore of a backup-store client onto a new machine (neo backup-store rescue).
     Rescue,
 }
 
@@ -141,7 +130,6 @@ impl OperationKind {
         }
     }
 
-    /// Kind from an op id prefix (`activation_…`, `update_…`, `genswitch_…`, `repair_…`).
     pub fn from_id(id: &str) -> Option<Self> {
         let (prefix, _) = id.split_once('_')?;
         Self::ALL.into_iter().find(|k| k.prefix() == prefix)
@@ -151,7 +139,6 @@ impl OperationKind {
 pub struct OperationLog {
     id: String,
     suffix: String,
-    /// JSON fields carried by every state this op writes.
     extra: Option<serde_json::Value>,
 }
 
@@ -165,7 +152,6 @@ impl OperationLog {
         }
     }
 
-    /// Fields to keep in every state this op writes (mode, generation number).
     pub fn with_extra(mut self, extra: serde_json::Value) -> Self {
         self.extra = Some(extra);
         self
@@ -189,7 +175,6 @@ impl OperationLog {
         self.write_state_extra(status, phase, err, branch, None);
     }
 
-    /// Like [`write_state`] with optional extra JSON fields (e.g. generation number).
     pub fn write_state_extra(
         &self,
         status: OpStatus,
@@ -221,14 +206,10 @@ impl OperationLog {
         self.write_state(OpStatus::Failed, phase, Some(msg), None);
     }
 
-    /// Write an "in_progress" marker for the given phase (before running the step body).
     fn record_step(&self, phase: &str) {
         self.write_state(OpStatus::InProgress, phase, None, None);
     }
 
-    /// Execute `f` as the body of `phase`: first records "in_progress"/phase, then on any
-    /// error from f() records "failed"/phase (with the error string) before returning the Err.
-    /// On success, returns the value (caller may record a follow-up "xxx-done" state if desired).
     pub fn step<T, F: FnOnce() -> Result<T>>(&self, phase: &str, f: F) -> Result<T> {
         self.record_step(phase);
         match f() {
@@ -240,8 +221,7 @@ impl OperationLog {
         }
     }
 
-    /// Write the initial "triggered" state used by the web trigger path (before systemd-run
-    /// hands off to the real `neo activate` / `neo update` which will overwrite with "starting").
+    /// Shown until the `neo activate` / `neo update` that systemd-run starts writes its own state.
     pub fn init_for_web_trigger(&self, ts: &str) {
         self.write_state(OpStatus::InProgress, "triggered", None, None);
         let _ = fs::write(
@@ -250,15 +230,12 @@ impl OperationLog {
         );
     }
 
-    /// Mirror process stdout/stderr to this op's `.log` and the console.
-    /// Keep the returned guard alive for the duration of the operation.
+    /// Keep the returned guard alive for the whole operation.
     pub fn capture_stdio(&self) -> Option<super::stdio_tee::StdioTee> {
         super::stdio_tee::tee_stdio_to_log(&log_path(&self.id)).ok()
     }
 }
 
-/// Resolve an explicit suffix (e.g. from CLI arg), falling back to the named env var,
-/// then to a fresh timestamp. Used by both activate and update to get consistent IDs.
 pub fn resolve_suffix(provided: Option<&str>, env_var: &str) -> String {
     provided
         .map(|s| s.to_string())

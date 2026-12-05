@@ -1,13 +1,7 @@
-//! Stable alphabetical ordering for settings.toml documents.
-//!
-//! Web saves, migrations, and other writers must share this so the file does not
-//! flip between hand/insertion order and sorted order across operations.
-
 use toml_edit::{DocumentMut, Item, Table, Value};
 
-/// Sort all keys alphabetically (tables, subtables, inline tables) so rewrites
-/// produce stable document order. Without this, remove+reinsert (saves,
-/// migrations) moves blocks around and diffs look like full rewrites.
+/// Every settings.toml writer must call this, or remove+reinsert moves blocks
+/// and diffs look like full rewrites.
 pub fn sort_document_alphabetically(doc: &mut DocumentMut) {
     let mut next_pos = 0usize;
     sort_table_recursive(doc.as_table_mut(), &mut next_pos);

@@ -16,7 +16,6 @@ pub fn split_port(host: &str) -> (String, Option<String>) {
     (host.to_string(), None)
 }
 
-/// `user@spec` unless `spec` names a user already.
 pub fn with_user(spec: &str, user: &str) -> String {
     if spec.contains('@') {
         spec.to_string()
@@ -25,8 +24,7 @@ pub fn with_user(spec: &str, user: &str) -> String {
     }
 }
 
-/// ssh options. `ephemeral`: the host key changes (kexec installer, fresh
-/// install), so it is never written to known_hosts.
+/// `ephemeral`: the host key changes (kexec installer, fresh install), so it is never stored.
 pub fn opts(port: Option<&str>, key: Option<&Path>, ephemeral: bool) -> Vec<String> {
     let mut o: Vec<String> = vec![
         "-o".into(),
@@ -56,7 +54,6 @@ pub fn opts(port: Option<&str>, key: Option<&Path>, ephemeral: bool) -> Vec<Stri
     o
 }
 
-/// Whether `cmd` exits 0, with no input or output.
 pub fn succeeds(cmd: &mut Command) -> bool {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -65,7 +62,6 @@ pub fn succeeds(cmd: &mut Command) -> bool {
         .is_ok_and(|s| s.success())
 }
 
-/// Calls `ok` every `every` until it returns true or `timeout` has passed.
 pub fn poll_until(timeout: Duration, every: Duration, mut ok: impl FnMut() -> bool) -> bool {
     let start = Instant::now();
     while start.elapsed() < timeout {
@@ -77,7 +73,6 @@ pub fn poll_until(timeout: Duration, every: Duration, mut ok: impl FnMut() -> bo
     false
 }
 
-/// An SSH login (`user@host[:port]`) with optional key.
 #[derive(Clone, Debug)]
 pub struct Login {
     pub user_host: String,
@@ -97,7 +92,7 @@ impl Login {
         }
     }
 
-    /// Host part without the user (IPv6 without brackets).
+    /// IPv6 without brackets.
     pub fn host(&self) -> &str {
         self.user_host
             .rsplit_once('@')
@@ -112,7 +107,6 @@ impl Login {
             .unwrap_or("root")
     }
 
-    /// `user@host:port` again (as typed, with the port).
     pub fn spec(&self) -> String {
         match &self.port {
             Some(p) if self.host().contains(':') => {
@@ -144,7 +138,7 @@ impl Login {
         succeeds(&mut self.ssh(script))
     }
 
-    /// stdout of `script`; fails with its stderr.
+    /// Fails with the script's stderr.
     pub fn output(&self, script: &str) -> Result<String> {
         let out = self
             .ssh(script)

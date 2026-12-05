@@ -1,5 +1,3 @@
-//! Atomic and private files, temp folders.
-
 use anyhow::{Context, Result};
 use std::fs;
 use std::io::{self, Write};
@@ -7,8 +5,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// Write a file only its owner can read, from the first byte on (a key must
-/// never exist with the umask's permissions, even briefly).
+/// Owner-only from the first byte: a key must never exist with the umask's permissions.
 pub fn write_private(path: &Path, content: &[u8]) -> Result<()> {
     let mut f = fs::OpenOptions::new()
         .write(true)
@@ -23,12 +20,8 @@ pub fn write_private(path: &Path, content: &[u8]) -> Result<()> {
         .with_context(|| format!("write {}", path.display()))
 }
 
-/// Replace `path` with `content` in one step: a temp file in the same folder,
-/// synced, then renamed over `path`, so a reader never sees half a file.
-///
-/// `mode` is set on the temp file before the first byte is written (a secret
-/// is never readable with the umask's permissions). `None` keeps the mode of
-/// the file being replaced, or the umask default for a new file.
+/// A reader never sees half a file. `mode` is set before the first byte (a secret is
+/// never readable with the umask's permissions); `None` keeps the replaced file's mode.
 pub fn write_atomic(path: &Path, content: &[u8], mode: Option<u32>) -> Result<()> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let dir = match path.parent() {
@@ -94,7 +87,6 @@ pub fn read_json_or_default<T: serde::de::DeserializeOwned + Default>(path: &Pat
     }
 }
 
-/// `bytes` random bytes from /dev/urandom as lowercase hex.
 pub fn random_hex(bytes: usize) -> Result<String> {
     use std::io::Read;
     let mut buf = vec![0u8; bytes];
@@ -104,12 +96,10 @@ pub fn random_hex(bytes: usize) -> Result<String> {
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// A new folder only its owner can enter, removed when dropped (also on `?`).
 pub struct TempDir(PathBuf);
 
 impl TempDir {
-    /// `<temp dir>/<prefix>-<pid>-<n>`. An existing folder of that name is never
-    /// reused: the temp dir is world-writable, so it could be someone else's.
+    /// Never reuses an existing folder: the temp dir is world-writable, so it could be someone else's.
     pub fn new(prefix: &str) -> Result<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         loop {

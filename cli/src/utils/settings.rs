@@ -1,28 +1,22 @@
-//! Load and merge settings.toml (baked defaults + operator file).
-
 use anyhow::{Context, Result};
 use std::path::Path;
 use toml_edit::{DocumentMut, Item, Table};
 
-/// The settings file in a config repo.
 pub const FILE: &str = "settings.toml";
 
-/// Read and parse a settings.toml.
 pub fn load(path: &Path) -> Result<DocumentMut> {
     let text = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
     text.parse()
         .with_context(|| format!("parse {}", path.display()))
 }
 
-/// Write a settings.toml the one way every writer does: keys sorted (stable
-/// diffs, the order web saves use) and replaced atomically (the web UI and
-/// evaluations read it concurrently).
+/// Every writer goes through here: keys sorted (stable diffs) and replaced
+/// atomically (the web UI and evaluations read it concurrently).
 pub fn save(path: &Path, doc: &mut DocumentMut) -> Result<()> {
     super::toml_sort::sort_document_alphabetically(doc);
     super::fsutil::write_atomic(path, doc.to_string().as_bytes(), None)
 }
 
-/// Load baked default settings (if any) and overlay the user file at `path`.
 pub fn load_or_default_settings(path: &Path) -> Result<DocumentMut> {
     let default_str = baked_default_settings()?;
     let mut doc = if !default_str.is_empty() {
@@ -36,9 +30,8 @@ pub fn load_or_default_settings(path: &Path) -> Result<DocumentMut> {
     Ok(doc)
 }
 
-/// Nix installs point `DEFAULT_SETTINGS_PATH` at a store file so changing
-/// those defaults does not rebuild the crate. `option_env!` remains the
-/// fallback for a binary compiled with the toml inlined.
+/// Nix points `DEFAULT_SETTINGS_PATH` at a store file so changing the defaults
+/// does not rebuild the crate.
 fn baked_default_settings() -> Result<String> {
     match std::env::var("DEFAULT_SETTINGS_PATH") {
         Ok(path) if !path.is_empty() => std::fs::read_to_string(&path)
@@ -49,7 +42,6 @@ fn baked_default_settings() -> Result<String> {
     }
 }
 
-/// The item at a dotted path, e.g. `&["core", "ssh", "authorizedKeys"]`.
 pub fn item_at<'a>(doc: &'a DocumentMut, path: &[&str]) -> Option<&'a Item> {
     let mut item = doc.as_item();
     for p in path {
@@ -66,7 +58,6 @@ pub fn bool_at(doc: &DocumentMut, path: &[&str]) -> Option<bool> {
     item_at(doc, path)?.as_bool()
 }
 
-/// The table at `key`, created (or replacing a value that is no table) if needed.
 pub fn ensure_table<'a>(parent: &'a mut Table, key: &str) -> &'a mut Table {
     let item = parent.entry(key).or_insert(Item::None);
     if !item.is_table() {
@@ -78,23 +69,18 @@ pub fn ensure_table<'a>(parent: &'a mut Table, key: &str) -> &'a mut Table {
     }
 }
 
-/// `[disko] enabled`: Neo partitions the disks (instead of a layout made by hand).
 pub fn disko_enabled(doc: &DocumentMut) -> bool {
     bool_at(doc, &["disko", "enabled"]).unwrap_or(false)
 }
 
-/// Disko with the ZFS layout (`disko.filesystem`, default `zfs`): pool,
-/// snapshots and ZFS backups. `ext4` is one plain filesystem.
 pub fn disko_zfs(doc: &DocumentMut) -> bool {
     disko_enabled(doc) && str_at(doc, &["disko", "filesystem"]).unwrap_or("zfs") == "zfs"
 }
 
-/// Every entry of `core.ssh.authorizedKeys`.
 pub fn authorized_keys(doc: &DocumentMut) -> Vec<&str> {
     strings_at(doc, &["core", "ssh", "authorizedKeys"])
 }
 
-/// The strings of an array setting (empty when unset).
 pub fn strings_at<'a>(doc: &'a DocumentMut, path: &[&str]) -> Vec<&'a str> {
     item_at(doc, path).map(str_array).unwrap_or_default()
 }
@@ -105,7 +91,6 @@ pub fn str_array(item: &Item) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-/// The host key recorded in `core.secrets.hostKey`.
 pub fn recorded_host_key(doc: &DocumentMut) -> Option<&str> {
     str_at(doc, &["core", "secrets", "hostKey"])
 }

@@ -1,17 +1,8 @@
-//! Template-provided files of a config repo (`nix flake init -t <template>`).
-//!
-//! The files a template provided are kept verbatim under [`PRISTINE_DIR`], a
-//! local record that `.gitignore` keeps out of the repo. A refresh rolls those back and applies the new template, so files the operator
-//! added (machine overrides in `modules/`, …) survive `neo update`:
-//!
-//! - unchanged template file → replaced by the new version, or removed when
-//!   the new template no longer has it;
-//! - edited template file → three-way merged (`git merge-file`, base = the
-//!   pristine copy); on conflict the edit stays and the new version is written
-//!   beside it as `<file>.neo-new`;
-//! - any other file → untouched.
-//!
-//! `flake.nix` is owned by `write-flake`: written when missing, never replaced.
+//! Template-provided files of a config repo. [`PRISTINE_DIR`] keeps what the last
+//! template provided, so a refresh replaces unchanged files, three-way merges edited
+//! ones (a conflict keeps the edit and writes `<file>.neo-new`) and leaves the
+//! operator's own files alone. `flake.nix` is owned by `write-flake`: written when
+//! missing, never replaced.
 
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeSet;
@@ -22,9 +13,7 @@ use std::process::Command;
 use super::command::{git_stage, run_nix};
 use super::fsutil::TempDir;
 
-/// Verbatim copy of the files the last template provided (git-ignored).
 pub const PRISTINE_DIR: &str = ".neo-template";
-/// Suffix of the new template version of a file whose edits did not merge.
 const NEW_SUFFIX: &str = ".neo-new";
 const FLAKE: &str = "flake.nix";
 const GITIGNORE: &str = ".gitignore";
@@ -34,7 +23,6 @@ pub struct Report {
     pub written: Vec<String>,
     pub removed: Vec<String>,
     pub merged: Vec<String>,
-    /// Kept as edited; the new template version is in `<file>.neo-new`.
     pub conflicts: Vec<String>,
     /// Edited (or deleted) locally and left alone although the template changed or dropped it.
     pub kept: Vec<String>,
@@ -61,9 +49,7 @@ impl Report {
     }
 }
 
-/// Stage what a refresh changed (flakes only see tracked files): written and
-/// merged files; removed files leave the index. Side files of conflicts stay
-/// untracked for the operator.
+/// Flakes only see tracked files. Side files of conflicts stay untracked for the operator.
 pub fn stage(config_path: &str, report: &Report) -> Result<()> {
     let add: Vec<&str> = report
         .written
@@ -75,7 +61,6 @@ pub fn stage(config_path: &str, report: &Report) -> Result<()> {
     git_stage(config_path, &add, &removed)
 }
 
-/// Instantiate `template` into a scratch directory and apply it to `config_path`.
 pub fn install(config_path: &str, template: &str, nix_cmd: &str) -> Result<Report> {
     let scratch = TempDir::new("neo-template")?;
     run_nix(
@@ -86,7 +71,6 @@ pub fn install(config_path: &str, template: &str, nix_cmd: &str) -> Result<Repor
     apply(Path::new(config_path), scratch.path())
 }
 
-/// Apply the template files in `new_dir` to the config repo `dir`.
 pub fn apply(dir: &Path, new_dir: &Path) -> Result<Report> {
     let pristine_dir = dir.join(PRISTINE_DIR);
     let new_files = list_files(new_dir)?;
@@ -95,8 +79,7 @@ pub fn apply(dir: &Path, new_dir: &Path) -> Result<Report> {
     } else {
         BTreeSet::new()
     };
-    // Before the pristine copy existed every template file was overwritten by
-    // update; keep doing that for those once, other files are kept from now on.
+    // A repo without a pristine copy gets every template file overwritten once.
     let legacy = !pristine_dir.is_dir();
     let mut report = Report::default();
     // A conflicted file keeps its previous base, so the template change is
@@ -191,7 +174,6 @@ pub fn apply(dir: &Path, new_dir: &Path) -> Result<Report> {
         }
     }
 
-    // Record what this template provided.
     if pristine_dir.exists() {
         fs::remove_dir_all(&pristine_dir).context("replace pristine template copy")?;
     }
@@ -220,8 +202,7 @@ pub fn apply(dir: &Path, new_dir: &Path) -> Result<Report> {
 
 /// Keep the pristine copy out of the repo. The template's `.gitignore` does not
 /// list it: CLIs before the pristine copy run `flake init` in place and refuse
-/// to overwrite a `.gitignore` that differs from the template's. Returns
-/// whether the entry was added.
+/// to overwrite a `.gitignore` that differs from the template's.
 ///
 /// TODO(2026-11-12): until then keep `templates/homeserver/.gitignore`
 /// byte-identical (any change, even a comment, breaks those CLIs' update).
@@ -247,7 +228,7 @@ fn ignore_pristine(dir: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Clean three-way merge of `cur` (local) and `new` over `base`, or `None` on conflict.
+/// `None` on conflict.
 fn merge(cur: &[u8], base: &[u8], new: &[u8]) -> Result<Option<Vec<u8>>> {
     let tmp = TempDir::new("neo-merge")?;
     let paths = [tmp.join("local"), tmp.join("base"), tmp.join("template")];
@@ -278,7 +259,6 @@ fn merge(cur: &[u8], base: &[u8], new: &[u8]) -> Result<Option<Vec<u8>>> {
     }
 }
 
-/// Relative paths of all files under `root` (skipping `.git` and `result`).
 fn list_files(root: &Path) -> Result<BTreeSet<String>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeSet<String>) -> Result<()> {
         for entry in fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {

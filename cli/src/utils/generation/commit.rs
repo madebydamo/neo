@@ -1,5 +1,3 @@
-//! The generation in activation commit messages (`(generation N)`).
-
 use anyhow::{bail, Context, Result};
 use std::process::Command;
 
@@ -11,7 +9,6 @@ fn activation_commit_message(activation_branch: &str, generation: u64) -> String
     format!("Activation: {activation_branch} (generation {generation})")
 }
 
-/// Parse `Neo-Generation` / `(generation N)` from a commit subject or body.
 pub fn parse_generation_from_message(text: &str) -> Option<u64> {
     // Prefer explicit trailer
     for line in text.lines() {
@@ -41,9 +38,6 @@ pub fn parse_generation_from_message(text: &str) -> Option<u64> {
     None
 }
 
-/// After a successful rebuild, record generation on the activation commit (message only).
-/// - If `has_activation_commit` (we created/amended an Activation commit this run): amend message.
-/// - Else: empty commit so re-activates of the same tree still get a history node with gen.
 pub fn record_generation_in_commit(
     config_path: &str,
     activation_branch: &str,

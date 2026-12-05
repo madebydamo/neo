@@ -1,37 +1,9 @@
-//! Cross-process operation locks.
-//!
-//! Every mutating Neo operation (CLI subcommand, web job, scheduled updater)
-//! takes a set of **scopes**, each in **shared** or **exclusive** mode
-//! (readers–writer):
-//!
-//! | Scope | Meaning |
-//! |-------|---------|
-//! | `system` | the running system and the config repo (activate, update, generation switch, store repair, data restore) |
-//! | `service/<name>` | a service's app data (restore, clear appdata, snapshot) |
-//! | `unit/<unit>` | one systemd unit (start/stop/restart, image pull, updater restart) |
-//!
-//! System-changing ops take `system` exclusively; service ops take `system`
-//! shared plus their own scopes exclusively, so they run in parallel with each
-//! other but never under an activation.
-//!
-//! Each scope is an `flock(2)` on `<run>/locks/<scope>.lock` (`/run/neo` on a host,
-//! see [`LockManager::system`]). The kernel drops a lock when its holder exits, so
-//! a crashed operation never leaves a lock behind. Next to the lock files every
-//! acquisition writes a **holder file** (`<pid>-<seq>.holder`: op kind, label,
-//! pid, start time, scopes) that the holder keeps `flock`ed exclusively; a holder
-//! file whose lock is free belongs to a dead process and is removed by the next
-//! reader. The holder files only feed messages ("Blocked: Activation in progress
-//! (started 12:03)") and the web UI; the scope `flock`s alone decide.
-//!
-//! **Unit start guards** ([`guards`]): [`LockGuard::guard_units`] creates `<run>/guard/<unit>`.
-//! A system-wide drop-in (`service.d/` + `target.d/`, `AssertPathExists=!/run/neo/guard/%n`)
-//! makes systemd refuse to start a guarded unit — whoever asks (timers,
-//! dependencies, a manual `systemctl start`). Guards are removed when the lock
-//! is released, and by the stale-holder cleanup after a crash.
-//!
-//! **Inheritance**: a CLI process that holds scopes exclusively exports them in
-//! `NEO_LOCKS_HELD` ([`LockGuard::export_to_children`]) so a nested `neo` call
-//! (e.g. `neo update` → `nix run .#neo -- migrate`) does not deadlock on its parent.
+//! Cross-process operation locks (docs/design/operation-locks.md). Each mutating
+//! operation takes scopes (`system`, `service/<name>`, `unit/<unit>`) shared or
+//! exclusive; each scope is an `flock(2)` on `<run>/locks/<scope>.lock`, so a crash
+//! never leaves a lock behind. Holder files (kept `flock`ed by their holder) only
+//! feed messages and the web UI; the scope `flock`s alone decide. Exclusive scopes
+//! pass to nested `neo` calls through `NEO_LOCKS_HELD`, so they do not deadlock.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -48,11 +20,8 @@ mod guards;
 
 use guards::remove_marker_if_owned;
 
-/// Runtime root on a Neo host (created by tmpfiles, owned by homeserver).
 const RUN_DIR: &str = "/run/neo";
-/// Scope keys held exclusively by an ancestor process (space separated).
 const INHERIT_ENV: &str = "NEO_LOCKS_HELD";
-/// Override for the runtime root (tests, development).
 const RUN_DIR_ENV: &str = "NEO_RUN_DIR";
 
 const HOLDER_EXT: &str = ".holder";
@@ -88,8 +57,7 @@ impl LockMode {
     }
 }
 
-/// What an operation locks. Ordered (system < service < unit) so every process
-/// takes scopes in the same order.
+/// The variant order is the order every process takes scopes in: do not reorder.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Scope {
     System,
@@ -97,7 +65,6 @@ pub enum Scope {
     Unit(String),
 }
 
-/// Unit type suffixes; a bare name (`docker-foo`) means `.service`.
 const UNIT_SUFFIXES: &[&str] = &[
     "service", "target", "timer", "socket", "mount", "path", "slice", "scope",
 ];
@@ -115,13 +82,11 @@ impl Scope {
         Scope::Service(name.to_string())
     }
 
-    /// Unit scope; the name is normalized to its full unit name.
     pub fn unit(name: &str) -> Scope {
         Scope::Unit(full_unit_name(name))
     }
 
-    /// Stable key used in holder files, `NEO_LOCKS_HELD` and the web UI
-    /// (`system`, `service/<name>`, `unit/<unit>`).
+    /// Stable: holder files, `NEO_LOCKS_HELD` and the web UI use it.
     pub fn key(&self) -> String {
         match self {
             Scope::System => "system".to_string(),
@@ -145,8 +110,8 @@ impl Scope {
         }
     }
 
-    /// Lock file name (no path separators whatever the name contains).
-    /// Shell users (docker-updater) build `unit_<unit>.lock` the same way.
+    /// No path separators whatever the name contains. Shell users (docker-updater)
+    /// build `unit_<unit>.lock` the same way.
     pub fn file_name(&self) -> String {
         let (kind, name) = match self {
             Scope::System => return "system.lock".to_string(),
@@ -165,7 +130,6 @@ impl Scope {
         s
     }
 
-    /// Human description for messages.
     pub fn describe(&self) -> String {
         match self {
             Scope::System => "the system".to_string(),
@@ -175,7 +139,6 @@ impl Scope {
     }
 }
 
-/// Scopes an operation needs.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LockSpec {
     scopes: Vec<(Scope, LockMode)>,
@@ -186,7 +149,6 @@ impl LockSpec {
         Self::default()
     }
 
-    /// Add a scope; a scope added twice keeps the stronger mode.
     pub fn with(mut self, scope: Scope, mode: LockMode) -> Self {
         match self.scopes.iter_mut().find(|(s, _)| *s == scope) {
             Some((_, m)) => *m = (*m).max(mode),
@@ -196,25 +158,19 @@ impl LockSpec {
         self
     }
 
-    /// Activation, update, generation switch, store repair, data restore:
-    /// nothing else may run.
     pub fn system_change() -> Self {
         Self::new().with(Scope::System, LockMode::Exclusive)
     }
 
-    /// Brief config-repo write (settings save / discard): not under an
-    /// activation or update, otherwise parallel.
     pub fn system_shared() -> Self {
         Self::new().with(Scope::System, LockMode::Shared)
     }
 
-    /// Work that reads a service's data (snapshots): refused while a restore or clear holds it.
+    /// Reads a service's data (snapshots): refused while a restore or clear holds it.
     pub fn service_shared(service: &str) -> Self {
         Self::new().with(Scope::service(service), LockMode::Shared)
     }
 
-    /// Operation on a service's data with its units stopped (restore, clear
-    /// appdata): system shared, the service and every unit exclusive.
     pub fn service_data<'a>(service: &str, units: impl IntoIterator<Item = &'a str>) -> Self {
         let mut spec = Self::system_shared().with(Scope::service(service), LockMode::Exclusive);
         for u in units {
@@ -223,7 +179,6 @@ impl LockSpec {
         spec
     }
 
-    /// Start/stop/restart or image pull of one unit.
     pub fn unit(unit: &str) -> Self {
         Self::new().with(Scope::unit(unit), LockMode::Exclusive)
     }
@@ -233,14 +188,10 @@ impl LockSpec {
     }
 }
 
-/// Who is asking (written to the holder file).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpInfo {
-    /// Machine kind (`activation`, `restore`, …).
     pub kind: String,
-    /// Human label (`Activation`, `Snapshot restore of calino`).
     pub label: String,
-    /// Operation id of the monitored op, when there is one.
     pub op_id: Option<String>,
 }
 
@@ -265,7 +216,6 @@ pub struct HeldScope {
     pub mode: LockMode,
 }
 
-/// Contents of a holder file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Holder {
     #[serde(default)]
@@ -278,24 +228,20 @@ pub struct Holder {
     pub pid: u32,
     /// Unix seconds.
     pub started_at: i64,
-    /// Units with a start guard (see [`LockGuard::guard_units`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guarded_units: Vec<String>,
 }
 
 impl Holder {
-    /// Mode this holder holds `scope` in.
     fn mode_for(&self, scope: &Scope) -> Option<LockMode> {
         let key = scope.key();
         self.scopes.iter().find(|h| h.scope == key).map(|h| h.mode)
     }
 
-    /// Whether this holder blocks `scope` in `mode`.
     pub fn blocks(&self, scope: &Scope, mode: LockMode) -> bool {
         self.mode_for(scope).is_some_and(|m| m.conflicts(mode))
     }
 
-    /// `Activation in progress (started 12:03)`.
     pub fn message(&self) -> String {
         format!(
             "{} in progress (started {})",
@@ -305,13 +251,11 @@ impl Holder {
     }
 }
 
-/// A scope could not be taken because someone else holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LockConflict {
     pub scope: Scope,
     pub wanted: LockMode,
-    /// Live holders that block `scope` (empty when the holder left no info,
-    /// e.g. `flock(1)` in a shell script).
+    /// Empty when the holder left no info, e.g. `flock(1)` in a shell script.
     pub holders: Vec<Holder>,
 }
 
@@ -345,14 +289,11 @@ impl fmt::Display for LockError {
 
 impl std::error::Error for LockError {}
 
-/// Held locks. Dropping it removes unit start guards, the holder file, and
-/// releases every scope (also when the task that owns it panics or is aborted).
 #[derive(Debug)]
 pub struct LockGuard {
     locks: Vec<File>,
     holder: Option<(PathBuf, File, Holder)>,
     guard_dir: PathBuf,
-    /// Exclusively held scope keys (for [`Self::export_to_children`]).
     exclusive: Vec<String>,
 }
 
@@ -371,8 +312,7 @@ impl LockGuard {
         self.locks.is_empty()
     }
 
-    /// Let child processes (nested `neo` calls) reuse the exclusively held scopes.
-    /// Only for single-threaded CLI entry points (mutates the process environment).
+    /// Only for single-threaded CLI entry points: it mutates the process environment.
     pub fn export_to_children(&self) {
         if self.exclusive.is_empty() {
             return;
@@ -401,7 +341,6 @@ impl Drop for LockGuard {
     }
 }
 
-/// Lock directory + unit guard directory.
 #[derive(Clone, Debug)]
 pub struct LockManager {
     dir: PathBuf,
@@ -410,7 +349,6 @@ pub struct LockManager {
 }
 
 impl LockManager {
-    /// Manager rooted at `root` (`<root>/locks`, `<root>/guard`), no inherited scopes.
     pub fn new(root: impl Into<PathBuf>) -> Self {
         let root = root.into();
         LockManager {
@@ -420,9 +358,8 @@ impl LockManager {
         }
     }
 
-    /// Process-wide manager: `$NEO_RUN_DIR`, else `/run/neo` when it exists or can
-    /// be created, else a per-user temp dir (laptop / dev, where no other Neo
-    /// process runs as another user). Inherits `NEO_LOCKS_HELD`.
+    /// The per-user temp dir fallback is for laptops, where no other Neo process
+    /// runs as another user.
     pub fn system() -> Self {
         let root = match std::env::var(RUN_DIR_ENV) {
             Ok(v) if !v.is_empty() => PathBuf::from(v),
@@ -446,7 +383,7 @@ impl LockManager {
         m
     }
 
-    /// Take every scope of `spec` without waiting. All or nothing.
+    /// All or nothing.
     pub fn try_acquire(&self, spec: &LockSpec, info: &OpInfo) -> Result<LockGuard, LockError> {
         let wanted: Vec<&(Scope, LockMode)> = spec
             .scopes()
@@ -507,7 +444,6 @@ impl LockManager {
         })
     }
 
-    /// Like [`Self::try_acquire`], retrying on conflict until `wait` has passed.
     pub fn acquire(
         &self,
         spec: &LockSpec,
@@ -525,8 +461,7 @@ impl LockManager {
         }
     }
 
-    /// Live holders, oldest first. Removes holder files of dead processes and
-    /// the unit start guards they left behind.
+    /// Also removes holder files of dead processes and the unit guards they left.
     pub fn holders(&self) -> Vec<Holder> {
         let Ok(rd) = fs::read_dir(&self.dir) else {
             return Vec::new();
@@ -686,7 +621,6 @@ fn write_holder_in_place(file: &mut File, holder: &Holder) -> std::io::Result<()
     file.flush()
 }
 
-/// `HH:MM` in the host's local time zone.
 pub fn local_hhmm(epoch: i64) -> String {
     match super::command::local_time(epoch) {
         Some(tm) => format!("{:02}:{:02}", tm.tm_hour, tm.tm_min),

@@ -1,6 +1,3 @@
-//! The system profile's generations (`system-N-link`) and which one is the
-//! boot default or running.
-
 use anyhow::Result;
 use serde::Serialize;
 use std::path::Path;
@@ -15,18 +12,15 @@ pub struct SystemGeneration {
     pub date: String,
     #[serde(rename = "isCurrent")]
     pub is_current: bool,
-    /// System running right now (`/run/current-system`); differs from
-    /// `is_current` (boot default) after `switch-to-configuration boot`.
+    /// Differs from `is_current` (boot default) after `switch-to-configuration boot`.
     #[serde(rename = "isRunning")]
     pub is_running: bool,
-    /// Profile path for display.
     pub path: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
 pub struct GenerationsList {
     pub generations: Vec<SystemGeneration>,
-    /// True when `/nix/var/nix/profiles/system` is missing (e.g. local/dev).
     #[serde(rename = "unavailable")]
     pub unavailable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -39,22 +33,17 @@ fn parse_generation_from_link(link: &Path) -> Option<u64> {
     name.parse().ok()
 }
 
-/// True when this machine has a NixOS system profile (not local/dev).
 pub fn system_profile_available() -> bool {
     let profile = Path::new(SYSTEM_PROFILE);
     profile.exists() || profile.is_symlink()
 }
 
-/// Current system generation number, if resolvable.
 pub fn current_generation_number() -> Option<u64> {
     let link = std::fs::read_link(SYSTEM_PROFILE).ok()?;
     parse_generation_from_link(&link)
 }
 
-/// Parse a single line of `nix-env --list-generations` output.
-/// Examples:
-///   ` 211   2026-05-12 12:50:29`
-///   ` 221   2026-07-15 16:09:01   (current)`
+/// ` 221   2026-07-15 16:09:01   (current)`
 fn parse_list_generations_line(line: &str) -> Option<SystemGeneration> {
     let line = line.trim();
     if line.is_empty() {
@@ -89,8 +78,6 @@ fn run_list_generations(sudo_cmd: Option<&str>) -> Result<String> {
     crate::utils::command::stdout_checked(&mut cmd, "nix-env --list-generations")
 }
 
-/// List system profile generations via `nix-env --list-generations` (correct dates).
-/// Tries without sudo first, then `sudo -n` (web / homeserver path).
 pub fn list_system_generations(sudo_cmd: &str) -> GenerationsList {
     if !system_profile_available() {
         return GenerationsList {
@@ -119,10 +106,9 @@ pub fn list_system_generations(sudo_cmd: &str) -> GenerationsList {
         .filter_map(parse_list_generations_line)
         .collect();
 
-    // Newest first (match previous UI).
     generations.sort_by_key(|g| std::cmp::Reverse(g.number));
 
-    // Ensure current marker if nix-env omitted it but profile points somewhere.
+    // nix-env may omit the current marker although the profile points somewhere.
     if !generations.iter().any(|g| g.is_current) {
         if let Some(cur) = current_generation_number() {
             for g in &mut generations {
@@ -144,17 +130,14 @@ pub fn list_system_generations(sudo_cmd: &str) -> GenerationsList {
     }
 }
 
-/// A `system-N-link` in the profiles dir.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GenerationLink {
     pub number: u64,
-    /// Creation time (link mtime, epoch seconds).
+    /// Link mtime, epoch seconds.
     pub created: i64,
-    /// System store path the generation points at.
     pub target: String,
 }
 
-/// All surviving system generations, sorted by number.
 pub fn generation_links() -> Vec<GenerationLink> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(PROFILES_DIR) else {
@@ -202,8 +185,7 @@ pub(super) fn generation_for_path(
     existing.or_else(|| matches.iter().map(|l| l.number).min())
 }
 
-/// Generation whose system is running now (`/run/current-system`). Unlike
-/// [`current_generation_number`] (the boot default) this stays on the old
+/// Unlike [`current_generation_number`] (the boot default), stays on the old
 /// generation after `switch-to-configuration boot` until the reboot.
 pub fn running_generation_number() -> Option<u64> {
     let running = std::fs::read_link(RUNNING_SYSTEM).ok()?;

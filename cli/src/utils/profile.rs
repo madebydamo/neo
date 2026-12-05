@@ -1,19 +1,8 @@
-//! Resolve neo-cli local/server profiles and field lookup.
-//!
-//! Profile selection:
-//! - `--profile` / `NEO_PROFILE` wins
-//! - `--section` / `NEO_SECTION` is an alias for `--profile` (`local` or `server`)
-//! - else: `server` if `/etc/neo/settings.toml` exists, otherwise `local`
-//!
-//! Field resolution: `neo-cli.<profile>.<key>` then `neo-cli.<key>` then caller default.
-
 use toml_edit::{DocumentMut, Item};
 
 const PROFILE_LOCAL: &str = "local";
 pub const PROFILE_SERVER: &str = "server";
 
-/// Normalize an explicit profile/section string into `local` or `server`.
-/// Returns `None` if empty (caller should apply auto detection).
 fn normalize_profile_arg(raw: &str) -> Option<&'static str> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "" => None,
@@ -28,7 +17,6 @@ fn normalize_profile_arg(raw: &str) -> Option<&'static str> {
     }
 }
 
-/// Pick active profile from CLI flags and environment markers.
 pub fn resolve_profile(
     profile_flag: &str,
     section_flag: &str,
@@ -47,20 +35,15 @@ pub fn resolve_profile(
     }
 }
 
-/// Default flake input for neo. The server profile uses this unless overridden.
 pub const DEFAULT_NEO_INPUT: &str = "github:madebydamo/neo";
 
-/// `neo.core.volumes.root` unless the settings move it.
 pub const DEFAULT_VOLUMES_ROOT: &str = "/var/neo";
-/// The config repo below the volumes root unless `configPath` moves it.
 pub const DEFAULT_CONFIG_REL: &str = "DATA/AppData/configuration";
 /// [`DEFAULT_VOLUMES_ROOT`]/[`DEFAULT_CONFIG_REL`] (checked by a test).
 const DEFAULT_SERVER_CONFIG_PATH: &str = "/var/neo/DATA/AppData/configuration";
 
-/// Default `nix flake init -t` template.
 const DEFAULT_TEMPLATE: &str = "github:madebydamo/neo#homeserver";
 
-/// Look up a string key: profile table first, then shared neo-cli.
 pub fn neo_cli_get<'a>(doc: &'a DocumentMut, profile: &str, key: &str) -> Option<&'a str> {
     profile_str(doc, profile, key).or_else(|| shared_str(doc, key))
 }
@@ -78,7 +61,6 @@ fn shared_str<'a>(doc: &'a DocumentMut, key: &str) -> Option<&'a str> {
 }
 
 /// A flake ref that only exists on the machine that has this checkout.
-/// `git+file:`, `path:`, `file:`, and absolute or relative directories.
 pub fn is_local_flake_ref(raw: &str) -> bool {
     let base = flake_base(raw);
     is_path(base) || LOCAL_SCHEMES.iter().any(|p| base.starts_with(p))
@@ -95,7 +77,6 @@ fn is_path(s: &str) -> bool {
     s.starts_with('/') || s.starts_with("./") || s.starts_with("../")
 }
 
-/// Directory form of a local flake ref, without a `git+file:` / `path:` prefix.
 fn local_flake_dir(raw: &str) -> Option<String> {
     let base = flake_base(raw);
     let path = LOCAL_SCHEMES
@@ -105,7 +86,6 @@ fn local_flake_dir(raw: &str) -> Option<String> {
     is_path(path).then(|| path.to_string())
 }
 
-/// `nix flake init -t` ref for a neo input. Local inputs become `<dir>#homeserver`.
 fn template_from_neo_input(input: &str) -> String {
     let input = input.trim();
     if input.is_empty() {
@@ -121,10 +101,7 @@ fn template_from_neo_input(input: &str) -> String {
     }
 }
 
-/// neoInput for the active profile.
-///
-/// Profile value wins. A shared value that points at a local checkout is not
-/// used for the server profile; that profile falls through to GitHub.
+/// A shared value that points at a local checkout is not used for the server profile.
 fn resolve_neo_input(doc: &DocumentMut, profile: &str) -> String {
     if let Some(v) = profile_str(doc, profile, "neoInput") {
         return v.to_string();
@@ -137,10 +114,7 @@ fn resolve_neo_input(doc: &DocumentMut, profile: &str) -> String {
     DEFAULT_NEO_INPUT.to_string()
 }
 
-/// Template for `nix flake init -t`.
-///
-/// Profile `template` wins. Otherwise a profile `neoInput` is turned into a
-/// template. A shared template that is a local path is not used on the server.
+/// A shared template that is a local path is not used on the server.
 pub fn resolve_template(doc: &DocumentMut, profile: &str) -> String {
     if let Some(v) = profile_str(doc, profile, "template") {
         return v.to_string();
@@ -156,7 +130,6 @@ pub fn resolve_template(doc: &DocumentMut, profile: &str) -> String {
     template_from_neo_input(&resolve_neo_input(doc, profile))
 }
 
-/// Write one string into `neo-cli.<profile>.<key>` (CLI overrides).
 pub fn set_profile_str(doc: &mut DocumentMut, profile: &str, key: &str, value: &str) {
     use toml_edit::Table;
     let cli = doc.entry("neo-cli").or_insert(Item::Table(Table::new()));
@@ -170,7 +143,6 @@ pub fn set_profile_str(doc: &mut DocumentMut, profile: &str, key: &str, value: &
     prof_tbl.insert(key, toml_edit::value(value));
 }
 
-/// Resolve configPath for the active profile with sensible fallbacks.
 pub fn resolve_config_path(doc: &DocumentMut, profile: &str) -> String {
     if let Some(p) = neo_cli_get(doc, profile, "configPath") {
         return p.to_string();

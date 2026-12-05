@@ -1,5 +1,3 @@
-//! Mirror this process's stdout/stderr to an append-only log file.
-
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};

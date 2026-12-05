@@ -1,20 +1,9 @@
-//! `core.plugins` in settings.toml: plugin instances keyed by id.
-//!
-//! ```toml
-//! [core.plugins.portrait-dev]
-//! url = "github:madebydamo/portrait/dev"
-//! prefix = "dev"
-//! ```
-//!
-//! The old form (a list of URLs) is still read; its ids come from the
-//! repository name, `-<index>` on a clash. The same rules live in
-//! `templates/homeserver/modules/_plugin-ids.nix`, so the flake input
-//! `plugin-<id>` is the same whichever form a config uses.
-//! Design: docs/design/plugin-instances.md.
+//! `core.plugins` instances keyed by id (docs/design/plugin-instances.md).
+//! The old list form is still read; its id rules must match
+//! `templates/homeserver/modules/_plugin-ids.nix`, so input `plugin-<id>` is the same in both forms.
 
 use toml_edit::{DocumentMut, Item, Table};
 
-/// One plugin instance.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PluginEntry {
     pub id: String,
@@ -23,9 +12,6 @@ pub struct PluginEntry {
     pub prefix: String,
 }
 
-/// Display label from a flake URL: the repository name for `github:` /
-/// `gitlab:` / `sourcehut:` refs (a trailing `/<branch>` is not the name),
-/// otherwise the last path segment; query/fragment and `.git` stripped.
 /// Labels may overlap; never use this as an identity.
 pub fn plugin_label(url: &str) -> String {
     let trimmed = url.trim();
@@ -42,7 +28,6 @@ pub fn plugin_label(url: &str) -> String {
     name.strip_suffix(".git").unwrap_or(name).to_string()
 }
 
-/// URL without scheme, query and fragment (`github:o/r?dir=x` → `o/r`).
 fn url_path(url: &str) -> String {
     let mut s = url.trim();
     if let Some(i) = s.find(['?', '#']) {
@@ -86,7 +71,6 @@ fn sanitize_id(s: &str) -> String {
     }
 }
 
-/// `[a-z][a-z0-9-]*`
 fn valid_id(id: &str) -> bool {
     id.starts_with(|c: char| c.is_ascii_lowercase())
         && id
@@ -94,7 +78,7 @@ fn valid_id(id: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-/// Empty, or `[a-z][a-z0-9]*` (prefixed names stay valid subdomains).
+/// No `-`, so prefixed names stay valid subdomains.
 fn valid_prefix(prefix: &str) -> bool {
     prefix.is_empty()
         || (prefix.starts_with(|c: char| c.is_ascii_lowercase())
@@ -103,7 +87,6 @@ fn valid_prefix(prefix: &str) -> bool {
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
 }
 
-/// Ids for the old list form, in list order.
 fn ids_for_urls(urls: &[String]) -> Vec<String> {
     let ids: Vec<String> = urls.iter().map(|u| sanitize_id(&plugin_label(u))).collect();
     ids.iter()
@@ -118,7 +101,6 @@ fn ids_for_urls(urls: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Read `core.plugins` in either form, in file order.
 pub fn plugins_from_doc(doc: &DocumentMut) -> Vec<PluginEntry> {
     let Some(item) = doc.get("core").and_then(|c| c.get("plugins")) else {
         return Vec::new();
@@ -159,7 +141,6 @@ pub fn plugins_from_doc(doc: &DocumentMut) -> Vec<PluginEntry> {
         .collect()
 }
 
-/// True when `core.plugins` is already `[core.plugins.<id>]` tables.
 pub fn plugins_are_tables(doc: &DocumentMut) -> bool {
     match doc.get("core").and_then(|c| c.get("plugins")) {
         None => true,
@@ -168,7 +149,6 @@ pub fn plugins_are_tables(doc: &DocumentMut) -> bool {
     }
 }
 
-/// Write `core.plugins` as `[core.plugins.<id>]` tables (empty prefix left out).
 /// Entries already present keep their table, so an edited URL is a one-line change.
 pub fn write_plugins(doc: &mut DocumentMut, entries: &[PluginEntry]) {
     let core = super::settings::ensure_table(doc.as_table_mut(), "core");
@@ -200,7 +180,6 @@ pub fn write_plugins(doc: &mut DocumentMut, entries: &[PluginEntry]) {
     core.insert("plugins", Item::Table(plugins));
 }
 
-/// Problems with a set of plugin instances (empty = fine).
 pub fn validate_plugins(entries: &[PluginEntry]) -> Vec<String> {
     let mut errs = Vec::new();
     for (i, e) in entries.iter().enumerate() {

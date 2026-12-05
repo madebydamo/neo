@@ -1,6 +1,3 @@
-//! Which system generation was running when, from the Neo activation log and
-//! the journal.
-
 use std::process::Command;
 
 use crate::utils::bins;
@@ -8,11 +5,8 @@ use crate::utils::bins;
 use super::profiles::{generation_for_path, generation_links, GenerationLink};
 use super::ACTIVATION_LOG;
 
-/// Which system generation was running when. Built from activation records
-/// (the Neo activation log, and the journal: `switching to system
-/// configuration …` per switch/test, `init=…` on each boot's kernel command
-/// line). Before the first record it falls back to "newest generation created
-/// by then", which cannot see rollbacks.
+/// From the Neo activation log and the journal. Before the first record it falls
+/// back to "newest generation created by then", which cannot see rollbacks.
 #[derive(Debug, Default)]
 pub struct GenerationTimeline {
     links: Vec<GenerationLink>,
@@ -38,17 +32,15 @@ impl GenerationTimeline {
         Self { links, events }
     }
 
-    /// `(epoch, generation)` activation records, oldest first.
     pub fn events(&self) -> &[(i64, Option<u64>)] {
         &self.events
     }
 
-    /// No generations on this machine (dev VM, non-NixOS).
     pub fn is_empty(&self) -> bool {
         self.links.is_empty()
     }
 
-    /// Generation that was running at `t` (epoch seconds).
+    /// `t` in epoch seconds.
     pub fn at(&self, t: i64) -> Option<u64> {
         if let Some((_, g)) = self.events.iter().rev().find(|(et, _)| *et <= t) {
             return *g;
@@ -89,7 +81,6 @@ fn journal_lines(args: &[&str]) -> Vec<String> {
     }
 }
 
-/// Switches and boots recorded in the journal (as far back as it reaches).
 fn journal_activations() -> Vec<(i64, String)> {
     let mut out = Vec::new();
     for line in journal_lines(&[
