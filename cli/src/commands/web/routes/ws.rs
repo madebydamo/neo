@@ -8,12 +8,13 @@ use rocket_ws::{Channel, Message, WebSocket};
 use crate::utils::ops::OpStatus;
 
 use crate::commands::web::action_bar::action_bar_oob_async;
-use crate::commands::web::locks::locks_oob_element;
+use crate::commands::web::locks::locks_element;
 use crate::commands::web::types::AppConfig;
 use crate::commands::web::units::{
     extract_unit_state_from_oob, is_pull_in_flight, query_unit_states,
-    unit_controls_oob_fragment_with_state, unit_name_valid, unit_state_key,
+    unit_controls_oob_fragment_with_state, unit_state_key,
 };
+use crate::commands::web::util::unit_name_valid;
 
 /// Per-connection unit watch: which units the pane shows and what was last pushed.
 #[derive(Default)]
@@ -114,7 +115,7 @@ pub async fn ws_status(ws: WebSocket, config: &State<Arc<AppConfig>>) -> Channel
             }
             // Lock holders too: changes made while this client was away are not re-sent.
             if stream
-                .send(Message::Text(locks_oob_element().await))
+                .send(Message::Text(locks_element(true).await))
                 .await
                 .is_err()
             {
@@ -158,7 +159,7 @@ pub async fn ws_status(ws: WebSocket, config: &State<Arc<AppConfig>>) -> Channel
                             // Lagged: drop missed messages, keep the socket alive and
                             // resend the state they may have carried.
                             Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                                vec![action_bar_oob_async(&config).await, locks_oob_element().await]
+                                vec![action_bar_oob_async(&config).await, locks_element(true).await]
                             }
                             Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                         }

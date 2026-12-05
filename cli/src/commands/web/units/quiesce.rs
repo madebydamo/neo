@@ -1,26 +1,20 @@
-//! Take a service's units down for work on its data (clear appdata, snapshot
-//! restore) and bring back exactly what was running.
-//!
-//! The caller holds the service's operation lock; a **start guard** on its units
-//! keeps them down meanwhile, so neither the UI, the CLI, a timer, a dependency, an
-//! activation, nor a manual `systemctl start` can bring the service up mid-work.
+//! Take a service's units down for work on its data and bring back exactly what was
+//! running. A start guard keeps them down meanwhile, whoever tries to start them.
 use std::time::{Duration, Instant};
 
 use super::super::types::AppConfig;
+use super::super::util::unit_name_valid;
 use super::control::{broadcast_unit_update, systemctl, UnitAction};
 use super::status::query_unit_states;
 use crate::utils::locks::LockGuard;
 
-/// Units never stopped: stopping them kills the web UI running the job.
-/// Same exclusions as the service targets (nix/lib/service-targets.nix).
+/// Stopping them kills the web UI running the job; same as nix/lib/service-targets.nix.
 const NEVER_STOP: &[&str] = &["neo-web", "neo-bootstrap"];
 
 fn unit_is_stopped(state: &str) -> bool {
     matches!(state, "inactive" | "failed" | "dead" | "not-found")
 }
 
-/// Whether a unit was up, so it gets started again afterwards.
-/// Inactive / failed / not-found units stay down.
 fn unit_was_running(state: &str) -> bool {
     matches!(state, "active" | "activating" | "reloading")
 }
@@ -65,7 +59,7 @@ fn restart_target(target_was_active: bool, units: usize, running: usize) -> bool
     target_was_active && running == units
 }
 
-/// What [`quiesce`] stopped. [`Quiesced::restart`] undoes it on every path.
+/// [`Quiesced::restart`] undoes [`quiesce`] on every path.
 #[must_use]
 pub struct Quiesced {
     to_restart: Vec<String>,
@@ -74,12 +68,10 @@ pub struct Quiesced {
 }
 
 impl Quiesced {
-    /// Anything to start again (for a status message).
     pub fn will_start(&self) -> bool {
         self.restart_target || !self.to_restart.is_empty()
     }
 
-    /// Release the start guards and start what was running.
     pub async fn restart(self, lock: &mut LockGuard, config: &AppConfig) {
         lock.release_unit_guards();
         if let (Some(t), true) = (&self.group, self.restart_target) {
@@ -96,8 +88,7 @@ impl Quiesced {
     }
 }
 
-/// Guard `units` and `group`, stop them and wait until they are down. On a timeout
-/// everything is started again and the error returned.
+/// On a timeout everything is started again and the error returned.
 pub async fn quiesce(
     units: &[String],
     group: Option<&str>,
@@ -107,7 +98,7 @@ pub async fn quiesce(
 ) -> Result<Quiesced, String> {
     let units: Vec<String> = units
         .iter()
-        .filter(|u| !NEVER_STOP.contains(&u.as_str()))
+        .filter(|u| unit_name_valid(u) && !NEVER_STOP.contains(&u.as_str()))
         .cloned()
         .collect();
     let group = group.map(str::to_string);

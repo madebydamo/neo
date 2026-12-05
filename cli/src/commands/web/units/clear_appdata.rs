@@ -1,33 +1,25 @@
-//! Clear service appdata: stop units (see [`super::quiesce`]) → rm -rf → restart
-//! previously-running units.
+//! Clear service appdata: stop units → rm -rf → start what was running.
 use std::path::{Component, Path};
 use std::sync::Arc;
 use std::time::Duration;
 
 use super::super::locks::{lock_attr, LockMode, Scope};
-use super::super::panes::extract_pane;
 use super::super::types::{AppConfig, OptionPaneContext};
 use super::super::util::{
     escape_attr, escape_html, proc, status_err, status_ok, status_pulling, status_slot_oob,
 };
-use super::control::{broadcast_unit_update, schedule_unit_refresh_burst, unit_name_valid};
+use super::control::refresh_units;
 use super::quiesce::quiesce;
 use crate::utils::locks::{LockGuard, LockSpec};
 
-/// Mark the service's data as being worked on (disables its buttons). The operation
-/// lock is what keeps two such jobs apart.
+/// Disables the service's data buttons; the operation lock keeps two such jobs apart.
 pub fn begin_clear_appdata(config: &AppConfig, service: &str) {
     config.clear_appdata_in_flight.begin(service);
-}
-
-pub fn end_clear_appdata(config: &AppConfig, service: &str) {
-    config.clear_appdata_in_flight.end(service);
 }
 
 const CLEAR_APPDATA_OUT_CLASSES: &str =
     "clear-appdata-out text-xs flex-shrink-0 max-w-full truncate";
 
-/// OOB fragment for the per-service clear-appdata status slot.
 pub fn clear_appdata_out_oob(service: &str, inner: &str, title: &str) -> String {
     status_slot_oob(
         "clear-appdata-out",
@@ -38,36 +30,26 @@ pub fn clear_appdata_out_oob(service: &str, inner: &str, title: &str) -> String 
     )
 }
 
-/// OOB fragment for the Clear appdata button (disabled while in flight).
 pub fn clear_appdata_btn_oob(service: &str, appdata: &str, busy: bool) -> String {
     let svc = escape_html(service);
     let path = escape_attr(appdata);
-    let confirm = escape_attr(&format!(
-        "Stop all related units, permanently delete {} and all contents, then restart only units that were running? This cannot be undone.",
-        appdata
-    ));
     if busy {
-        format!(
-            r#"<button id="clear-appdata-btn-{svc}" class="btn btn-error btn-outline btn-sm btn-disabled shrink-0" disabled title="{path}" hx-swap-oob="true"><span class="loading loading-spinner loading-xs"></span> Clearing…</button>"#,
-            svc = svc,
-            path = path,
-        )
-    } else {
-        let lk = lock_attr(&[
-            (Scope::System, LockMode::Shared),
-            (Scope::service(service), LockMode::Exclusive),
-        ]);
-        format!(
-            r##"<button id="clear-appdata-btn-{svc}" class="btn btn-error btn-outline btn-sm shrink-0" title="Delete {path}" hx-post="/service/{svc}/clear-appdata"{lk} hx-swap="none" hx-confirm="{confirm}" hx-disabled-elt="this" hx-swap-oob="true">Clear appdata</button>"##,
-            svc = svc,
-            path = path,
-            confirm = confirm,
-        )
+        return format!(
+            r#"<button id="clear-appdata-btn-{svc}" class="btn btn-error btn-outline btn-sm btn-disabled shrink-0" disabled title="{path}" hx-swap-oob="true"><span class="loading loading-spinner loading-xs"></span> Clearing…</button>"#
+        );
     }
+    let confirm = escape_attr(&format!(
+        "Stop all related units, permanently delete {appdata} and all contents, then restart only units that were running? This cannot be undone."
+    ));
+    let lk = lock_attr(&[
+        (Scope::System, LockMode::Shared),
+        (Scope::service(service), LockMode::Exclusive),
+    ]);
+    format!(
+        r##"<button id="clear-appdata-btn-{svc}" class="btn btn-error btn-outline btn-sm shrink-0" title="Delete {path}" hx-post="/service/{svc}/clear-appdata"{lk} hx-swap="none" hx-confirm="{confirm}" hx-disabled-elt="this" hx-swap-oob="true">Clear appdata</button>"##
+    )
 }
 
-/// Lock for work on a service's data: system shared (no activation restarting
-/// units meanwhile), the service and each of its units exclusive.
 pub fn pane_lock_spec(service: &str, pane: &OptionPaneContext) -> LockSpec {
     LockSpec::service_data(
         service,
@@ -78,13 +60,12 @@ pub fn pane_lock_spec(service: &str, pane: &OptionPaneContext) -> LockSpec {
     )
 }
 
-/// A service's pane plus its appdata path, both from trusted flake evaluation
-/// (never the client). Errors when evaluation fails or the path is missing / unsafe.
+/// The pane and its appdata path, both from trusted flake evaluation (never the client).
 pub async fn trusted_appdata(
     config: &AppConfig,
     service: &str,
 ) -> Result<(OptionPaneContext, String), String> {
-    let pane = extract_pane(config, false, service).await;
+    let pane = config.eval.pane(false, service).await;
     if let Some(err) = pane.eval_error.error.as_ref() {
         return Err(format!("eval failed: {err}"));
     }
@@ -98,9 +79,9 @@ pub async fn trusted_appdata(
     Ok((pane, appdata))
 }
 
-/// Whether `path` is safe to recursively delete as service appdata.
-/// Path must come from trusted nix evaluation; this is defense-in-depth.
-pub fn is_safe_appdata_path(path: &str, appdata_root: Option<&str>) -> bool {
+/// Defense in depth: the path comes from trusted evaluation. At least three normal
+/// components (which excludes /, /var/lib, /var/neo, …) and never the AppData volume itself.
+fn is_safe_appdata_path(path: &str, appdata_root: Option<&str>) -> bool {
     if path.is_empty() || path.contains('\0') || !path.starts_with('/') {
         return false;
     }
@@ -110,67 +91,20 @@ pub fn is_safe_appdata_path(path: &str, appdata_root: Option<&str>) -> bool {
     {
         return false;
     }
-    // At least three normal components: /var/lib/example or /var/neo/DATA/AppData/foo
     let depth = p
         .components()
         .filter(|c| matches!(c, Component::Normal(_)))
         .count();
-    if depth < 3 {
-        return false;
-    }
-    const FORBIDDEN: &[&str] = &[
-        "/", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/nix", "/proc", "/root", "/run",
-        "/sys", "/tmp", "/usr", "/var", "/var/lib", "/var/log", "/var/neo",
-    ];
-    if FORBIDDEN.contains(&path) {
-        return false;
-    }
-    if let Some(root) = appdata_root {
-        if path == root {
-            // Never wipe the entire AppData volume.
-            return false;
-        }
-        // Preferred: strict child of the AppData volume.
-        let prefix = if root.ends_with('/') {
-            root.to_string()
-        } else {
-            format!("{}/", root)
-        };
-        if path.starts_with(&prefix) {
-            return true;
-        }
-    }
-    // Paths outside the volume (e.g. /var/lib/example) still allowed when
-    // declared by the service option and deep enough (checked above).
-    true
+    depth >= 3 && appdata_root.is_none_or(|root| path != root)
 }
 
 async fn rm_rf_path(path: &str) -> Result<(), String> {
-    let p = Path::new(path);
-    if !p.exists() {
+    if !Path::new(path).exists() {
         return Ok(());
     }
-    proc::run_ok(proc::sudo().args(["rm", "-rf", "--", path]), "rm -rf").await?;
-    Ok(())
-}
-
-async fn finish_clear_appdata(
-    service: &str,
-    appdata: &str,
-    units: &[String],
-    config: &Arc<AppConfig>,
-    inner: String,
-    title: String,
-) {
-    let frag = clear_appdata_out_oob(service, &inner, &title);
-    config.broadcast(frag);
-    let btn = clear_appdata_btn_oob(service, appdata, false);
-    config.broadcast(btn);
-    end_clear_appdata(config, service);
-    for u in units {
-        broadcast_unit_update(u, config).await;
-        schedule_unit_refresh_burst(u.clone(), Arc::clone(config));
-    }
+    proc::run_ok(proc::sudo().args(["rm", "-rf", "--", path]), "rm -rf")
+        .await
+        .map(|_| ())
 }
 
 /// A background job on one service's appdata (clear, snapshot restore): the
@@ -187,14 +121,17 @@ impl ServiceJob {
         ServiceJob {
             service: service.to_string(),
             appdata,
-            units: pane.units.iter().map(|u| u.name.clone()).collect(),
+            units: service_units(pane),
             group_unit: pane.group_unit.clone(),
         }
     }
 }
 
-/// Background: take the service down like a snapshot restore, rm -rf appdata, then
-/// start only what was running before the clear. Holds and releases `lock`.
+pub fn service_units(pane: &OptionPaneContext) -> Vec<String> {
+    pane.units.iter().map(|u| u.name.clone()).collect()
+}
+
+/// Holds and releases `lock`.
 pub async fn run_clear_appdata(job: ServiceJob, mut lock: LockGuard, config: Arc<AppConfig>) {
     let result = clear_inner(&job, &mut lock, &config).await;
     drop(lock);
@@ -202,15 +139,10 @@ pub async fn run_clear_appdata(job: ServiceJob, mut lock: LockGuard, config: Arc
         Ok(()) => status_ok("appdata cleared"),
         Err(e) => status_err(&e),
     };
-    finish_clear_appdata(
-        &job.service,
-        &job.appdata,
-        &job.units,
-        &config,
-        inner,
-        title,
-    )
-    .await;
+    config.broadcast(clear_appdata_out_oob(&job.service, &inner, &title));
+    config.broadcast(clear_appdata_btn_oob(&job.service, &job.appdata, false));
+    config.clear_appdata_in_flight.end(&job.service);
+    refresh_units(&job.units, &config).await;
 }
 
 async fn clear_inner(
@@ -220,20 +152,12 @@ async fn clear_inner(
 ) -> Result<(), String> {
     let push = |msg: &str| {
         let (inner, title) = status_pulling(msg);
-        let frag = clear_appdata_out_oob(&job.service, &inner, &title);
-        config.broadcast(frag);
+        config.broadcast(clear_appdata_out_oob(&job.service, &inner, &title));
     };
-
-    let units: Vec<String> = job
-        .units
-        .iter()
-        .filter(|u| unit_name_valid(u))
-        .cloned()
-        .collect();
 
     push("stopping units…");
     let quiesced = quiesce(
-        &units,
+        &job.units,
         job.group_unit.as_deref(),
         Duration::from_secs(90),
         lock,
@@ -269,11 +193,14 @@ mod tests {
         ));
         assert!(!is_safe_appdata_path("/", Some(root)));
         assert!(!is_safe_appdata_path("/var/lib", Some(root)));
+        assert!(!is_safe_appdata_path("/var/neo", Some(root)));
+        assert!(is_safe_appdata_path("/var/lib/example", Some(root)));
     }
 
     #[test]
     fn appdata_path_outside_volume_deep() {
         assert!(is_safe_appdata_path("/var/lib/example", None));
         assert!(!is_safe_appdata_path("/var/lib", None));
+        assert!(!is_safe_appdata_path("var/lib/example", None));
     }
 }

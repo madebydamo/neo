@@ -8,20 +8,20 @@ use rocket::{get, post, State};
 use crate::commands::web::locks::{try_lock, Blocked};
 use crate::commands::web::types::AppConfig;
 use crate::commands::web::units::{
-    begin_clear_appdata, begin_pull, clear_appdata_btn_oob, clear_appdata_out_oob, map_services,
+    begin_clear_appdata, clear_appdata_btn_oob, clear_appdata_out_oob, map_services,
     normalize_container_unit, pane_lock_spec, perform_unit_action, run_clear_appdata,
     run_container_pull, schedule_unit_refresh_burst, trusted_appdata, unit_controls_oob_fragment,
-    unit_name_valid, update_out_oob, JournalFollow, ServiceJob, ServiceStatusRequest,
-    ServiceStatusResponse, UnitAction,
+    update_out_oob, JournalFollow, ServiceJob, ServiceStatusRequest, ServiceStatusResponse,
+    UnitAction,
 };
-use crate::commands::web::util::{escape_html, status_err, status_pulling, ServiceName};
+use crate::commands::web::util::{
+    escape_html, status_err, status_pulling, unit_name_valid, ServiceName,
+};
 use crate::utils::locks::{LockSpec, OpInfo};
 
-/// Shared post-action path: kick systemctl, push OOB once, then burst-refresh while it settles.
-/// Buttons use hx-swap="none"; the returned OOB still updates the controls row.
-/// Refused (409) while the unit is locked, e.g. its service's data is being restored.
-/// A failed systemctl shows in the row's status slot.
-async fn unit_action_response(
+/// Queue the job, answer with the controls OOB, then refresh while the unit settles.
+#[post("/unit/<action>/<unit>")]
+pub async fn unit_action(
     action: UnitAction,
     unit: &str,
     config: &State<Arc<AppConfig>>,
@@ -48,32 +48,7 @@ async fn unit_action_response(
     Ok(html)
 }
 
-#[post("/unit/restart/<unit>")]
-pub async fn unit_restart(
-    unit: &str,
-    config: &State<Arc<AppConfig>>,
-) -> Result<RawHtml<String>, Blocked> {
-    unit_action_response(UnitAction::Restart, unit, config).await
-}
-
-#[post("/unit/start/<unit>")]
-pub async fn unit_start(
-    unit: &str,
-    config: &State<Arc<AppConfig>>,
-) -> Result<RawHtml<String>, Blocked> {
-    unit_action_response(UnitAction::Start, unit, config).await
-}
-
-#[post("/unit/stop/<unit>")]
-pub async fn unit_stop(
-    unit: &str,
-    config: &State<Arc<AppConfig>>,
-) -> Result<RawHtml<String>, Blocked> {
-    unit_action_response(UnitAction::Stop, unit, config).await
-}
-
-/// Kick off an async docker pull+restart. Returns immediately with OOB status +
-/// disabled ↻ button; progress and completion are pushed over `/ws/status`.
+/// Answers at once; progress and completion are pushed over `/ws/status`.
 #[post("/container/update/<container>")]
 pub async fn container_update(
     container: &str,
@@ -83,13 +58,11 @@ pub async fn container_update(
         return Ok(RawHtml(String::new()));
     }
     let (unit, cname) = normalize_container_unit(container);
-
-    // Held for the whole pull + restart (moved into the job).
     let lock = try_lock(
         &LockSpec::unit(&unit),
         OpInfo::new("pull", format!("Image update of {unit}")),
     )?;
-    begin_pull(config, &unit);
+    config.pulls_in_flight.begin(&unit);
 
     let (inner, _) = status_pulling("starting pull…");
     let out = update_out_oob(&unit, &inner, "starting docker pull");
@@ -105,9 +78,7 @@ pub async fn container_update(
     Ok(html)
 }
 
-/// Clear a service's appdata: stop its units and target, rm -rf the declared path,
-/// then start only what was running beforehand.
-/// Path and units come from trusted flake evaluation (never from the client).
+/// Path and units come from trusted flake evaluation, never from the client.
 #[post("/service/<service>/clear-appdata")]
 pub async fn clear_appdata(
     service: ServiceName<'_>,
@@ -121,8 +92,6 @@ pub async fn clear_appdata(
             return Ok(RawHtml(clear_appdata_out_oob(service, &inner, &title)));
         }
     };
-
-    // Held until the job ends.
     let lock = try_lock(
         &pane_lock_spec(service, &pane),
         OpInfo::new("clear-appdata", format!("Clearing app data of {service}")),
@@ -140,8 +109,6 @@ pub async fn clear_appdata(
     Ok(html)
 }
 
-/// SSE endpoint for live journalctl follow in the logs dialog.
-/// Client uses native EventSource; first ~100 lines + subsequent live appends.
 #[get("/sse/logs/<unit>")]
 pub async fn sse_logs(unit: &str) -> EventStream![] {
     let unit = unit.to_string();
@@ -166,12 +133,8 @@ pub async fn sse_logs(unit: &str) -> EventStream![] {
     }
 }
 
-/// Status dots for every service card on the page in one round-trip.
-///
-/// The page posts `{services: {name: {units, timers}}}`; all units go into ONE
-/// batched `systemctl show` (via the few-second single-flight cache), and the result
-/// is grouped back per service. Never fails: without systemctl every unit is
-/// `unknown`, and the client renders grey dots.
+/// Every service card's status dots in one batched `systemctl show`. Never fails:
+/// without systemctl every unit is `unknown`.
 #[post("/status/services", data = "<body>")]
 pub async fn services_status(
     config: &State<Arc<AppConfig>>,

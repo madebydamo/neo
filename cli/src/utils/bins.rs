@@ -56,6 +56,20 @@ pub fn nix() -> String {
     system_tool("NIX_BINARY_PATH", "nix")
 }
 
+/// nix-store next to [`nix`] when it is there, else from PATH.
+pub fn nix_store() -> String {
+    let candidate = Path::new(&nix()).with_file_name("nix-store");
+    if candidate.is_file() {
+        candidate.to_string_lossy().into_owned()
+    } else {
+        "nix-store".to_string()
+    }
+}
+
+pub fn systemctl() -> String {
+    system_tool("SYSTEMCTL_BINARY_PATH", "systemctl")
+}
+
 pub fn sudo() -> String {
     env_or("SUDO_BINARY_PATH", SUDO_CLI)
 }

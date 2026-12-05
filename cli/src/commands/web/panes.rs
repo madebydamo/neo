@@ -1,32 +1,20 @@
-//! Option panes from the evaluation pool (nix/pool/ caches them per evaluation).
-
+//! Option panes from the evaluation pool.
 use super::nix::value_to_display;
 use super::types::{AppConfig, OptionPaneContext, OptionSchema};
 use crate::utils::secrets_store;
 use crate::utils::secrets_yaml::{self, Backend, Node, Tree, PLACEHOLDER_PREFIX};
 
-/// A service (or core section) pane from the serving evaluation, with settings
-/// saved since laid over it. Secrets stay placeholders on encrypted configs.
-pub async fn extract_pane(config: &AppConfig, is_core: bool, name: &str) -> OptionPaneContext {
-    config.eval.pane(is_core, name).await
-}
-
 /// Value of an `@NEO_SECRET:<a/b/c>@` placeholder in the decrypted tree.
 fn secret_value<'a>(tree: &'a Tree, s: &str) -> Option<&'a str> {
-    let path = s.strip_prefix(PLACEHOLDER_PREFIX)?.strip_suffix('@')?;
-    let mut node: Option<&Node> = None;
-    let mut level = tree;
-    for key in path.split('/') {
-        node = level.get(key);
-        match node {
-            Some(Node::Map(m)) => level = m,
-            Some(Node::Leaf(_)) => {}
-            None => return None,
-        }
-    }
-    match node {
-        Some(Node::Leaf(v)) => Some(v),
-        _ => None,
+    let path: Vec<String> = s
+        .strip_prefix(PLACEHOLDER_PREFIX)?
+        .strip_suffix('@')?
+        .split('/')
+        .map(String::from)
+        .collect();
+    match secrets_yaml::lookup(tree, &path)? {
+        Node::Leaf(v) => Some(v),
+        Node::Map(_) => None,
     }
 }
 
@@ -52,9 +40,8 @@ fn fill_placeholders(v: &mut serde_json::Value, tree: &Tree) {
     }
 }
 
-/// Encrypted configs evaluate secrets to placeholders: show the decrypted
-/// values in the form, so editing looks the same as with plain settings.
-/// Saving them unchanged re-encrypts nothing (Store::save_encrypted).
+/// Encrypted configs evaluate secrets to placeholders: show the decrypted values in the
+/// form. Saving them unchanged re-encrypts nothing (Store::save_encrypted).
 fn reveal_secrets(config: &AppConfig, pane: &mut OptionPaneContext) {
     if !pane
         .options
@@ -84,15 +71,13 @@ fn reveal_secrets(config: &AppConfig, pane: &mut OptionPaneContext) {
     }
 }
 
-/// A pane for rendering, secrets revealed for the form.
 pub async fn load_pane(config: &AppConfig, is_core: bool, name: &str) -> OptionPaneContext {
-    let mut pane = extract_pane(config, is_core, name).await;
+    let mut pane = config.eval.pane(is_core, name).await;
     reveal_secrets(config, &mut pane);
     pane
 }
 
-/// A pane's option schemas and values (secrets revealed) for helpers,
-/// proposals and the assistant's tools. Err with the evaluation error.
+/// Err with the evaluation error.
 pub async fn load_options(
     config: &AppConfig,
     is_core: bool,

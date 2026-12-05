@@ -1,13 +1,11 @@
 //! Subprocess helpers. Errors are plain strings: they go straight into status chips.
-//! Streaming or capped children (pulls, logs, store repair) spawn their own.
 use std::process::Output;
 
 use tokio::process::Command;
 
-use crate::utils::bins;
+use crate::utils::command::{check_output, sudo_command};
 
-/// Run blocking work (git, sops, a sync systemd call) off Rocket's async workers,
-/// which would otherwise stall unrelated requests and sockets.
+/// Off Rocket's async workers, which would otherwise stall unrelated requests and sockets.
 pub async fn blocking<T, F>(f: F) -> Result<T, String>
 where
     T: Send + 'static,
@@ -29,26 +27,25 @@ where
 
 /// `sudo -n`: neo-web has no terminal, so a missing sudo rule fails at once.
 pub fn sudo() -> Command {
-    let mut c = Command::new(bins::sudo());
-    c.arg("-n");
-    c
+    sudo_command().into()
 }
 
-/// `out` when the command succeeded, else `{what} failed: {stderr}`.
 pub fn check(out: Output, what: &str) -> Result<Output, String> {
-    if out.status.success() {
-        return Ok(out);
-    }
-    let err = String::from_utf8_lossy(&out.stderr);
-    let err = err.trim();
-    Err(if err.is_empty() {
-        format!("{what} failed ({})", out.status)
-    } else {
-        format!("{what} failed: {err}")
-    })
+    check_output(out, what).map_err(|e| e.to_string())
 }
 
-/// Run `cmd`; failing to start it or a non-zero exit is an error. Returns stdout.
+/// The last non-empty line of a command's output, trimmed.
+pub fn last_line(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+/// Returns stdout; a failed start or a non-zero exit is an error.
 pub async fn run_ok(cmd: &mut Command, what: &str) -> Result<String, String> {
     let out = cmd.output().await.map_err(|e| format!("{what}: {e}"))?;
     let out = check(out, what)?;
@@ -89,6 +86,12 @@ mod tests {
             .await
             .unwrap_err()
             .starts_with("greet failed (exit"));
+    }
+
+    #[test]
+    fn last_line_skips_blank_tail() {
+        assert_eq!(last_line(b"one\n  two  \n\n  \n"), "two");
+        assert_eq!(last_line(b""), "");
     }
 
     #[tokio::test]

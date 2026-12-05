@@ -215,6 +215,12 @@ impl OperationLog {
         .write();
     }
 
+    /// Append `msg` to the log and end the op as failed in `phase`.
+    pub fn fail(&self, phase: &str, msg: &str) {
+        append_log(&log_path(&self.id), msg);
+        self.write_state(OpStatus::Failed, phase, Some(msg), None);
+    }
+
     /// Write an "in_progress" marker for the given phase (before running the step body).
     fn record_step(&self, phase: &str) {
         self.write_state(OpStatus::InProgress, phase, None, None);

@@ -210,6 +210,11 @@ impl LockSpec {
         Self::new().with(Scope::System, LockMode::Shared)
     }
 
+    /// Work that reads a service's data (snapshots): refused while a restore or clear holds it.
+    pub fn service_shared(service: &str) -> Self {
+        Self::new().with(Scope::service(service), LockMode::Shared)
+    }
+
     /// Operation on a service's data with its units stopped (restore, clear
     /// appdata): system shared, the service and every unit exclusive.
     pub fn service_data<'a>(service: &str, units: impl IntoIterator<Item = &'a str>) -> Self {

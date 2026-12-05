@@ -1,12 +1,4 @@
-//! Operation locks in the web UI (see [`crate::utils::locks`] for the model).
-//!
-//! - Routes take locks with [`try_lock`] / [`probe`] and answer a conflict with
-//!   **409** + a plain-text message ([`Blocked`]); `static/locks.js` toasts it.
-//! - Long jobs move the [`LockGuard`] into their spawned task, so the scopes are
-//!   held until the job ends (or the task is dropped).
-//! - [`start_lock_watcher`] pushes `#neo-locks` (live holders of every process:
-//!   web jobs, CLI, timers) over the status WS; `static/locks.js` disables every
-//!   element whose `data-neo-lock` needs a held scope and says why.
+//! Operation locks in the web UI; model and rules in docs/design/operation-locks.md.
 use std::io::Cursor;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -22,7 +14,6 @@ use crate::utils::locks::{Holder, LockError, LockGuard, LockManager, LockSpec, O
 
 pub use crate::utils::locks::{LockMode, Scope};
 
-/// Process-wide lock manager.
 pub fn manager() -> &'static LockManager {
     static M: OnceLock<LockManager> = OnceLock::new();
     M.get_or_init(LockManager::system)
@@ -49,20 +40,23 @@ impl<'r> Responder<'r, 'static> for Blocked {
     }
 }
 
-/// Take `spec` now or fail with the reason.
 pub fn try_lock(spec: &LockSpec, info: OpInfo) -> Result<LockGuard, Blocked> {
     manager().try_acquire(spec, &info).map_err(Blocked::from)
 }
 
-/// Whether `spec` could be taken right now (taken and released at once).
-/// For ops that another process runs (`neo activate` via systemd-run), which
-/// then takes the lock itself.
+/// Taken and released at once: for ops another process runs, which then takes the lock itself.
 pub fn probe(spec: &LockSpec, info: OpInfo) -> Result<(), Blocked> {
     try_lock(spec, info).map(drop)
 }
 
-/// `data-neo-lock` value for elements that need `scopes`
-/// (`system`, `service/x:sh`, …; exclusive is the default).
+pub fn try_system_change(info: OpInfo) -> Result<LockGuard, Blocked> {
+    try_lock(&LockSpec::system_change(), info)
+}
+
+pub fn probe_system_change(kind: &str, label: &str) -> Result<(), Blocked> {
+    probe(&LockSpec::system_change(), OpInfo::new(kind, label))
+}
+
 pub fn lock_attr(scopes: &[(Scope, LockMode)]) -> String {
     let v: Vec<String> = scopes
         .iter()
@@ -74,12 +68,10 @@ pub fn lock_attr(scopes: &[(Scope, LockMode)]) -> String {
     format!(r#" data-neo-lock="{}""#, escape_attr(&v.join(" ")))
 }
 
-/// [`lock_attr`] for the system scope alone.
 pub fn system_lock_attr(mode: LockMode) -> String {
     lock_attr(&[(Scope::System, mode)])
 }
 
-/// Client view of the live holders.
 fn holders_json(holders: &[Holder]) -> String {
     let v: Vec<serde_json::Value> = holders
         .iter()
@@ -110,20 +102,13 @@ async fn holders() -> Vec<Holder> {
         .unwrap_or_default()
 }
 
-/// `#neo-locks` with the current holders (initial page load / WS reconnect).
-pub async fn locks_element() -> String {
-    element(&holders_json(&holders().await), false)
+/// `#neo-locks`. Sent OOB on every `/ws/status` (re)connect: the watcher pushes only
+/// changes, so a client that was away would keep stale holders.
+pub async fn locks_element(oob: bool) -> String {
+    element(&holders_json(&holders().await), oob)
 }
 
-/// OOB `#neo-locks` with the current holders: sent on every `/ws/status` (re)connect,
-/// since the watcher only pushes changes and a client that was away (neo-web restart
-/// during a switch, lagged channel) would otherwise keep stale holders.
-pub async fn locks_oob_element() -> String {
-    element(&holders_json(&holders().await), true)
-}
-
-/// Push `#neo-locks` whenever the set of holders changes. Also cleans up
-/// holders (and unit start guards) of processes that died.
+/// Push `#neo-locks` on change; reading holders also cleans up those of dead processes.
 pub fn start_lock_watcher(config: Arc<AppConfig>) {
     tokio::spawn(async move {
         let mut last = String::new();

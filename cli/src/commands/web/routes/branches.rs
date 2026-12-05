@@ -11,7 +11,7 @@ use crate::commands::web::git::{
     activation_branch_for_rev, collect_changes, enabled_services_at_rev, is_worktree_dirty,
     lock_updates, resolve_rev, settings_semantic, DiffRange,
 };
-use crate::commands::web::locks::{try_lock, Blocked};
+use crate::commands::web::locks::{try_system_change, Blocked};
 use crate::commands::web::settings::save::refresh_after_settings_change;
 use crate::commands::web::trigger::{
     is_activation_in_progress, trigger_activation, trigger_generation_switch,
@@ -22,7 +22,7 @@ use crate::commands::web::version_tree;
 use crate::commands::web::version_tree::notes::NoteTarget;
 use crate::utils::command::git_cmd;
 use crate::utils::generation::GenerationMode;
-use crate::utils::locks::{LockSpec, OpInfo};
+use crate::utils::locks::OpInfo;
 
 /// Versioning tab partial (`/configuration/versioning`); data loads client-side.
 pub fn branches_template() -> Template {
@@ -161,10 +161,7 @@ pub async fn versioning_activate(
 
 fn activate_rev(config: &AppConfig, rev: &str) -> Result<RawHtml<String>, Blocked> {
     // Held across the checkout; released right before the activation takes it.
-    let lock = try_lock(
-        &LockSpec::system_change(),
-        OpInfo::new("activation", "Version restore"),
-    )?;
+    let lock = try_system_change(OpInfo::new("activation", "Version restore"))?;
     if is_activation_in_progress() {
         return Ok(err_span("activation already in progress"));
     }

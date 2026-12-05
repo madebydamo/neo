@@ -1,29 +1,23 @@
-//! Shared snapshot list markup for the option pane ([`super::service`]) and the
-//! versioning tab ([`super::data`]), so both lists look and behave the same.
+//! Snapshot list markup shared by the option pane and the versioning tab.
 use super::super::util::{escape_attr, escape_html};
 use super::{format_age, format_epoch_utc, human_bytes, snapshot_kind, Snapshot};
 
-/// Chevron used by the collapsible `<details>` summaries.
-pub const CHEVRON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5 shrink-0 text-base-content/50 transition-transform group-open:rotate-90" aria-hidden="true"><path fill-rule="evenodd" d="M7.2 14.8a.75.75 0 010-1.06L10.94 10 7.2 6.26a.75.75 0 111.06-1.06l4.27 4.27a.75.75 0 010 1.06L8.26 14.8a.75.75 0 01-1.06 0z" clip-rule="evenodd"/></svg>"#;
+const CHEVRON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5 shrink-0 text-base-content/50 transition-transform group-open:rotate-90" aria-hidden="true"><path fill-rule="evenodd" d="M7.2 14.8a.75.75 0 010-1.06L10.94 10 7.2 6.26a.75.75 0 111.06-1.06l4.27 4.27a.75.75 0 010 1.06L8.26 14.8a.75.75 0 01-1.06 0z" clip-rule="evenodd"/></svg>"#;
 
 const CAMERA: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 015.5 7h2.3l1.5-2h5.4l1.5 2h2.3A1.5 1.5 0 0120 8.5v9a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.5v-9z"/><circle cx="12" cy="13" r="3.2"/></svg>"#;
 
-/// Button classes for a secondary (non-destructive) row / header action.
-pub const BTN_SECONDARY: &str = "btn btn-sm btn-ghost bg-base-100 border-base-300";
+pub(super) const BTN_SECONDARY: &str = "btn btn-sm btn-ghost bg-base-100 border-base-300";
 
 const PIN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v1H7v-1l3-3-1-6z"/><path d="M12 14v6"/></svg>"#;
 const PIN_FILLED: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v1H7v-1l3-3-1-6z"/><path d="M12 14v6" fill="none"/></svg>"#;
 const PENCIL: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>"#;
 const TRASH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>"#;
 
-/// Icon-only row button (pin / comment / delete).
 const BTN_ICON: &str = "btn btn-sm btn-ghost btn-square";
 
-/// One snapshot row: icon, time + kind badge (+ pin, comment),
-/// `age · size{meta}` and actions. `meta_html` is appended to the second line
-/// (already escaped HTML). `highlight` tints the icon (snapshots this scope
-/// created). The empty `.snap-edit` slot receives the comment form.
-pub fn snapshot_row(
+/// `meta_html` (escaped) ends the second line; `highlight` tints the icon of snapshots
+/// this scope created. The empty `.snap-edit` slot receives the comment form.
+pub(super) fn snapshot_row(
     s: &Snapshot,
     now: i64,
     meta_html: &str,
@@ -69,18 +63,15 @@ pub fn snapshot_row(
     )
 }
 
-/// htmx wiring shared by the pin / comment / delete buttons of one list.
-pub struct ManageCtx<'a> {
-    /// Route prefix: `/versioning/zfs` or `/service/<svc>/snapshots`.
+pub(super) struct ManageCtx<'a> {
+    /// `/versioning/zfs` or `/service/<svc>/snapshots`.
     pub base: &'a str,
-    /// Target/swap attributes for the POSTs (whole card, or `hx-swap="none"` + OOB).
+    /// Target/swap attributes for the POSTs.
     pub hx: &'a str,
-    /// Another operation runs: show the buttons disabled.
     pub busy: bool,
 }
 
-/// Query string identifying a snapshot (`ds=` only when the route needs it).
-pub fn snap_query(ds: Option<&str>, snap: &str) -> String {
+pub(super) fn snap_query(ds: Option<&str>, snap: &str) -> String {
     let snap = urlencode(snap);
     match ds {
         Some(ds) => format!("ds={}&snap={snap}", urlencode(ds)),
@@ -89,14 +80,13 @@ pub fn snap_query(ds: Option<&str>, snap: &str) -> String {
 }
 
 /// Minimal query escaping for validated dataset / snapshot names.
-pub fn urlencode(s: &str) -> String {
+pub(super) fn urlencode(s: &str) -> String {
     s.replace('%', "%25")
         .replace(':', "%3A")
         .replace('/', "%2F")
 }
 
-/// Pin toggle, comment and delete buttons for one row. `query` comes from [`snap_query`].
-pub fn manage_actions(s: &Snapshot, query: &str, ctx: &ManageCtx) -> String {
+pub(super) fn manage_actions(s: &Snapshot, query: &str, ctx: &ManageCtx) -> String {
     let base = ctx.base;
     let hx = ctx.hx;
     let q = escape_attr(query);
@@ -156,8 +146,7 @@ pub fn manage_actions(s: &Snapshot, query: &str, ctx: &ManageCtx) -> String {
     format!("{pin}{comment}{delete}")
 }
 
-/// Inline comment editor, swapped into the row's `.snap-edit` slot.
-pub fn comment_form(s: &Snapshot, query: &str, ctx: &ManageCtx) -> String {
+pub(super) fn comment_form(s: &Snapshot, query: &str, ctx: &ManageCtx) -> String {
     format!(
         r#"<form class="flex flex-wrap items-center gap-1.5 sm:pl-12" hx-post="{base}/comment?{q}" {hx}>
 <input type="text" name="comment" maxlength="{max}" value="{cur}" placeholder="e.g. Known good after setup" class="input input-sm flex-1 min-w-40" aria-label="Snapshot comment" autofocus>
@@ -172,9 +161,7 @@ pub fn comment_form(s: &Snapshot, query: &str, ctx: &ManageCtx) -> String {
     )
 }
 
-/// Collapsible list card: `<details>` with title, count and dataset, then rows
-/// (newest first, at most `max_rows`) or an empty state.
-pub fn snapshot_list(
+pub(super) fn snapshot_list(
     title: &str,
     ds: &str,
     open: bool,
@@ -209,8 +196,15 @@ pub fn snapshot_list(
     html
 }
 
-/// "How restoring works" disclosure; `items_html` are `<li>` contents.
-pub fn how_it_works(items_html: &[&str]) -> String {
+pub(super) fn list_error(msg: &str) -> String {
+    format!(
+        r#"<div role="alert" class="alert alert-soft alert-error py-2 px-3 text-xs">{}</div>"#,
+        escape_html(msg)
+    )
+}
+
+/// `items_html` are `<li>` contents.
+pub(super) fn how_it_works(items_html: &[&str]) -> String {
     let items: String = items_html.iter().map(|i| format!("<li>{i}</li>")).collect();
     format!(
         r#"<details class="group rounded-box border border-base-300 bg-base-100 text-xs text-base-content/70">

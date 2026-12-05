@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use tokio::process::Command as AsyncCommand;
 use tokio::sync::Mutex as AsyncMutex;
 
-use super::super::util::{service_name_ok, systemctl_bin, unit_name_valid};
+use super::super::util::{service_name_ok, unit_name_valid};
 
 /// Properties requested from systemd (order in the output is systemd's, not ours).
 /// Type / RemainAfterExit / Result / ExecMainExitTimestampMonotonic tell a finished
@@ -309,7 +309,7 @@ pub async fn query_unit_states(units: &[String]) -> HashMap<String, UnitStatus> 
     if units.is_empty() {
         return HashMap::new();
     }
-    let mut cmd = AsyncCommand::new(systemctl_bin());
+    let mut cmd = AsyncCommand::new(crate::utils::bins::systemctl());
     cmd.arg("show")
         .arg("--no-pager")
         .arg(format!("--property={SHOW_PROPERTIES}"))

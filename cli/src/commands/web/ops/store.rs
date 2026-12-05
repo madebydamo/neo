@@ -147,12 +147,6 @@ pub fn running_ops<const N: usize>(kinds: [OperationKind; N]) -> [Option<String>
     })
 }
 
-/// Most recent in-progress op of `kind` (within the last hour).
-pub fn find_recent_in_progress(kind: OperationKind) -> Option<String> {
-    let [id] = running_ops([kind]);
-    id
-}
-
 /// Drop ops older than 7 days, then keep only the 10 newest files.
 /// Called from the action-bar watcher and once at op trigger start — not from
 /// per-poll monitor/status/log fragment builders (those are on the hot path).

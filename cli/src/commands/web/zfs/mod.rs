@@ -1,27 +1,17 @@
-//! ZFS snapshots for the web UI.
-//!
-//! - Per service (option pane): snapshots of the dataset that holds the
-//!   service's appdata; restore copies the appdata folder back from
-//!   `<mount>/.zfs/snapshot/<snap>/…` (see [`service`]).
-//! - Whole Neo data (versioning tab): the dataset behind `neo.core.volumes.root`
-//!   is swapped to a snapshot at the next boot by the initrd hook in
-//!   `nix/modules/disko/zfs-restore.sh` (see [`data`]).
-//!
-//! Listing runs unprivileged; snapshot / set / rsync go through `sudo -n`.
-pub mod apps;
+//! ZFS snapshots: per service ([`service`]) and of all Neo data ([`data`]).
+mod apps;
 pub mod data;
-pub mod render;
+mod render;
 pub mod service;
 
 use std::path::Path;
 
 use tokio::process::Command as AsyncCommand;
 
-use super::util::{proc, zfs_bin};
+use super::util::proc;
 use crate::utils::command::now_secs;
 
-/// A mounted ZFS filesystem (from /proc/self/mounts; disko uses legacy mounts,
-/// so the `mountpoint` property alone would say "legacy").
+/// From /proc/self/mounts: disko uses legacy mounts, so the `mountpoint` property says "legacy".
 #[derive(Clone, Debug, PartialEq)]
 pub struct ZfsMount {
     pub dataset: String,
@@ -77,13 +67,12 @@ pub fn zfs_mounts() -> Vec<ZfsMount> {
 
 /// Mounted dataset that contains `path` (longest mountpoint prefix) and the
 /// path relative to that mountpoint ("" when `path` is the mountpoint).
-pub fn dataset_for_path(mounts: &[ZfsMount], path: &str) -> Option<(ZfsMount, String)> {
+fn dataset_for_path(mounts: &[ZfsMount], path: &str) -> Option<(ZfsMount, String)> {
     let path = path.trim_end_matches('/');
     let mut best: Option<(ZfsMount, String)> = None;
     for m in mounts {
         let mp = m.mountpoint.trim_end_matches('/');
         let rel = if mp.is_empty() {
-            // Mounted at "/"
             Some(path.trim_start_matches('/'))
         } else if path == mp {
             Some("")
@@ -103,14 +92,11 @@ pub fn dataset_for_path(mounts: &[ZfsMount], path: &str) -> Option<(ZfsMount, St
     best
 }
 
-/// `zfs hold` tag of a pinned snapshot. zfstools (services.zfs.autoSnapshot)
-/// prunes with `zfs destroy -d`, which only marks a held snapshot for deferred
-/// destruction: it survives until the hold is released.
-pub const PIN_TAG: &str = "neo-pin";
-/// User property with the free-text label shown for a snapshot.
-pub const PROP_COMMENT: &str = "neo:comment";
-/// Longest comment kept (characters).
-pub const COMMENT_MAX: usize = 120;
+/// zfstools prunes with `zfs destroy -d`, which only marks a held snapshot for
+/// deferred destruction: it survives until the hold is released.
+const PIN_TAG: &str = "neo-pin";
+const PROP_COMMENT: &str = "neo:comment";
+const COMMENT_MAX: usize = 120;
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
@@ -118,17 +104,14 @@ pub struct Snapshot {
     pub full: String,
     pub dataset: String,
     pub name: String,
-    /// Unix seconds.
     pub creation: i64,
     /// Bytes unique to this snapshot.
     pub used: u64,
-    /// Number of `zfs hold`s (any tag). A held snapshot cannot be destroyed.
+    /// `zfs hold`s of any tag; a held snapshot cannot be destroyed.
     pub userrefs: u64,
-    /// Held with [`PIN_TAG`] (resolved by [`list_snapshots`]).
     pub pinned: bool,
     /// A pruner already ran `zfs destroy -d` on it: releasing the last hold destroys it.
     pub defer_destroy: bool,
-    /// [`PROP_COMMENT`], if set.
     pub comment: Option<String>,
 }
 
@@ -177,7 +160,7 @@ fn parse_holds(text: &str, tag: &str) -> Vec<String> {
 }
 
 async fn zfs_output(args: &[&str], sudo: bool) -> Result<String, String> {
-    let zfs = zfs_bin();
+    let zfs = crate::utils::bins::zfs();
     let mut cmd = if sudo {
         let mut c = proc::sudo();
         c.arg(&zfs);
@@ -189,8 +172,8 @@ async fn zfs_output(args: &[&str], sudo: bool) -> Result<String, String> {
     proc::run_ok(&mut cmd, &format!("zfs {}", args.first().unwrap_or(&""))).await
 }
 
-/// Snapshots of `dataset` (and its descendants when `recursive`), oldest first.
-pub async fn list_snapshots(dataset: &str, recursive: bool) -> Result<Vec<Snapshot>, String> {
+/// Oldest first.
+async fn list_snapshots(dataset: &str, recursive: bool) -> Result<Vec<Snapshot>, String> {
     let mut args = vec![
         "list", "-H", "-p", "-t", "snapshot", "-o", LIST_PROPS, "-s", "creation",
     ];
@@ -209,8 +192,7 @@ pub async fn list_snapshots(dataset: &str, recursive: bool) -> Result<Vec<Snapsh
     Ok(snaps)
 }
 
-/// Mark snapshots held with [`PIN_TAG`]. Only held ones are queried (usually
-/// none or a few). If `zfs holds` fails, any hold counts as a pin.
+/// Only held snapshots are queried; if `zfs holds` fails, any hold counts as a pin.
 async fn resolve_pins(snaps: &mut [Snapshot]) {
     let held: Vec<String> = snaps
         .iter()
@@ -238,8 +220,8 @@ async fn resolve_pins(snaps: &mut [Snapshot]) {
     }
 }
 
-/// Filesystem datasets under `root` (including `root`).
-pub async fn list_filesystems(root: &str) -> Result<Vec<String>, String> {
+/// Including `root`.
+async fn list_filesystems(root: &str) -> Result<Vec<String>, String> {
     let out = zfs_output(
         &["list", "-H", "-o", "name", "-t", "filesystem", "-r", root],
         false,
@@ -252,7 +234,7 @@ pub async fn list_filesystems(root: &str) -> Result<Vec<String>, String> {
         .collect())
 }
 
-pub async fn get_property(dataset: &str, prop: &str) -> Result<Option<String>, String> {
+async fn get_property(dataset: &str, prop: &str) -> Result<Option<String>, String> {
     let out = zfs_output(&["get", "-H", "-o", "value", prop, dataset], false).await?;
     let v = out.trim();
     Ok(if v.is_empty() || v == "-" {
@@ -262,18 +244,17 @@ pub async fn get_property(dataset: &str, prop: &str) -> Result<Option<String>, S
     })
 }
 
-pub async fn set_property(dataset: &str, prop: &str, value: &str) -> Result<(), String> {
+async fn set_property(dataset: &str, prop: &str, value: &str) -> Result<(), String> {
     let kv = format!("{prop}={value}");
     zfs_output(&["set", &kv, dataset], true).await.map(|_| ())
 }
 
-pub async fn inherit_property(dataset: &str, prop: &str) -> Result<(), String> {
+async fn inherit_property(dataset: &str, prop: &str) -> Result<(), String> {
     zfs_output(&["inherit", prop, dataset], true)
         .await
         .map(|_| ())
 }
 
-/// `zfs snapshot dataset@name` (one atomic call).
 pub async fn create_snapshot(dataset: &str, name: &str) -> Result<String, String> {
     if !dataset_name_ok(dataset) || !snapshot_name_ok(name) {
         return Err("invalid snapshot name".to_string());
@@ -283,7 +264,7 @@ pub async fn create_snapshot(dataset: &str, name: &str) -> Result<String, String
     Ok(full)
 }
 
-pub fn dataset_name_ok(s: &str) -> bool {
+fn dataset_name_ok(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 200
         && !s.starts_with('/')
@@ -292,7 +273,7 @@ pub fn dataset_name_ok(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "_-.:/".contains(c))
 }
 
-/// Snapshot component (after `@`). Also guards the value passed back from the UI.
+/// Snapshot component (after `@`).
 pub fn snapshot_name_ok(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 200
@@ -301,10 +282,9 @@ pub fn snapshot_name_ok(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || "_-.:".contains(c))
 }
 
-/// `dataset@snap` for a snapshot the UI may act on, or why not. Rejects
-/// anything `zfs destroy` could read as more than one snapshot (`%` ranges,
+/// Rejects anything `zfs destroy` could read as more than one snapshot (`%` ranges,
 /// `,` lists), a bare dataset, and option-looking names.
-pub fn snapshot_ref(dataset: &str, snap: &str) -> Result<String, String> {
+fn snapshot_ref(dataset: &str, snap: &str) -> Result<String, String> {
     if !dataset_name_ok(dataset) || dataset.starts_with('-') || dataset.ends_with('/') {
         return Err("invalid dataset name".to_string());
     }
@@ -314,8 +294,7 @@ pub fn snapshot_ref(dataset: &str, snap: &str) -> Result<String, String> {
     Ok(format!("{dataset}@{snap}"))
 }
 
-/// Comment as stored: single line, no control characters, whitespace
-/// squeezed, capped at [`COMMENT_MAX`] characters. `None` clears it.
+/// Single line, whitespace squeezed, at most [`COMMENT_MAX`] characters; `None` clears it.
 pub fn sanitize_comment(s: &str) -> Option<String> {
     let squeezed = s
         .split(|c: char| c.is_whitespace() || c.is_control())
@@ -327,7 +306,6 @@ pub fn sanitize_comment(s: &str) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
-/// What a snapshot row action does ([`snapshot_action`]).
 #[derive(Clone, Debug, PartialEq)]
 pub enum SnapAction {
     Delete,
@@ -336,17 +314,17 @@ pub enum SnapAction {
     Comment(String),
 }
 
-/// Delete / pin / unpin / comment one snapshot of `dataset`. The caller has
-/// already decided that `dataset` is one the UI manages; this checks that the
-/// snapshot exists and applies the pin rules. Returns a short status message.
-pub async fn snapshot_action(
-    dataset: &str,
-    snap: &str,
-    action: SnapAction,
-) -> Result<String, String> {
+pub async fn find_snapshot(dataset: &str, snap: &str) -> Result<Option<Snapshot>, String> {
+    Ok(list_snapshots(dataset, false)
+        .await?
+        .into_iter()
+        .find(|s| s.name == snap))
+}
+
+/// The caller has decided that `dataset` is one the UI manages. Returns a short status.
+async fn snapshot_action(dataset: &str, snap: &str, action: SnapAction) -> Result<String, String> {
     let full = snapshot_ref(dataset, snap)?;
-    let list = list_snapshots(dataset, false).await?;
-    let Some(s) = list.iter().find(|s| s.name == snap) else {
+    let Some(s) = find_snapshot(dataset, snap).await? else {
         return Err(format!("{full} not found"));
     };
     match action {
@@ -391,21 +369,20 @@ pub async fn snapshot_action(
 }
 
 /// UTC timestamp for snapshot names: `20260928-101500`.
-pub fn now_ts() -> String {
+fn now_ts() -> String {
     let secs = now_epoch();
     let (y, mo, d, h, mi, s) = civil_from_epoch(secs);
     format!("{y:04}{mo:02}{d:02}-{h:02}{mi:02}{s:02}")
 }
 
-pub fn now_epoch() -> i64 {
+fn now_epoch() -> i64 {
     now_secs() as i64
 }
 
-/// (year, month, day, hour, minute, second) in UTC.
+/// (year, month, day, hour, minute, second) in UTC; Howard Hinnant's days-to-civil.
 fn civil_from_epoch(secs: i64) -> (i64, u32, u32, u32, u32, u32) {
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
-    // Howard Hinnant's days-to-civil.
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -426,13 +403,13 @@ fn civil_from_epoch(secs: i64) -> (i64, u32, u32, u32, u32, u32) {
 }
 
 /// `2026-09-28 10:15 UTC`
-pub fn format_epoch_utc(secs: i64) -> String {
+fn format_epoch_utc(secs: i64) -> String {
     let (y, mo, d, h, mi, _) = civil_from_epoch(secs);
     format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02} UTC")
 }
 
-/// Short relative age: `5m ago`, `3h ago`, `2d ago`.
-pub fn format_age(now: i64, then: i64) -> String {
+/// `5m ago`, `3h ago`, `2d ago`.
+fn format_age(now: i64, then: i64) -> String {
     let d = (now - then).max(0);
     if d < 60 {
         "just now".to_string()
@@ -445,7 +422,7 @@ pub fn format_age(now: i64, then: i64) -> String {
     }
 }
 
-pub fn human_bytes(b: u64) -> String {
+fn human_bytes(b: u64) -> String {
     const UNITS: &[&str] = &["B", "K", "M", "G", "T"];
     let mut v = b as f64;
     let mut i = 0;
@@ -460,8 +437,8 @@ pub fn human_bytes(b: u64) -> String {
     }
 }
 
-/// Short badge for a snapshot name: (label, daisyUI badge class).
-pub fn snapshot_kind(name: &str) -> (String, &'static str) {
+/// (label, daisyUI badge class).
+fn snapshot_kind(name: &str) -> (String, &'static str) {
     if let Some(rest) = name.strip_prefix("zfs-auto-snap_") {
         let label = rest.split('-').next().unwrap_or("auto");
         return (label.to_string(), "badge-ghost");
@@ -484,9 +461,8 @@ pub fn snapshot_kind(name: &str) -> (String, &'static str) {
     ("other".to_string(), "badge-ghost")
 }
 
-/// Whether `<mount>/.zfs/snapshot/<snap>/<rel>` exists. `None` when it cannot
-/// be checked as this user (the restore then relies on rsync's own error).
-pub fn snapshot_has_path(mount: &ZfsMount, snap: &str, rel: &str) -> Option<bool> {
+/// `None` when it cannot be checked as this user (the restore then relies on rsync's error).
+fn snapshot_has_path(mount: &ZfsMount, snap: &str, rel: &str) -> Option<bool> {
     let p = Path::new(&mount.mountpoint)
         .join(".zfs/snapshot")
         .join(snap)

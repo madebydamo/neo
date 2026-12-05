@@ -1,24 +1,16 @@
 //! Per-service appdata snapshots (option pane).
 //!
-//! The appdata folder usually shares a dataset with every other service
-//! (`zroot/neo` → /var/neo), so `zfs rollback` is not an option: it would
-//! roll back all services and destroy newer snapshots. Restore instead:
-//! pre-restore snapshot → stop `neo-<svc>.target` + units → rsync the folder
-//! back from `.zfs/snapshot/<snap>/<rel>` → start what was running.
-//!
-//! The job holds the service's operation lock (system shared, service + every
-//! unit exclusive) and a **start guard** on its units while they are down, so
-//! neither the UI, the CLI, a timer, a dependency, an activation, nor a manual
-//! `systemctl start` can bring the service up on half-restored data.
+//! The appdata folder usually shares a dataset with every other service, so
+//! `zfs rollback` would roll back all services and destroy newer snapshots.
+//! Restore instead rsyncs the folder back from `.zfs/snapshot/<snap>/<rel>`
+//! with the service stopped and its units start-guarded.
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use super::super::locks::{lock_attr, LockMode, Scope};
 use super::super::types::AppConfig;
-use super::super::units::{
-    broadcast_unit_update, end_clear_appdata, quiesce, schedule_unit_refresh_burst, ServiceJob,
-};
+use super::super::units::{quiesce, refresh_units, ServiceJob};
 use super::super::util::{
     escape_attr, escape_html, proc, rsync_bin, status_err, status_ok, status_pulling,
     status_slot_oob,
@@ -26,25 +18,23 @@ use super::super::util::{
 use super::apps;
 use super::render::{self, ManageCtx, BTN_SECONDARY};
 use super::{
-    create_snapshot, dataset_for_path, format_epoch_utc, list_snapshots, now_epoch, now_ts,
-    snapshot_action, snapshot_has_path, zfs_mounts, SnapAction, Snapshot, ZfsMount,
+    create_snapshot, dataset_for_path, find_snapshot, format_epoch_utc, list_snapshots, now_epoch,
+    now_ts, snapshot_action, snapshot_has_path, zfs_mounts, SnapAction, Snapshot, ZfsMount,
 };
 use crate::utils::docker_ledger::Ledger;
 use crate::utils::locks::LockGuard;
 
 const OUT_CLASSES: &str = "snapshot-out text-xs max-w-full truncate empty:hidden";
 
-/// Most rows shown in the pane (newest first).
 const MAX_ROWS: usize = 60;
 
 pub fn snapshot_out_oob(service: &str, inner: &str, title: &str) -> String {
     status_slot_oob("snapshot-out", service, OUT_CLASSES, inner, title)
 }
 
-/// Where a service's appdata lives on ZFS.
 pub struct AppdataLocation {
     pub mount: ZfsMount,
-    /// Path of the appdata folder relative to the dataset mountpoint.
+    /// Relative to the dataset mountpoint.
     pub rel: String,
 }
 
@@ -53,7 +43,6 @@ pub fn locate_appdata(appdata: &str) -> Option<AppdataLocation> {
     Some(AppdataLocation { mount, rel })
 }
 
-/// Snapshot name for a manual per-service snapshot.
 pub fn manual_snapshot_name(service: &str) -> String {
     format!("neo-snap-{}-{}", service, now_ts())
 }
@@ -62,8 +51,6 @@ fn prerestore_snapshot_name(service: &str) -> String {
     format!("neo-prerestore-{}-{}", service, now_ts())
 }
 
-/// The whole snapshots card for a service. `oob` wraps it for a WS push.
-/// Same layout and rows as the versioning tab's data snapshots ([`super::render`]).
 /// `units`: the service's units, to offer returning its app versions too.
 pub async fn render_service_snapshots(
     service: &str,
@@ -121,12 +108,7 @@ pub async fn render_service_snapshots(
     ));
 
     match snaps {
-        Err(e) => {
-            html.push_str(&format!(
-                r#"<div role="alert" class="alert alert-soft alert-error py-2 px-3 text-xs">{}</div>"#,
-                escape_html(&e)
-            ));
-        }
+        Err(e) => html.push_str(&render::list_error(&e)),
         Ok(list) => {
             let now = now_epoch();
             let ledger = apps::ledger();
@@ -194,13 +176,14 @@ fn snapshot_row(ctx: &RowCtx, s: &Snapshot) -> String {
         (Scope::service(service), LockMode::Exclusive),
     ]);
     let svc = escape_attr(service);
-    let snap_q = escape_attr(&render::urlencode(&s.name));
+    let query = render::snap_query(None, &s.name);
+    let snap_q = escape_attr(&query);
     let mut action = if busy {
         r#"<button type="button" class="btn btn-sm btn-disabled" disabled title="Another app data operation is running">Restore</button>"#
             .to_string()
     } else {
         format!(
-            r#"<button type="button" class="{BTN_SECONDARY}" hx-post="/service/{svc}/snapshots/restore?snap={snap_q}"{lk} hx-swap="none" hx-disabled-elt="this" hx-confirm="{confirm}" title="Replace the app data folder with this snapshot">Restore</button>"#,
+            r#"<button type="button" class="{BTN_SECONDARY}" hx-post="/service/{svc}/snapshots/restore?{snap_q}"{lk} hx-swap="none" hx-disabled-elt="this" hx-confirm="{confirm}" title="Replace the app data folder with this snapshot">Restore</button>"#,
             confirm = escape_attr(&confirm),
         )
     };
@@ -211,7 +194,7 @@ fn snapshot_row(ctx: &RowCtx, s: &Snapshot) -> String {
             "{confirm}\n• The app ({names}) returns to the version it ran on {when}. It stays on it until the next automatic update; settings are not changed."
         );
         action.push_str(&format!(
-            r#"<button type="button" class="{BTN_SECONDARY}" hx-post="/service/{svc}/snapshots/restore?snap={snap_q}&apps=true"{lk} hx-swap="none" hx-disabled-elt="this" hx-confirm="{c}" title="Also return {t} to the version it ran then">Restore + app version</button>"#,
+            r#"<button type="button" class="{BTN_SECONDARY}" hx-post="/service/{svc}/snapshots/restore?{snap_q}&apps=true"{lk} hx-swap="none" hx-disabled-elt="this" hx-confirm="{c}" title="Also return {t} to the version it ran then">Restore + app version</button>"#,
             c = escape_attr(&with_apps),
             t = escape_attr(&names),
         ));
@@ -221,7 +204,7 @@ fn snapshot_row(ctx: &RowCtx, s: &Snapshot) -> String {
     let base = format!("/service/{}/snapshots", escape_attr(service));
     let manage = render::manage_actions(
         s,
-        &render::snap_query(None, &s.name),
+        &query,
         &ManageCtx {
             base: &base,
             hx: MANAGE_HX,
@@ -234,33 +217,26 @@ fn snapshot_row(ctx: &RowCtx, s: &Snapshot) -> String {
 /// Row actions answer with the card (OOB) and the status slot.
 const MANAGE_HX: &str = r#"hx-swap="none""#;
 
-/// Inline comment editor for one snapshot of the service's dataset.
 pub async fn comment_editor(service: &str, appdata: &str, snap: &str) -> String {
     let Some(loc) = locate_appdata(appdata) else {
         return String::new();
     };
-    let Ok(list) = list_snapshots(&loc.mount.dataset, false).await else {
+    let Ok(Some(s)) = find_snapshot(&loc.mount.dataset, snap).await else {
         return String::new();
     };
     let base = format!("/service/{}/snapshots", escape_attr(service));
-    list.iter()
-        .find(|s| s.name == snap)
-        .map(|s| {
-            render::comment_form(
-                s,
-                &render::snap_query(None, snap),
-                &ManageCtx {
-                    base: &base,
-                    hx: MANAGE_HX,
-                    busy: false,
-                },
-            )
-        })
-        .unwrap_or_default()
+    render::comment_form(
+        &s,
+        &render::snap_query(None, snap),
+        &ManageCtx {
+            base: &base,
+            hx: MANAGE_HX,
+            busy: false,
+        },
+    )
 }
 
-/// Delete / pin / unpin / comment a snapshot of the dataset holding the
-/// service's appdata (never a user-supplied dataset).
+/// On the dataset holding the service's appdata, never a user-supplied one.
 pub async fn manage(appdata: &str, snap: &str, action: SnapAction) -> Result<String, String> {
     let loc = locate_appdata(appdata).ok_or("appdata is not on a ZFS dataset")?;
     snapshot_action(&loc.mount.dataset, snap, action).await
@@ -287,20 +263,12 @@ async fn rsync_restore(src: &Path, dst: &str) -> Result<(), String> {
     if out.status.success() {
         Ok(())
     } else {
-        let err = String::from_utf8_lossy(&out.stderr);
-        let last = err
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("");
-        Err(format!("rsync failed: {}", last.trim()))
+        Err(format!("rsync failed: {}", proc::last_line(&out.stderr)))
     }
 }
 
-/// Background restore. The caller holds the service's in-flight slot
-/// (shared with clear-appdata) and its operation lock; this releases both.
-/// `apps`: also return the service's images to the versions that ran when the
-/// snapshot was taken (while its units are down).
+/// The caller holds the service's in-flight slot and its operation lock; this releases both.
+/// `apps`: also return the service's images to the versions that ran at the snapshot.
 pub async fn run_restore(
     job: ServiceJob,
     snap: String,
@@ -309,23 +277,18 @@ pub async fn run_restore(
     config: Arc<AppConfig>,
 ) {
     let result = restore_inner(&job, &snap, apps, &mut lock, &config).await;
-    // Guards are gone on every path of restore_inner; drop them again to be sure.
-    lock.release_unit_guards();
     drop(lock);
     let (inner, title) = match &result {
         Ok(msg) => status_ok(msg),
         Err(e) => status_err(e),
     };
     config.broadcast(snapshot_out_oob(&job.service, &inner, &title));
-    end_clear_appdata(&config, &job.service);
+    config.clear_appdata_in_flight.end(&job.service);
     let card = render_service_snapshots(&job.service, &job.appdata, &job.units, false, true).await;
     config.broadcast(card);
     // The card re-render clears the status slot; push the result again after it.
     config.broadcast(snapshot_out_oob(&job.service, &inner, &title));
-    for u in &job.units {
-        broadcast_unit_update(u, &config).await;
-        schedule_unit_refresh_burst(u.clone(), Arc::clone(&config));
-    }
+    refresh_units(&job.units, &config).await;
 }
 
 async fn restore_inner(
@@ -344,9 +307,11 @@ async fn restore_inner(
     if loc.rel.is_empty() {
         return Err("appdata is a whole dataset; refusing".to_string());
     }
-    let snaps = list_snapshots(&loc.mount.dataset, false).await?;
-    let Some(taken) = snaps.iter().find(|s| s.name == snap).map(|s| s.creation) else {
-        return Err(format!("snapshot {} not found", snap));
+    let Some(taken) = find_snapshot(&loc.mount.dataset, snap)
+        .await?
+        .map(|s| s.creation)
+    else {
+        return Err(format!("snapshot {snap} not found"));
     };
     if snapshot_has_path(&loc.mount, snap, &loc.rel) == Some(false) {
         return Err(format!(

@@ -1,15 +1,15 @@
-//! Systemd unit control: active state, start/stop/restart, control OOB fragments.
+//! Systemd unit control: start/stop/restart and the control row fragments.
 use std::sync::Arc;
 use std::time::Duration;
 
+use rocket::request::FromParam;
+use tokio::process::Command;
+
 use super::super::locks::{lock_attr, LockMode, Scope};
 use super::super::types::AppConfig;
-use super::super::util::{escape_attr, escape_html, proc, status_slot_oob};
+use super::super::util::{escape_attr, escape_html, proc, status_slot_oob, unit_name_valid};
 use super::status::{query_unit_status, UnitStatus};
 
-pub use super::super::util::unit_name_valid;
-
-/// systemctl action allowed from the web UI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnitAction {
     Start,
@@ -27,25 +27,38 @@ impl UnitAction {
     }
 }
 
+impl<'a> FromParam<'a> for UnitAction {
+    type Error = &'a str;
+
+    fn from_param(param: &'a str) -> Result<Self, Self::Error> {
+        match param {
+            "start" => Ok(UnitAction::Start),
+            "stop" => Ok(UnitAction::Stop),
+            "restart" => Ok(UnitAction::Restart),
+            _ => Err(param),
+        }
+    }
+}
+
 pub fn is_pull_in_flight(config: &AppConfig, unit: &str) -> bool {
     config.pulls_in_flight.contains(unit)
 }
 
-/// Mark unit as pulling (shown on its row).
-pub fn begin_pull(config: &AppConfig, unit: &str) {
-    config.pulls_in_flight.begin(unit);
+/// `sudo -n systemctl <action> <unit> [--no-block] --no-ask-password`.
+fn systemctl_cmd(action: UnitAction, unit: &str, no_block: bool) -> Command {
+    let mut cmd = proc::sudo();
+    cmd.args(["systemctl", action.as_str(), unit]);
+    if no_block {
+        cmd.arg("--no-block");
+    }
+    cmd.arg("--no-ask-password");
+    cmd
 }
 
-pub fn end_pull(config: &AppConfig, unit: &str) {
-    config.pulls_in_flight.end(unit);
-}
-
-/// `systemctl <action> <unit>`, waiting for the job. Stopping a unit that is not
-/// loaded is fine.
+/// Waits for the job. Stopping a unit that is not loaded is fine.
 pub async fn systemctl(action: UnitAction, unit: &str) -> Result<(), String> {
     let what = format!("systemctl {} {unit}", action.as_str());
-    let out = proc::sudo()
-        .args(["systemctl", action.as_str(), unit, "--no-ask-password"])
+    let out = systemctl_cmd(action, unit, false)
         .output()
         .await
         .map_err(|e| format!("{what}: {e}"))?;
@@ -55,19 +68,24 @@ pub async fn systemctl(action: UnitAction, unit: &str) -> Result<(), String> {
     proc::check(out, &what).map(|_| ())
 }
 
+/// Queue the job without waiting for it.
+pub async fn perform_unit_action(action: UnitAction, unit: &str) -> Result<(), String> {
+    if !unit_name_valid(unit) {
+        return Err(format!("invalid unit name: {unit}"));
+    }
+    let what = format!("systemctl {} {unit}", action.as_str());
+    proc::run_ok(&mut systemctl_cmd(action, unit, true), &what)
+        .await
+        .map(|_| ())
+}
+
 const UPDATE_OUT_CLASSES: &str =
     "update-out update-out-inline text-[10px] max-w-full truncate empty:hidden";
 
-/// OOB fragment for the per-row pull status slot (`#update-out-{unit}`).
 pub fn update_out_oob(unit: &str, inner: &str, title: &str) -> String {
     status_slot_oob("update-out", unit, UPDATE_OUT_CLASSES, inner, title)
 }
 
-pub fn broadcast_update_out(unit: &str, inner: &str, title: &str, config: &AppConfig) {
-    config.broadcast(update_out_oob(unit, inner, title));
-}
-
-/// Inline icons for the unit control buttons (currentColor, 16px).
 const ICON_START: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4" aria-hidden="true"><path d="M6.3 3.9A1 1 0 004.8 4.8v10.4a1 1 0 001.5.9l8.6-5.2a1 1 0 000-1.8L6.3 3.9z"/></svg>"#;
 const ICON_STOP: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1.5"/></svg>"#;
 const ICON_RESTART: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 11-2.2-5.3M19.5 4.5v4h-4"/></svg>"#;
@@ -76,24 +94,12 @@ const ICON_LOGS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 
 const BTN: &str = "btn btn-ghost btn-sm btn-square";
 
-/// Build the inner content (state + buttons) for a unit controls area.
-/// Used for OOB WS pushes and composed into full divs.
-///
-/// Layout is a fixed set of slots so every row in the Status tab lines up
-/// regardless of state or unit type: `[state] [start|stop] [restart] [pull|·] [logs]`.
-/// Non-container units get an empty placeholder in the pull slot.
-///
-/// Buttons stay stable across transitional states so restart/stop never "vanish"
-/// while systemctl --no-block is still settling (the live WS watcher re-renders
-/// as soon as the unit state changes).
-///
-/// The pill shows [`UnitStatus::health`]: a setup unit that finished reads "done"
-/// (green), not the raw `active`/`inactive`; the tooltip keeps the systemd state.
+/// Fixed slots `[state] [start|stop] [restart] [pull|·] [logs]` so every row lines up;
+/// buttons stay stable while a `--no-block` job settles.
 fn render_unit_controls_content_with_state(unit: &str, st: &UnitStatus, pulling: bool) -> String {
     let is_container = unit.starts_with("docker-");
 
     let u = escape_html(unit);
-    // Disabled by static/locks.js while the unit is locked (restore, pull, …).
     let lk = lock_attr(&[(Scope::unit(unit), LockMode::Exclusive)]);
 
     let mut inner = format!(
@@ -104,7 +110,6 @@ fn render_unit_controls_content_with_state(unit: &str, st: &UnitStatus, pulling:
         label = escape_html(&st.label()),
     );
 
-    // Primary slot: inactive/failed → start; anything running/transitional → stop.
     let primary = match st.active.as_str() {
         "inactive" | "failed" => format!(
             r##"<button type="button" class="{BTN} text-success" hx-post="/unit/start/{u}"{lk} hx-swap="none" title="Start (systemctl start)" aria-label="Start {u}">{ICON_START}</button>"##
@@ -125,14 +130,11 @@ fn render_unit_controls_content_with_state(unit: &str, st: &UnitStatus, pulling:
             r#"<button type="button" class="{BTN} btn-disabled" disabled title="docker pull in progress"><span class="loading loading-spinner loading-xs"></span></button>"#
         ));
     } else {
-        // hx-swap=none: immediate OOB (update-out + controls) comes from the response;
-        // long pull progress is pushed over /ws/status.
         inner.push_str(&format!(
             r##"<button type="button" class="{BTN}" hx-post="/container/update/{u}"{lk} hx-swap="none" hx-disabled-elt="this" title="Pull the image and restart (docker pull + restart)" aria-label="Update image of {u}">{ICON_PULL}</button>"##
         ));
     }
 
-    // Logs always opens the dialog (live via SSE, config_dialogs.js).
     inner.push_str(&format!(
         r#"<button type="button" class="{BTN}" data-neo-unit-logs="{u_attr}" title="Live logs" aria-label="Logs of {u}">{ICON_LOGS}</button>"#,
         u_attr = escape_attr(unit),
@@ -141,15 +143,13 @@ fn render_unit_controls_content_with_state(unit: &str, st: &UnitStatus, pulling:
     inner
 }
 
-/// OOB fragment for htmx ws (and action HTTP responses).
 pub async fn unit_controls_oob_fragment(unit: &str, config: &AppConfig) -> String {
     let st = query_unit_status(unit).await;
     let pulling = is_pull_in_flight(config, unit);
     unit_controls_oob_fragment_with_state(unit, &st, pulling)
 }
 
-/// `data-active-state` = raw ActiveState, `data-health` = [`UnitHealth`] (the pane
-/// summary in unit_watch.js reads both).
+/// `data-active-state` / `data-health` are read by unit_watch.js.
 pub fn unit_controls_oob_fragment_with_state(unit: &str, st: &UnitStatus, pulling: bool) -> String {
     format!(
         r#"<div id="unit-controls-{}" class="unit-controls" data-active-state="{}" data-health="{}" hx-swap-oob="true">{}</div>"#,
@@ -160,14 +160,11 @@ pub fn unit_controls_oob_fragment_with_state(unit: &str, st: &UnitStatus, pullin
     )
 }
 
-/// Broadcast an OOB swap fragment for a unit's controls to all connected WS clients.
 pub async fn broadcast_unit_update(unit: &str, config: &AppConfig) {
     config.broadcast(unit_controls_oob_fragment(unit, config).await);
 }
 
-/// After a non-blocking systemctl action, ActiveState may lag for a few seconds.
-/// Push a short burst of refreshes so the UI settles without waiting for the next
-/// watcher tick alone (and even if the pane only did a one-shot HTTP OOB).
+/// ActiveState lags a non-blocking systemctl job: push a short burst of refreshes.
 pub fn schedule_unit_refresh_burst(unit: String, config: Arc<AppConfig>) {
     if !unit_name_valid(&unit) {
         return;
@@ -180,27 +177,21 @@ pub fn schedule_unit_refresh_burst(unit: String, config: Arc<AppConfig>) {
     });
 }
 
-/// Queue `systemctl <action> <unit>` without waiting for the job.
-pub async fn perform_unit_action(action: UnitAction, unit: &str) -> Result<(), String> {
-    if !unit_name_valid(unit) {
-        return Err(format!("invalid unit name: {unit}"));
+/// Push each unit's controls now and again while it settles.
+pub async fn refresh_units(units: &[String], config: &Arc<AppConfig>) {
+    for u in units {
+        broadcast_unit_update(u, config).await;
+        schedule_unit_refresh_burst(u.clone(), Arc::clone(config));
     }
-    let what = format!("systemctl {} {unit}", action.as_str());
-    let mut cmd = proc::sudo();
-    cmd.args([
-        "systemctl",
-        action.as_str(),
-        unit,
-        "--no-block",
-        "--no-ask-password",
-    ]);
-    proc::run_ok(&mut cmd, &what).await.map(|_| ())
 }
 
-/// Change key for the WS watcher: ActiveState alone misses `running` → `exited`
-/// (a setup finishing), so the key includes the derived health.
+fn state_key(active: &str, health: &str) -> String {
+    format!("{active}|{health}")
+}
+
+/// WS watcher change key: ActiveState alone misses `running` → `exited` (a setup finishing).
 pub fn unit_state_key(st: &UnitStatus) -> String {
-    format!("{}|{}", st.active, st.health().as_str())
+    state_key(&st.active, st.health().as_str())
 }
 
 fn attr_value<'a>(fragment: &'a str, name: &str) -> Option<&'a str> {
@@ -210,25 +201,65 @@ fn attr_value<'a>(fragment: &'a str, name: &str) -> Option<&'a str> {
     Some(&fragment[start..end])
 }
 
-/// Best-effort parse of `id="unit-controls-…"` + the [`unit_state_key`] (from
-/// `data-active-state` / `data-health`) of an OOB fragment.
+/// The unit and its [`unit_state_key`] from a controls OOB fragment.
 pub fn extract_unit_state_from_oob(fragment: &str) -> Option<(String, String)> {
     let unit = attr_value(fragment, "id")?
         .strip_prefix("unit-controls-")?
         .to_string();
     let active = attr_value(fragment, "data-active-state")?;
     let health = attr_value(fragment, "data-health").unwrap_or("");
-    if unit_name_valid(&unit) {
-        Some((unit, format!("{active}|{health}")))
-    } else {
-        None
-    }
+    unit_name_valid(&unit).then(|| (unit, state_key(active, health)))
 }
 
-/// Normalize path param to (systemd unit name, bare docker container name).
+/// (systemd unit name, bare docker container name).
 pub fn normalize_container_unit(container: &str) -> (String, String) {
     match container.strip_prefix("docker-") {
         Some(bare) => (container.to_string(), bare.to_string()),
         None => (format!("docker-{container}"), container.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn argv(cmd: &Command) -> Vec<String> {
+        let std = cmd.as_std();
+        std::iter::once(std.get_program())
+            .chain(std.get_args())
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    #[test]
+    fn systemctl_command_lines() {
+        let sudo = crate::utils::bins::sudo();
+        assert_eq!(
+            argv(&systemctl_cmd(UnitAction::Stop, "docker-x.service", false)),
+            [
+                &sudo,
+                "-n",
+                "systemctl",
+                "stop",
+                "docker-x.service",
+                "--no-ask-password"
+            ]
+        );
+        assert_eq!(
+            argv(&systemctl_cmd(
+                UnitAction::Restart,
+                "docker-x.service",
+                true
+            )),
+            [
+                &sudo,
+                "-n",
+                "systemctl",
+                "restart",
+                "docker-x.service",
+                "--no-block",
+                "--no-ask-password"
+            ]
+        );
     }
 }

@@ -6,17 +6,20 @@ use tokio::io::{AsyncReadExt, BufReader as AsyncBufReader};
 use tokio::process::Command as AsyncCommand;
 
 use super::super::types::AppConfig;
-use super::super::util::{docker_bin, status_err, status_ok, status_pulling};
+use super::super::util::{proc, status_err, status_ok, status_pulling};
 use super::control::{
-    broadcast_unit_update, broadcast_update_out, end_pull, perform_unit_action,
-    schedule_unit_refresh_burst, UnitAction,
+    broadcast_unit_update, perform_unit_action, schedule_unit_refresh_burst, update_out_oob,
+    UnitAction,
 };
+use crate::utils::bins;
 
-/// Push an error status for a container pull, clear in-flight, and refresh controls.
-async fn fail_pull(unit: &str, msg: &str, config: &AppConfig) {
-    let (inner, title) = status_err(msg);
-    broadcast_update_out(unit, &inner, &title, config);
-    end_pull(config, unit);
+fn push_status(unit: &str, (inner, title): (String, String), config: &AppConfig) {
+    config.broadcast(update_out_oob(unit, &inner, &title));
+}
+
+async fn finish_pull(unit: &str, status: (String, String), config: &AppConfig) {
+    push_status(unit, status, config);
+    config.pulls_in_flight.end(unit);
     broadcast_unit_update(unit, config).await;
 }
 
@@ -24,6 +27,24 @@ fn last_progress_line(buf: &str) -> Option<&str> {
     buf.split(['\r', '\n'])
         .map(str::trim)
         .rfind(|s| !s.is_empty())
+}
+
+/// Drop all but the last `keep` bytes, cut at a char boundary.
+fn keep_tail(acc: &mut String, keep: usize) {
+    let mut cut = acc.len().saturating_sub(keep);
+    while !acc.is_char_boundary(cut) {
+        cut += 1;
+    }
+    acc.drain(..cut);
+}
+
+/// At most 80 chars: longer lines keep 77 and an ellipsis.
+fn shorten(line: String) -> String {
+    if line.chars().count() > 80 {
+        format!("{}…", line.chars().take(77).collect::<String>())
+    } else {
+        line
+    }
 }
 
 fn spawn_pull_pipe_reader(
@@ -40,7 +61,7 @@ fn spawn_pull_pipe_reader(
                 Ok(n) => {
                     acc.push_str(&String::from_utf8_lossy(&buf[..n]));
                     if acc.len() > 4096 {
-                        acc = acc[acc.len() - 2048..].to_string();
+                        keep_tail(&mut acc, 2048);
                     }
                     if let Some(line) = last_progress_line(&acc) {
                         let _ = tx.try_send(line.to_string());
@@ -51,25 +72,20 @@ fn spawn_pull_pipe_reader(
     });
 }
 
-/// The image a container runs; `Err` is the status message.
 async fn inspect_image(docker: &str, cname: &str) -> Result<String, String> {
-    let o = AsyncCommand::new(docker)
-        .args(["inspect", "--format", "{{.Config.Image}}", cname])
-        .output()
-        .await
-        .map_err(|e| format!("docker error: {e}"))?;
-    if !o.status.success() {
-        let err = String::from_utf8_lossy(&o.stderr);
-        return Err(format!("inspect failed: {}", err.trim()));
-    }
-    let img = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    let out = proc::run_ok(
+        AsyncCommand::new(docker).args(["inspect", "--format", "{{.Config.Image}}", cname]),
+        "inspect",
+    )
+    .await?;
+    let img = out.trim();
     if img.is_empty() {
         return Err("no image from inspect".to_string());
     }
-    Ok(img)
+    Ok(img.to_string())
 }
 
-/// `docker pull`, streaming progress to the unit's status slot; `Err` is the status message.
+/// `docker pull`, streaming progress to the unit's status slot.
 async fn pull_image(
     docker: &str,
     img: &str,
@@ -99,7 +115,6 @@ async fn pull_image(
     ));
 
     let status = child.wait().await;
-    // Drop senders finished with pipes; wait for progress UI task.
     let _ = progress_task.await;
     match status {
         Ok(s) if s.success() => Ok(()),
@@ -123,22 +138,16 @@ async fn report_pull_progress(
         tokio::select! {
             msg = lines.recv() => {
                 let Some(line) = msg else { break };
-                let line = if line.len() > 80 {
-                    format!("{}…", &line[..77])
-                } else {
-                    line
-                };
+                let line = shorten(line);
                 if last_emit.elapsed() >= Duration::from_millis(350) {
-                    let (inner, title) = status_pulling(&line);
-                    broadcast_update_out(&unit, &inner, &title, &config);
+                    push_status(&unit, status_pulling(&line), &config);
                     last_emit = Instant::now();
                 }
             }
             _ = ticker.tick() => {
                 if last_emit.elapsed() >= Duration::from_secs(2) {
                     let secs = started.elapsed().as_secs();
-                    let (inner, title) = status_pulling(&format!("pulling {img} ({secs}s)"));
-                    broadcast_update_out(&unit, &inner, &title, &config);
+                    push_status(&unit, status_pulling(&format!("pulling {img} ({secs}s)")), &config);
                     last_emit = Instant::now();
                 }
             }
@@ -146,13 +155,10 @@ async fn report_pull_progress(
     }
 }
 
-/// Background: docker inspect → pull (stream progress over WS) → systemctl restart.
+/// docker inspect → pull → systemctl restart.
 pub async fn run_container_pull(unit: String, cname: String, config: Arc<AppConfig>) {
-    let push = |msg: &str| {
-        let (inner, title) = status_pulling(msg);
-        broadcast_update_out(&unit, &inner, &title, &config);
-    };
-    let docker = docker_bin();
+    let push = |msg: &str| push_status(&unit, status_pulling(msg), &config);
+    let docker = bins::docker();
     let pulled = async {
         let img = inspect_image(&docker, &cname).await?;
         push(&format!("pulling {img}"));
@@ -166,12 +172,24 @@ pub async fn run_container_pull(unit: String, cname: String, config: Arc<AppConf
     .await;
     match pulled {
         Ok(img) => {
-            let (inner, title) = status_ok(&format!("updated {img}"));
-            broadcast_update_out(&unit, &inner, &title, &config);
-            end_pull(&config, &unit);
-            broadcast_unit_update(&unit, &config).await;
+            finish_pull(&unit, status_ok(&format!("updated {img}")), &config).await;
             schedule_unit_refresh_burst(unit, config);
         }
-        Err(e) => fail_pull(&unit, &e, &config).await,
+        Err(e) => finish_pull(&unit, status_err(&e), &config).await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cuts_never_split_a_char() {
+        let mut acc = "é".repeat(3000);
+        keep_tail(&mut acc, 2047);
+        assert!(acc.len() <= 2047 && acc.chars().all(|c| c == 'é'));
+        let long = "ü".repeat(100);
+        assert_eq!(shorten(long).chars().count(), 78);
+        assert_eq!(shorten("short".into()), "short");
     }
 }

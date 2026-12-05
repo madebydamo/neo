@@ -1,28 +1,15 @@
-//! App versions after a restore (docs/design/docker-image-retention.md): the
-//! docker updater's image ledger says which image ran when, and
-//! `neo-docker-rollback --at <snapshot time>` returns apps to it (retag, or
-//! pull by digest). Settings are never changed; the next scheduled update moves
-//! forward again.
+//! App versions after a restore (docs/design/docker-image-retention.md).
 use std::path::Path;
 
-use super::super::util::proc;
+use super::super::util::{proc, rollback_bin};
 use crate::utils::docker_ledger::{self, Ledger, Pick, Target, LEDGER_PATH};
 
-/// `neo-docker-rollback` (docker-updater module; allowed for sudo there).
-fn rollback_bin() -> String {
-    std::env::var("NEO_DOCKER_ROLLBACK")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/run/current-system/sw/bin/neo-docker-rollback".to_string())
-}
-
-/// The image ledger (empty when the docker updater never ran or it is unreadable).
+/// Empty when the docker updater never ran or the ledger is unreadable.
 pub fn ledger() -> Ledger {
     docker_ledger::load(Path::new(LEDGER_PATH)).unwrap_or_default()
 }
 
-/// Apps (image references) that ran another version at `at`. Restricted to
-/// `units` when given; `None` means every app.
+/// Apps that ran another version at `at`; `units: None` means every app.
 pub fn versions_at(ledger: &Ledger, at: i64, units: Option<&[String]>) -> Vec<Pick> {
     if units.is_some_and(|u| u.is_empty()) {
         return Vec::new();
@@ -54,7 +41,6 @@ pub fn names(picks: &[Pick]) -> String {
     }
 }
 
-/// Run `neo-docker-rollback --at <at>` for `units` (every app when `None`).
 /// `restart = false`: retag only, the caller starts the units.
 pub async fn rollback(at: i64, units: Option<&[String]>, restart: bool) -> Result<String, String> {
     let mut cmd = proc::sudo();
@@ -69,19 +55,10 @@ pub async fn rollback(at: i64, units: Option<&[String]>, restart: bool) -> Resul
         .output()
         .await
         .map_err(|e| format!("neo-docker-rollback: {e}"))?;
-    let text = |b: &[u8]| {
-        String::from_utf8_lossy(b)
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("")
-            .trim()
-            .to_string()
-    };
     if out.status.success() {
-        Ok(text(&out.stdout))
+        Ok(proc::last_line(&out.stdout))
     } else {
-        let err = text(&out.stderr);
+        let err = proc::last_line(&out.stderr);
         Err(if err.is_empty() {
             format!("neo-docker-rollback failed ({})", out.status)
         } else {

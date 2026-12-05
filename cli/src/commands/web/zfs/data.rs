@@ -1,24 +1,15 @@
-//! Restore of all Neo data (versioning tab).
-//!
-//! Only the dataset behind `neo.core.volumes.root` (`zroot/neo`) is restored;
-//! the system (root, /nix) is never snapshotted. The swap runs at the next
-//! boot in the initrd (`nix/modules/disko/zfs-restore.sh`), because every
-//! service, the config repo, and this web UI live on that dataset. The web UI
-//! schedules it with `neo:restore` on the pool and reboots.
-//!
-//! Optionally the boot generation is switched to the one that was running when
-//! the snapshot was taken ([`GenerationTimeline`]), so restored settings and
-//! system match. After the reboot, the result banner offers to return the apps
-//! to the image versions that ran then ([`super::apps`]).
+//! Restore of all Neo data (versioning tab). The swap runs at the next boot in the
+//! initrd (`nix/modules/disko/zfs-restore.sh`): every service, the config repo and
+//! this web UI live on that dataset. The web UI sets `neo:restore` on the pool and reboots.
 use super::super::locks::{system_lock_attr, LockMode};
 use super::super::power::{self, PowerAction};
 use super::super::util::{escape_attr, escape_html};
 use super::apps;
 use super::render::{self, ManageCtx, BTN_SECONDARY};
 use super::{
-    create_snapshot, dataset_name_ok, format_epoch_utc, get_property, inherit_property,
-    list_filesystems, list_snapshots, now_epoch, now_ts, set_property, snapshot_action,
-    snapshot_name_ok, snapshot_ref, SnapAction, Snapshot,
+    create_snapshot, dataset_name_ok, find_snapshot, format_epoch_utc, get_property,
+    inherit_property, list_filesystems, list_snapshots, now_epoch, now_ts, set_property,
+    snapshot_action, snapshot_ref, SnapAction, Snapshot,
 };
 use crate::utils::generation::{
     current_generation_number, running_generation_number, GenerationTimeline,
@@ -26,16 +17,14 @@ use crate::utils::generation::{
 
 const PROP_RESTORE: &str = "neo:restore";
 const PROP_RESULT: &str = "neo:restore-result";
-/// When the restored snapshot was taken (Unix seconds): the banner after the
-/// restore offers to return the apps to the versions that ran then.
+/// When the restored snapshot was taken: the banner after the restore offers to
+/// return the apps to the versions that ran then (the image ledger is not part of the data).
 const PROP_APPS_AT: &str = "neo:restore-apps-at";
 const CARD_ID: &str = "versioning-zfs";
-/// Most snapshots shown per dataset (newest first).
 const MAX_ROWS: usize = 60;
 
-/// Pool and data dataset, set on neo-web by the disko module when the initrd
-/// hook exists. None: the feature is not available on this machine.
-pub fn restore_target() -> Option<(String, String)> {
+/// Pool and data dataset, set on neo-web by the disko module when the initrd hook exists.
+fn restore_target() -> Option<(String, String)> {
     let pool = std::env::var("NEO_ZFS_RESTORE_POOL").ok()?;
     let ds = std::env::var("NEO_ZFS_RESTORE_DATASET").ok()?;
     if pool.is_empty() || !dataset_name_ok(&pool) || !dataset_name_ok(&ds) {
@@ -58,8 +47,8 @@ fn prev_suffix<'a>(live: &str, name: &'a str) -> Option<&'a str> {
     ok.then_some(ts)
 }
 
+/// 20260928-101500 → 2026-09-28 10:15 UTC
 fn ts_display(ts: &str) -> String {
-    // 20260928-101500 → 2026-09-28 10:15 UTC
     if ts.len() == 15 {
         format!(
             "{}-{}-{} {}:{} UTC",
@@ -144,9 +133,18 @@ fn result_banner(r: &str, apps_at: Option<i64>) -> Banner {
     }
 }
 
+async fn pool_prop(pool: &str, prop: &str) -> Option<String> {
+    get_property(pool, prop).await.ok().flatten()
+}
+
+async fn apps_at(pool: &str) -> Option<i64> {
+    pool_prop(pool, PROP_APPS_AT)
+        .await
+        .and_then(|v| v.trim().parse::<i64>().ok())
+}
+
 pub async fn render_card(notice: Option<(&'static str, String)>) -> String {
     let Some((pool, live)) = restore_target() else {
-        // Not a disko/ZFS machine: nothing to show.
         return format!(r#"<div id="{CARD_ID}" class="hidden"></div>"#);
     };
 
@@ -154,16 +152,10 @@ pub async fn render_card(notice: Option<(&'static str, String)>) -> String {
     if let Some((tone, msg)) = notice {
         banners.push(Banner { tone, html: msg });
     }
-
-    let pending = get_property(&pool, PROP_RESTORE).await.ok().flatten();
+    let pending = pool_prop(&pool, PROP_RESTORE).await;
     banners.extend(pending.as_deref().map(pending_banner));
-    if let Some(r) = get_property(&pool, PROP_RESULT).await.ok().flatten() {
-        let apps_at = get_property(&pool, PROP_APPS_AT)
-            .await
-            .ok()
-            .flatten()
-            .and_then(|v| v.trim().parse::<i64>().ok());
-        banners.push(result_banner(&r, apps_at));
+    if let Some(r) = pool_prop(&pool, PROP_RESULT).await {
+        banners.push(result_banner(&r, apps_at(&pool).await));
     }
 
     let (timeline, running_gen, boot_gen) = tokio::task::spawn_blocking(move || {
@@ -175,9 +167,6 @@ pub async fn render_card(notice: Option<(&'static str, String)>) -> String {
     })
     .await
     .unwrap_or_default();
-    let now = now_epoch();
-    let busy = pending.is_some();
-
     let mut html = format!(
         r##"<div id="{CARD_ID}" class="space-y-3">
 <div class="flex flex-wrap items-center gap-2">
@@ -218,44 +207,42 @@ pub async fn render_card(notice: Option<(&'static str, String)>) -> String {
         timeline: &timeline,
         running_gen,
         boot_gen,
-        now,
-        busy,
+        now: now_epoch(),
+        busy: pending.is_some(),
     };
+    html.push_str(&snapshot_tables(&pool, &ctx).await);
+    html.push_str("</div>");
+    html
+}
 
-    match list_snapshots(&live, false).await {
-        Err(e) => html.push_str(&format!(
-            r#"<div class="text-error text-xs">{}</div>"#,
-            escape_html(&e)
-        )),
-        Ok(list) => html.push_str(&snapshot_table("Current data", &live, &list, &ctx)),
-    }
-
-    // States replaced by earlier restores, newest restore first.
-    let mut prevs: Vec<(String, String)> = list_filesystems(&pool)
+/// The live dataset, then the states earlier restores replaced, newest first.
+async fn snapshot_tables(pool: &str, ctx: &RowCtx<'_>) -> String {
+    let live = ctx.live;
+    let mut html = match list_snapshots(live, false).await {
+        Err(e) => render::list_error(&e),
+        Ok(list) => snapshot_table("Current data", live, &list, ctx),
+    };
+    let mut prevs: Vec<(String, String)> = list_filesystems(pool)
         .await
         .unwrap_or_default()
         .into_iter()
-        .filter_map(|d| prev_suffix(&live, &d).map(|ts| (ts.to_string(), d.clone())))
+        .filter_map(|d| Some((prev_suffix(live, &d)?.to_string(), d)))
         .collect();
-    prevs.sort();
-    prevs.reverse();
+    prevs.sort_by(|a, b| b.cmp(a));
     for (ts, ds) in prevs {
         if let Ok(list) = list_snapshots(&ds, false).await {
             let title = format!("Before restore at {}", ts_display(&ts));
-            html.push_str(&snapshot_table(&title, &ds, &list, &ctx));
+            html.push_str(&snapshot_table(&title, &ds, &list, ctx));
         }
     }
-
-    html.push_str("</div>");
     html
 }
 
 struct RowCtx<'a> {
     live: &'a str,
     timeline: &'a GenerationTimeline,
-    /// Generation running now (`/run/current-system`).
     running_gen: Option<u64>,
-    /// Boot default (system profile): what a reboot starts without `+ boot gen`.
+    /// What a reboot starts without `+ boot gen`.
     boot_gen: Option<u64>,
     now: i64,
     busy: bool,
@@ -284,11 +271,8 @@ fn data_row(s: &Snapshot, ctx: &RowCtx) -> String {
         live = ctx.live,
     );
 
-    let q = format!(
-        "ds={}&snap={}",
-        escape_attr(&s.dataset),
-        escape_attr(&s.name)
-    );
+    let query = render::snap_query(Some(&s.dataset), &s.name);
+    let q = escape_attr(&query);
     let mut actions = String::new();
     if ctx.busy {
         actions.push_str(r#"<button type="button" class="btn btn-sm btn-disabled" disabled title="A restore is already scheduled">Restore</button>"#);
@@ -327,7 +311,6 @@ fn data_row(s: &Snapshot, ctx: &RowCtx) -> String {
         None => r#" · <span title="The system running at that time has no surviving generation">generation ?</span>"#.to_string(),
     };
 
-    let query = render::snap_query(Some(&s.dataset), &s.name);
     actions.push_str(&render::manage_actions(s, &query, &manage_ctx(ctx.busy)));
     render::snapshot_row(s, ctx.now, &gen_cell, &actions, false)
 }
@@ -348,12 +331,10 @@ fn managed_dataset(live: &str, ds: &str) -> bool {
     ds == live || prev_suffix(live, ds).is_some()
 }
 
-/// The card with an error notice (e.g. an operation lock refused the change).
 pub async fn blocked_card(msg: &str) -> String {
     render_card(err_notice(msg)).await
 }
 
-/// Delete / pin / unpin / comment a data snapshot, then re-render the card.
 pub async fn manage(ds: &str, snap: &str, action: SnapAction) -> String {
     let Some((_, live)) = restore_target() else {
         return render_card(err_notice(
@@ -371,7 +352,7 @@ pub async fn manage(ds: &str, snap: &str, action: SnapAction) -> String {
     render_card(notice).await
 }
 
-/// Inline comment editor for one data snapshot (empty when not found).
+/// Empty when not found.
 pub async fn comment_editor(ds: &str, snap: &str) -> String {
     let Some((_, live)) = restore_target() else {
         return String::new();
@@ -379,15 +360,11 @@ pub async fn comment_editor(ds: &str, snap: &str) -> String {
     if !managed_dataset(&live, ds) || snapshot_ref(ds, snap).is_err() {
         return String::new();
     }
-    match list_snapshots(ds, false).await {
-        Ok(list) => list
-            .iter()
-            .find(|s| s.name == snap)
-            .map(|s| {
-                render::comment_form(s, &render::snap_query(Some(ds), snap), &manage_ctx(false))
-            })
-            .unwrap_or_default(),
-        Err(_) => String::new(),
+    match find_snapshot(ds, snap).await {
+        Ok(Some(s)) => {
+            render::comment_form(&s, &render::snap_query(Some(ds), snap), &manage_ctx(false))
+        }
+        _ => String::new(),
     }
 }
 
@@ -433,18 +410,12 @@ pub async fn dismiss() -> String {
     render_card(None).await
 }
 
-/// Return every app to the image version that ran when the restored snapshot
-/// was taken (`neo-docker-rollback --at`), then forget the offer.
+/// Every app back to the version that ran when the restored snapshot was taken.
 pub async fn return_apps() -> String {
     let Some((pool, _)) = restore_target() else {
         return render_card(None).await;
     };
-    let Some(at) = get_property(&pool, PROP_APPS_AT)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.trim().parse::<i64>().ok())
-    else {
+    let Some(at) = apps_at(&pool).await else {
         return render_card(err_notice("no restore to match app versions to")).await;
     };
     let notice = match apps::rollback(at, None, true).await {
@@ -460,23 +431,20 @@ pub async fn return_apps() -> String {
     render_card(notice).await
 }
 
-/// A data restore is scheduled for the next boot.
 pub async fn restore_scheduled() -> bool {
     match restore_target() {
-        Some((pool, _)) => get_property(&pool, PROP_RESTORE)
-            .await
-            .ok()
-            .flatten()
-            .is_some(),
+        Some((pool, _)) => pool_prop(&pool, PROP_RESTORE).await.is_some(),
         None => false,
     }
 }
 
 fn rebooting_card(msg: &str) -> String {
-    format!(
-        r#"<div id="{CARD_ID}" {} class="rounded-box border border-base-300 bg-base-100 p-4 space-y-2">{}<p class="text-xs opacity-70">This page reloads once the server is back. Check the result banner in this tab afterwards.</p></div>"#,
-        power::await_boot_attr(),
-        power::await_boot_alert(msg)
+    power::await_boot_div(
+        &format!(
+            r#" id="{CARD_ID}" class="rounded-box border border-base-300 bg-base-100 p-4 space-y-2""#
+        ),
+        msg,
+        r#"<p class="text-xs opacity-70">This page reloads once the server is back. Check the result banner in this tab afterwards.</p>"#,
     )
 }
 
@@ -484,42 +452,30 @@ pub async fn reboot_now() -> String {
     let Some((pool, _)) = restore_target() else {
         return render_card(None).await;
     };
-    if get_property(&pool, PROP_RESTORE)
-        .await
-        .ok()
-        .flatten()
-        .is_none()
-    {
+    if pool_prop(&pool, PROP_RESTORE).await.is_none() {
         return render_card(err_notice("no restore is scheduled")).await;
     }
     power::schedule(PowerAction::Reboot);
     rebooting_card("Rebooting to restore Neo data…")
 }
 
-/// Validate, optionally switch the boot generation, schedule the swap, reboot.
+/// Optionally switch the boot generation, schedule the swap, reboot.
 pub async fn restore(ds: &str, snap: &str, gen: Option<u64>) -> String {
     let Some((pool, live)) = restore_target() else {
         return render_card(err_notice("data restore is not available on this machine")).await;
     };
-    if !dataset_name_ok(ds) || !snapshot_name_ok(snap) {
+    if snapshot_ref(ds, snap).is_err() {
         return render_card(err_notice("invalid snapshot")).await;
     }
-    if ds != live && prev_suffix(&live, ds).is_none() {
+    if !managed_dataset(&live, ds) {
         return render_card(err_notice("snapshot is not of the Neo data dataset")).await;
     }
-    if get_property(&pool, PROP_RESTORE)
-        .await
-        .ok()
-        .flatten()
-        .is_some()
-    {
+    if pool_prop(&pool, PROP_RESTORE).await.is_some() {
         return render_card(err_notice("a restore is already scheduled")).await;
     }
-    let taken = match list_snapshots(ds, false).await {
-        Ok(list) => match list.iter().find(|s| s.name == snap) {
-            Some(s) => s.creation,
-            None => return render_card(err_notice(&format!("{ds}@{snap} not found"))).await,
-        },
+    let taken = match find_snapshot(ds, snap).await {
+        Ok(Some(s)) => s.creation,
+        Ok(None) => return render_card(err_notice(&format!("{ds}@{snap} not found"))).await,
         Err(e) => return render_card(err_notice(&e)).await,
     };
 
@@ -538,7 +494,6 @@ pub async fn restore(ds: &str, snap: &str, gen: Option<u64>) -> String {
     }
     // A stale result would read like the outcome of this restore.
     let _ = inherit_property(&pool, PROP_RESULT).await;
-    // Offered after the reboot; the image ledger is not part of the data.
     let _ = set_property(&pool, PROP_APPS_AT, &taken.to_string()).await;
 
     power::schedule(PowerAction::Reboot);

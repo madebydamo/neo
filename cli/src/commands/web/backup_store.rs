@@ -1,20 +1,12 @@
 //! Rescue portal of the backup store (docs/design/backup-store-rescue.md §3–4).
-//!
-//! SWAG sends a browser on the store's own address here with
-//! `X-Neo-Site: backup-store` (nix/services/backup-store/swag.nix). On that
-//! site [`PortalSite`] serves the portal at `/` and answers 404 for every route
-//! the portal does not use. The same pages are at `/backup-store/portal` in the
-//! normal web UI.
-//!
-//! Data: `report.json` of `neo backup-store report` (the web UI cannot read the
-//! client homes). A rescue runs `neo backup-store rescue` as root in a
-//! transient unit; the admin key reaches it through a 0600 file in
-//! /run/neo-web, which the job moves into its own folder and shreds.
+//! On the store's own address (SWAG sets `X-Neo-Site`) [`PortalSite`] serves only the
+//! portal; elsewhere it is at `/backup-store/portal`.
 
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
+use std::process::Command;
 
 use rocket::fairing::{Fairing, Info, Kind};
 use rocket::form::{Form, FromForm};
@@ -28,29 +20,29 @@ use serde_json::{json, Value};
 
 use super::locks::probe;
 use super::ops::monitor::monitor_fragment;
-use super::ops::store::{append_log, log_path};
-use super::util::{self, alert_html, AlertKind};
+use super::trigger::neo_oneshot_command;
+use super::util::{alert_html, AlertKind};
 use crate::commands::backup_store::{
     ago, client_name_ok, format_date_utc, format_utc, now, rescue, size, ClientReport, KeyInfo,
     Report, StoreConfig, CURRENT_SECS, RECENT_CONNECTION_SECS, STALE_SECS,
 };
-use crate::utils::command::{get_timestamp, output_checked, sudo_command};
+use crate::utils::bins;
+use crate::utils::command::{env_or, get_timestamp, output_checked, shell_quote};
 use crate::utils::locks::OpInfo;
-use crate::utils::ops::{OpStatus, OperationKind, OperationLog};
+use crate::utils::ops::{OperationKind, OperationLog};
 
-/// Header SWAG sets on the store's address.
 pub const SITE_HEADER: &str = "X-Neo-Site";
 const SITE: &str = "backup-store";
 const BASE: &str = "/backup-store/portal";
 /// The admin key's way to the rescue job (neo-web's RuntimeDirectory, 0700).
 const HANDOFF_DIR: &str = "/run/neo-web";
 const NEO_FLAKE: &str = "github:madebydamo/neo";
+const REPO_PLACEHOLDER: &str = "<your config repo>";
 
 pub fn routes() -> Vec<rocket::Route> {
     routes![portal, portal_client, portal_rescue, portal_not_found]
 }
 
-/// On the store's address: the portal and nothing else of the web UI.
 pub struct PortalSite;
 
 #[rocket::async_trait]
@@ -89,7 +81,6 @@ fn site_path(path: &str) -> Option<String> {
     Some(format!("{BASE}/not-found"))
 }
 
-/// Whether the request came in on the store's own address.
 pub struct OnStoreSite(bool);
 
 #[rocket::async_trait]
@@ -107,8 +98,8 @@ fn portal_not_found() -> Status {
     Status::NotFound
 }
 
-/// What the page may show: on the store's address without a login, only the
-/// general help (no client names, keys or sizes), and no rescue.
+/// On the store's address without a login: only the general help (no client names,
+/// keys or sizes), and no rescue.
 fn private_ok(site: &OnStoreSite, report: &Report) -> bool {
     !site.0 || report.store.login
 }
@@ -163,7 +154,7 @@ fn portal_client(name: &str, site: OnStoreSite) -> Option<Template> {
     let c = report.client(name)?;
     let t = now();
     let store_total = report.total_size_bytes();
-    let can_rescue = c.configured && rescue_allowed(&site, &report);
+    let can_rescue = c.configured && private_ok(&site, &report);
     let folder = c.folders.first().cloned().unwrap_or_else(|| ".".into());
     let store = StoreConfig::load().ok();
     let url = store
@@ -174,7 +165,7 @@ fn portal_client(name: &str, site: OnStoreSite) -> Option<Template> {
     let tunnel_down = tunnel_down();
     let rescue_off_reason = if !c.configured {
         "This server is no longer in the store's settings."
-    } else if !rescue_allowed(&site, &report) {
+    } else if !private_ok(&site, &report) {
         "Turn on the login of this page (Backup store → Require login) to restore from here."
     } else {
         ""
@@ -219,8 +210,7 @@ fn portal_client(name: &str, site: OnStoreSite) -> Option<Template> {
     ))
 }
 
-/// What the restore wizard (static/backup_store_wizard.js) works with, as JSON
-/// safe inside a `<script>` element.
+/// Data of static/backup_store_wizard.js, as JSON safe inside a `<script>` element.
 fn wizard_data(
     c: &ClientReport,
     store: Option<&StoreConfig>,
@@ -260,24 +250,16 @@ fn wizard_data(
     data.to_string().replace("</", "<\\/")
 }
 
-/// The way in over this server's normal SSH (docs/design/backup-store-ssh.md §3).
+/// docs/design/backup-store-ssh.md §3.
 fn command_ssh(c: &ClientReport) -> String {
-    let repo = if c.format == "zfs" {
-        format!(
-            " {}",
-            shell_arg(c.git_remote.as_deref().unwrap_or("<your config repo>"))
-        )
-    } else {
-        String::new()
-    };
+    let repo = zfs_repo(c).map(|r| format!(" {r}")).unwrap_or_default();
     format!(
         "nix run {NEO_FLAKE} -- restore{repo} \\\n  --from-store <your login to this server> --client {} \\\n  --host root@<new IP>",
         c.name
     )
 }
 
-/// Names people may reach this server by: its hostname, its addresses and its
-/// Tailscale name.
+/// Hostname, addresses and Tailscale name.
 fn server_names() -> Vec<String> {
     let mut names: Vec<String> = fs::read_to_string("/proc/sys/kernel/hostname")
         .ok()
@@ -332,10 +314,10 @@ fn addresses(ip_out: &str) -> Vec<String> {
 }
 
 fn web_port() -> String {
-    std::env::var("ROCKET_PORT").unwrap_or_else(|_| "8091".into())
+    env_or("ROCKET_PORT", "8091")
 }
 
-/// The store's HTTPS way (its WebSocket tunnel) is not running.
+/// The store's WebSocket tunnel is not running.
 fn tunnel_down() -> bool {
     std::process::Command::new("systemctl")
         .args(["is-active", "--quiet", "backup-store-tunnel"])
@@ -343,25 +325,39 @@ fn tunnel_down() -> bool {
         .is_ok_and(|s| !s.success())
 }
 
-/// Starting a rescue needs the portal's login on the store's address.
-fn rescue_allowed(site: &OnStoreSite, report: &Report) -> bool {
-    !site.0 || report.store.login
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ClientState {
+    Ok,
+    Late,
+    Stale,
+    None,
 }
 
-fn client_state(c: &ClientReport, t: i64) -> (&'static str, String) {
+impl ClientState {
+    fn as_str(self) -> &'static str {
+        match self {
+            ClientState::Ok => "ok",
+            ClientState::Late => "late",
+            ClientState::Stale => "stale",
+            ClientState::None => "none",
+        }
+    }
+}
+
+fn client_state(c: &ClientReport, t: i64) -> (ClientState, String) {
     match c.last_backup {
         None if c.versions == Some(0) || c.folders.is_empty() => {
-            ("none", "No backup yet".to_string())
+            (ClientState::None, "No backup yet".to_string())
         }
-        None => ("none", "Last backup unknown".to_string()),
+        None => (ClientState::None, "Last backup unknown".to_string()),
         Some(b) => {
             let age = t - b;
             let state = if age <= CURRENT_SECS {
-                "ok"
+                ClientState::Ok
             } else if age <= STALE_SECS {
-                "late"
+                ClientState::Late
             } else {
-                "stale"
+                ClientState::Stale
             };
             (state, format!("Backed up {}", ago(age)))
         }
@@ -413,9 +409,9 @@ fn store_view(report: &Report, t: i64, private: bool) -> Value {
         if c.configured {
             configured += 1;
             match client_state(c, t).0 {
-                "ok" => ok_count += 1,
-                "late" => late_count += 1,
-                _ => bad_count += 1,
+                ClientState::Ok => ok_count += 1,
+                ClientState::Late => late_count += 1,
+                ClientState::Stale | ClientState::None => bad_count += 1,
             }
         } else {
             removed += 1;
@@ -521,10 +517,10 @@ fn client_card(c: &ClientReport, t: i64, store_total: Option<u64>) -> Value {
         "name": c.name,
         "configured": c.configured,
         "format": format,
-        "state": state,
-        "state_ok": state == "ok",
-        "state_late": state == "late",
-        "state_bad": state == "stale" || state == "none",
+        "state": state.as_str(),
+        "state_ok": state == ClientState::Ok,
+        "state_late": state == ClientState::Late,
+        "state_bad": matches!(state, ClientState::Stale | ClientState::None),
         "state_label": label,
         "estimated": c.estimated && c.last_backup.is_some(),
         "last_backup_utc": c.last_backup.map(format_utc),
@@ -537,7 +533,6 @@ fn client_card(c: &ClientReport, t: i64, store_total: Option<u64>) -> Value {
         "last_connection": c.last_connection.map(|l| ago(t - l)),
         "last_connection_utc": c.last_connection.map(format_utc),
         "keys": c.keys,
-        // Encrypted clients: what each key may do (recipients.rs).
         "roles_known": c.keys.iter().any(|k| !k.role.is_empty()),
         "unlock_keys": keys_with(c, "unlock"),
         "server_keys": keys_with(c, "server"),
@@ -560,40 +555,34 @@ fn keys_with<'a>(c: &'a ClientReport, role: &str) -> Vec<&'a KeyInfo> {
     c.keys.iter().filter(|k| k.role == role).collect()
 }
 
-fn command_computer(c: &ClientReport, url: &str) -> String {
-    if c.format == "zfs" {
-        let repo = c.git_remote.as_deref().unwrap_or("<your config repo>");
-        return format!(
-            "nix run {NEO_FLAKE} -- restore {} \\\n  --host root@<new IP> --key ~/.ssh/id_ed25519",
-            shell_arg(repo)
-        );
+/// The config repo a ZFS restore starts from, quoted for the shown command; the
+/// placeholder stays unquoted: the reader replaces it.
+fn zfs_repo(c: &ClientReport) -> Option<String> {
+    (c.format == "zfs").then(|| match c.git_remote.as_deref() {
+        Some(r) => shell_quote(r),
+        None => REPO_PLACEHOLDER.to_string(),
+    })
+}
+
+/// The config repo (ZFS) or the backup URL.
+fn restore_source(c: &ClientReport, url: &str) -> String {
+    match zfs_repo(c) {
+        Some(repo) => format!(" {repo}"),
+        None => format!(" \\\n  --from-backup {url}"),
     }
-    format!("nix run {NEO_FLAKE} -- restore \\\n  --from-backup {url} \\\n  --host root@<new IP> --key ~/.ssh/id_ed25519")
+}
+
+fn command_computer(c: &ClientReport, url: &str) -> String {
+    let src = restore_source(c, url);
+    format!(
+        "nix run {NEO_FLAKE} -- restore{src} \\\n  --host root@<new IP> --key ~/.ssh/id_ed25519"
+    )
 }
 
 fn command_nixos(c: &ClientReport, url: &str) -> String {
     let nix = "nix --extra-experimental-features 'nix-command flakes'";
-    if c.format == "zfs" {
-        let repo = c.git_remote.as_deref().unwrap_or("<your config repo>");
-        return format!(
-            "{nix} run {NEO_FLAKE} -- restore {} \\\n  --key /root/admin_key --shred-key",
-            shell_arg(repo)
-        );
-    }
-    format!("{nix} run {NEO_FLAKE} -- restore \\\n  --from-backup {url} \\\n  --key /root/admin_key --shred-key")
-}
-
-/// Quote for the shown command when the value needs it. A placeholder such as
-/// `<your config repo>` stays as it is: the reader replaces it.
-fn shell_arg(s: &str) -> String {
-    let plain = s
-        .chars()
-        .all(|c| c.is_ascii_alphanumeric() || "@%+=:,./-_~".contains(c));
-    if plain || (s.starts_with('<') && s.ends_with('>')) {
-        s.to_string()
-    } else {
-        format!("'{}'", s.replace('\'', r"'\''"))
-    }
+    let src = restore_source(c, url);
+    format!("{nix} run {NEO_FLAKE} -- restore{src} \\\n  --key /root/admin_key --shred-key")
 }
 
 #[derive(FromForm)]
@@ -605,7 +594,6 @@ struct RescueForm {
     passphrase: Option<String>,
     /// "check" or "restore".
     action: String,
-    /// The client's name, typed to confirm a restore.
     confirm: Option<String>,
 }
 
@@ -620,7 +608,7 @@ fn portal_rescue(name: &str, site: OnStoreSite, form: Form<RescueForm>) -> RawHt
 
 fn start_rescue(name: &str, site: &OnStoreSite, form: &RescueForm) -> Result<String, String> {
     let report = load()?;
-    if !rescue_allowed(site, &report) {
+    if !private_ok(site, &report) {
         return Err("Restoring from here needs the login of this page.".into());
     }
     let store = StoreConfig::load().map_err(|e| format!("{e:#}"))?;
@@ -697,14 +685,12 @@ fn start_rescue(name: &str, site: &OnStoreSite, form: &RescueForm) -> Result<Str
     if check {
         args.push("--check".into());
     }
-    if let Err(e) = spawn_rescue(name, &suffix, &args) {
+    if let Err(e) = output_checked(&mut rescue_command(name, &suffix, &args), "systemd-run") {
         shred(&key_file);
         if let Some(p) = &pass_file {
             shred(p);
         }
-        let msg = format!("{e:#}");
-        append_log(&log_path(op.id()), &msg);
-        op.write_state(OpStatus::Failed, "start", Some(&msg), None);
+        op.fail("start", &format!("{e:#}"));
     }
     let note = if check {
         "The check boots the new machine into the NixOS installer and changes nothing on its disk. You may close this page."
@@ -715,34 +701,26 @@ fn start_rescue(name: &str, site: &OnStoreSite, form: &RescueForm) -> Result<Str
 }
 
 /// The job as root in its own unit, with a private RuntimeDirectory for the keys.
-fn spawn_rescue(name: &str, suffix: &str, args: &[String]) -> anyhow::Result<()> {
-    let unit = format!("neo-rescue-{name}-{suffix}.service");
-    let mut cmd = sudo_command();
-    cmd.args([
-        "systemd-run",
-        "--collect",
-        "--no-ask-password",
-        "--no-block",
-        "--unit",
-        &unit,
-        "--service-type=oneshot",
-        "-p",
-        &format!("RuntimeDirectory=neo-rescue-{suffix}"),
-        "-p",
-        "RuntimeDirectoryMode=0700",
-        "-p",
-        &format!("Description=Neo rescue of {name}"),
-        "-E",
-        "HOME=/root",
-        "-E",
-        &format!("NIX_BINARY_PATH={}", util::nix_bin()),
-        "-E",
-        "PATH=/run/current-system/sw/bin:/usr/bin:/bin",
-        &util::neo_bin(),
-    ]);
-    cmd.args(args);
-    output_checked(&mut cmd, "systemd-run")?;
-    Ok(())
+fn rescue_command(name: &str, suffix: &str, args: &[String]) -> Command {
+    let options = [
+        "-p".to_string(),
+        format!("RuntimeDirectory=neo-rescue-{suffix}"),
+        "-p".into(),
+        "RuntimeDirectoryMode=0700".into(),
+        "-p".into(),
+        format!("Description=Neo rescue of {name}"),
+        "-E".into(),
+        "HOME=/root".into(),
+        "-E".into(),
+        format!("NIX_BINARY_PATH={}", bins::nix()),
+        "-E".into(),
+        "PATH=/run/current-system/sw/bin:/usr/bin:/bin".into(),
+    ];
+    neo_oneshot_command(
+        &format!("neo-rescue-{name}-{suffix}.service"),
+        &options,
+        args,
+    )
 }
 
 /// `root@host` or `root@host:port`, nothing a shell or ssh would read as more.
@@ -1070,6 +1048,61 @@ mod tests {
         assert_eq!(v["client"], "x</script><b>");
         assert_eq!(v["tunnelDown"], true);
         assert_eq!(v["canRescue"], false);
+    }
+
+    #[test]
+    fn rescue_command_line() {
+        let cmd = rescue_command(
+            "brugg",
+            "20261205-120000",
+            &["backup-store".into(), "rescue".into(), "brugg".into()],
+        );
+        let got: Vec<String> = std::iter::once(cmd.get_program())
+            .chain(cmd.get_args())
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let want: Vec<String> = [
+            bins::sudo().as_str(),
+            "-n",
+            "systemd-run",
+            "--collect",
+            "--no-ask-password",
+            "--no-block",
+            "--unit",
+            "neo-rescue-brugg-20261205-120000.service",
+            "--service-type=oneshot",
+            "-p",
+            "RuntimeDirectory=neo-rescue-20261205-120000",
+            "-p",
+            "RuntimeDirectoryMode=0700",
+            "-p",
+            "Description=Neo rescue of brugg",
+            "-E",
+            "HOME=/root",
+            "-E",
+            &format!("NIX_BINARY_PATH={}", bins::nix()),
+            "-E",
+            "PATH=/run/current-system/sw/bin:/usr/bin:/bin",
+            &crate::commands::web::util::neo_bin(),
+            "backup-store",
+            "rescue",
+            "brugg",
+        ]
+        .map(String::from)
+        .into();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn zfs_commands_quote_the_repo() {
+        let mut c = ClientReport {
+            name: "brugg".into(),
+            format: "zfs".into(),
+            ..Default::default()
+        };
+        assert!(command_ssh(&c).contains("restore <your config repo> \\\n"));
+        c.git_remote = Some("/srv/my conf".into());
+        assert!(command_nixos(&c, "").contains("restore '/srv/my conf' \\\n  --key"));
     }
 
     #[test]
