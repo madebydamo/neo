@@ -25,6 +25,17 @@
   var esc = NeoUtil.esc;
 
   var RESUME_KEY = 'neo.opMonitor';
+  var CONN_LABELS = { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…', done: '' };
+
+  function connLabel(state) {
+    return CONN_LABELS[state] || '';
+  }
+
+  /** Dialog heading: title, then a faint subtitle. */
+  function setHeading(h, title, subtitle) {
+    h.textContent = title;
+    if (subtitle) h.append(' ', NeoUtil.h('span', { class: 'font-normal text-sm opacity-50', text: subtitle }));
+  }
   var BACKOFF_MS = [300, 700, 1500, 2500, 4000];
   /** Output kept in the DOM; older text is dropped from the top. */
   var MAX_CHARS = 1500000;
@@ -278,15 +289,12 @@
   Monitor.prototype.setTitle = function () {
     var dlg = this.el.closest ? this.el.closest('dialog') : null;
     var h = dlg && dlg.querySelector('#changes-modal-title');
-    if (!h) return;
-    h.innerHTML = esc(this.title) +
-      (this.subtitle ? ' <span class="font-normal text-sm opacity-50">' + esc(this.subtitle) + '</span>' : '');
+    if (h) setHeading(h, this.title, this.subtitle);
   };
 
   Monitor.prototype.setConn = function (s) {
-    var labels = { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…', done: '' };
     this.connEl.setAttribute('data-conn', s);
-    this.connEl.textContent = labels[s] || '';
+    this.connEl.textContent = connLabel(s);
     this.connEl.title = s === 'reconnecting'
       ? 'Connection to the web UI lost (it restarts during a switch). The operation keeps running; output resumes automatically.'
       : '';
@@ -520,12 +528,12 @@
     win.addEventListener('online', function () { live.forEach(function (m) { m.poke(); }); });
   }
 
-  /** Show the shared dialog under `title`, optionally with new body content. */
-  function openChanges(title, html) {
+  /** Show the shared dialog under `title` (and a faint subtitle), optionally with new body content. */
+  function openChanges(title, html, subtitle) {
     var modal = document.getElementById('changes-modal');
     if (!modal) return;
     var heading = modal.querySelector('h3');
-    if (heading) heading.textContent = title;
+    if (heading) setHeading(heading, title, subtitle);
     if (html !== undefined) {
       var body = document.getElementById('changes-body');
       if (body) {
@@ -573,6 +581,7 @@
     autostart: autostart,
     resume: resume,
     openChanges: openChanges,
+    connLabel: connLabel,
     changesAfterRequest: changesAfterRequest,
     Monitor: Monitor,
   };

@@ -99,15 +99,8 @@ document.addEventListener('change', function (e) {
 // and loads the URL into it.
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('[data-neo-changes-open]');
-  var m = b && document.getElementById('changes-modal');
-  if (!m) return;
-  var t = m.querySelector('#changes-modal-title') || m.querySelector('h3');
-  if (t) {
-    t.textContent = b.getAttribute('data-neo-changes-title') || '';
-    var time = b.getAttribute('data-neo-changes-time');
-    if (time) t.append(' ', NeoUtil.h('span', { class: 'font-normal text-sm opacity-50', text: time }));
-  }
-  m.showModal();
+  if (!b || !document.getElementById('changes-modal')) return;
+  NeoOpMonitor.openChanges(b.getAttribute('data-neo-changes-title') || '', undefined, b.getAttribute('data-neo-changes-time'));
   htmx.ajax('GET', b.getAttribute('data-neo-changes-open'), { target: '#changes-body', swap: 'innerHTML' });
 });
 
@@ -120,9 +113,8 @@ document.addEventListener('click', function (e) {
   function setLogConn(state) {
     var el = document.getElementById('log-conn');
     if (!el) return;
-    var labels = { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…' };
     el.setAttribute('data-conn', state);
-    el.textContent = labels[state] || '';
+    el.textContent = NeoOpMonitor.connLabel(state);
   }
 
   function ensureUnitLogsPane() {
