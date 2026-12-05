@@ -1,7 +1,4 @@
-# VM-specific hardware and virtualisation configuration.
-# Stored under devices (not flake.modules.nixos) so it is NOT auto-included.
-# Only configurations that explicitly import this module (e.g. QEMU via
-# configurations.nixos.homeserver or nixosModules.vm) get these settings.
+# The dev VM (devices.vm, nixosModules.vm): not auto-included, only configurations that import it.
 {
   config,
   self,

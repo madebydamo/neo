@@ -1,14 +1,5 @@
-# Host directories a container needs (its appdata and subfolders), created when
-# missing at the start of the container's unit, before anything else the
-# service puts in that preStart (only the network check of docker-network.nix
-# runs earlier). Owner neo uid:gid and mode 0755 unless an entry says otherwise
-# (lib.neo.mkEnsureDirs). Lists for one container from several modules add up.
-#
-#   neo.core.containerDirs.<container> = [
-#     appdata
-#     "${appdata}/data"
-#     { dirPath = "${appdata}/db"; user = "999"; group = "999"; }
-#   ];
+# Host directories a container needs, created at the start of its unit (after the network check
+# only). Owner neo uid:gid, mode 0755 unless an entry says otherwise; lists from several modules add up.
 {...}: {
   flake.modules.nixos.core-container-dirs = {
     config,

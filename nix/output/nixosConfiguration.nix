@@ -1,8 +1,4 @@
-# Provides the NixOS configuration machinery:
-# - configurations.nixos option for declaring NixOS configs from any top-level module
-# - Auto-injects all flake.modules.nixos.* into every NixOS configuration
-# - Exports nixosModules.default so other flakes can import all services
-# - devices option for device-specific modules (not auto-included)
+# configurations.nixos (every flake.modules.nixos.* included), nixosModules.default, devices.
 {
   lib,
   config,
@@ -30,7 +26,6 @@ in {
       description = "NixOS configurations to build. All flake.modules.nixos.* are auto-included.";
     };
 
-    # Device-specific NixOS modules, not auto-included in configurations.
     devices = lib.mkOption {
       type = lib.types.attrsOf lib.types.deferredModule;
       default = {};

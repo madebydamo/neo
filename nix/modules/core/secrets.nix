@@ -1,32 +1,4 @@
-# Runtime secret files (docs/design/secrets.md, lib in nix/lib/secrets.nix).
-#
-#   /run/neo-secrets/raw/<path>        raw values from an encrypted backend, root 0400
-#   /run/neo-secrets/rendered/<name>   templates with placeholders filled in, per-template owner/mode
-#
-# Every switch and boot re-renders all templates (activation snippet). A
-# template whose placeholder has no raw value fails the activation and names
-# the setting, instead of starting a service with a literal placeholder.
-#
-# Encrypted config (backend sops, secrets.sops.yaml): before rendering, the
-# file is decrypted with the SSH host key (identityFile) into raw/. The
-# `neo-secrets-root` helper (sudo for neo-web) decrypts the same way and escrows
-# the host key for admins (identity.sops.yaml).
-#
-# Restarts: a template whose rendered content changed queues its restartUnits
-# in /run/nixos/activation-restart-list (switch-to-configuration restarts them)
-# and its reloadUnits in activation-reload-list. On an unencrypted config the
-# store source (holding the value) is also a restartTrigger (reloadTrigger);
-# with sops it only holds placeholders.
-#
-# Generated secrets (neo.core.secrets.generated.<name>): random keys the
-# machine makes itself and the operator never sees, kept in
-# /var/lib/neo/secrets-generated/<name> and copied to raw/generated/<name> on
-# every activation, so @NEO_SECRET:generated/<name>@ works like a setting with
-# both backends. Losing the file yields a new key; every consumer is a template
-# and gets re-rendered (and restarted) with it.
-#
-# Leak guard: a placeholder in a container or unit environment, or in an
-# /etc text file, is a build error. Those paths never get rendered.
+# Runtime secret files and the activation renderer (docs/design/secrets.md).
 {...}: {
   flake.modules.nixos.core-secrets = {
     config,

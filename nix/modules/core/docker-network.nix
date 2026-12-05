@@ -1,32 +1,6 @@
 # Docker networks for the apps (docs/design/network-isolation.md).
-#
-# `app-<service>`: one per service (`lib.neo.docker.serviceNetwork`). Only that
-# service's containers, SWAG (when the service has a site) and gluetun (when
-# it is routed through the VPN) are on it, so apps cannot reach each other.
-#
-# `link-<name>`: a few containers of different services that must talk inside
-# Docker (`lib.neo.docker.mkLink`).
-#
-# `internal`: the shared network of plugins written before per-service
-# networks. SWAG is on it; everything on it reaches everything else on it.
-# Kept as is so those plugins keep working.
-#
-# `neo-host`: the only bridge from which the host accepts connections (its
-# own services: neo web, Hermes, Vikunja, …). Fixed bridge name and subnet;
-# SWAG and Grafana (alerts to Hermes) join it (`lib.neo.docker.mkHostAccess`).
-# Any other container gets no answer from host ports.
-#
-# `swag-ipv6`: IPv6 only, SWAG alone. Without an IPv6 network Docker hands an
-# IPv6 connection to a published port to its userland proxy, which reconnects
-# over IPv4 from the gateway: SWAG saw every IPv6 visitor as 172.18.0.1, a
-# "Home network" address. With an IPv6 endpoint Docker forwards the connection
-# and keeps its source address. The apps stay on IPv4: most listen on IPv4 only,
-# and an IPv6 address in Docker's DNS would send their clients there first.
-#
-# Every network a container names is created here (`neo.core.docker.networks`
-# is filled from the containers), labelled neo.managed=1. Managed networks no
-# one declares any more are removed once no container uses them, so a disabled
-# service leaves no network behind.
+# swag-ipv6 (IPv6 only, SWAG alone): without it Docker's userland proxy hands IPv6 visitors
+# to SWAG over IPv4 from the gateway, a home network address. The apps stay on IPv4.
 {...}: {
   flake.modules.nixos.docker-network = {
     config,
@@ -131,12 +105,8 @@
         (lib.mapAttrs (_: service: {
           networks = lib.mkOverride docker.serviceNetworkPriority [(docker.serviceNetwork service)];
         }) (docker.unitContainers config))
-        # A link (mkLink) or host access (mkHostAccess) adds a network at
-        # normal priority, which would replace the default above: the
-        # container would lose its service network and the other containers
-        # of its service (issue #30, a plugin's link to immich-server). So the
-        # service network comes with them, first. A module that names it too
-        # is fine: oci-containers passes each network once.
+        # A link or host access adds a network at normal priority, which would replace the default
+        # above and take the container off its service network: so the service network comes first.
         (lib.mapAttrs (_: service: {
             networks = lib.mkBefore [(docker.serviceNetwork service)];
           }) (lib.filterAttrs (c: _: !(lib.elem c routed) && lib.elem c (lib.concatLists (lib.attrValues cfg.links) ++ cfg.hostAccess))
@@ -214,16 +184,8 @@
             };
           };
         }
-        # Wants, not Requires: a restart of this unit (a new script) must not
-        # restart every container.
-        #
-        # partOf docker: the units only Require docker.service, so a restart of
-        # Docker stopped every app and left it stopped. Now they restart with it.
-        #
-        # preStart: a container whose network is missing (Docker restarted
-        # under a switch, a race with this unit) fails with "network … not
-        # found" until systemd gives up. Each one checks its own networks right
-        # before `docker run` and creates missing ones (locked, the same script).
+        # Wants, not Requires: a new script must not restart every container. partOf docker: they
+        # restart with Docker. preStart: a missing network would fail the start, so create it (locked).
         (lib.mapAttrs' (
             _: container:
               lib.nameValuePair container.serviceName {

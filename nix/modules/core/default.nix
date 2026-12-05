@@ -1,4 +1,3 @@
-# Core NixOS configuration: openssh, users, activation scripts, timezone, stateVersion.
 {...}: {
   flake.modules.nixos.core = {
     config,
@@ -6,12 +5,7 @@
     pkgs,
     ...
   }: {
-    # Each docker-<c>.service runs `docker run` attached, so its unit journal
-    # already has every container line with the level the app logged. The
-    # NixOS default `journald` driver made dockerd write each line a second
-    # time (unit docker.service, CONTAINER_NAME, priority err for stderr):
-    # half the journal, and `journalctl -p err` full of ordinary output.
-    # `local` keeps `docker logs` working (rotated, compressed, gone with --rm).
+    # `local`, not journald: each docker-<c> unit already journals the output (journald logged it twice).
     imports = [
       {
         options.virtualisation.oci-containers.containers = lib.mkOption {
@@ -22,8 +16,6 @@
       }
     ];
 
-    # Keys-only when neo.core.ssh.authorizedKeys is non-empty (settings.toml).
-    # Empty keys → password auth kept so first-boot / recovery is not locked out.
     services.openssh = let
       hasKeys = config.neo.core.ssh.authorizedKeys != [];
     in {

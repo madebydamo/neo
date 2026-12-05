@@ -1,4 +1,3 @@
-# Global neo options (volumes, uid, gid, ssh, timezone, hostname, hashedLinuxPassword, nix build limits under core).
 {...}: {
   flake.modules.nixos.core-options = {
     config,
@@ -32,8 +31,6 @@
           icon = ui.icons.folder;
           rank = 30;
         };
-        # Expert settings: user/group IDs, Nix build limits and remote
-        # builders, git host key options.
         advanced = ui.mkGroup {
           id = "advanced";
           label = "Advanced";
@@ -201,7 +198,6 @@
         ui = labelled group.advanced "Time servers";
       };
 
-      # zramSwap: compressed swap in RAM.
       options.neo.core.zramSwap.enabled = mkEnableOption "compressed memory swap, which helps the server cope when memory runs low. Recommended with 8 GB of RAM or less" {
         rank = 35;
         ui = ui.mkUi {label = "Compressed memory swap";};

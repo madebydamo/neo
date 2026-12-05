@@ -1,41 +1,7 @@
-# Shared policy for every OCI container unit.
-#
-# Host DNS. Every container snapshots host DNS at start and then keeps that copy.
-#
-# Docker writes /etc/resolv.conf from the host file when the container is
-# created. On bridge networks it then points the container at 127.0.0.11 and
-# stores the host nameservers as the embedded resolver's upstreams (forwarding
-# host loopback upstreams such as 127.0.0.153 from the host namespace). That
-# rewrite does not update the file hash, so Docker treats the file as
-# user-modified and will not pick up a later change to the host file.
-#
-# Host-network containers (`networks = ["host"]`, e.g. Alloy, Beszel agent)
-# have no 127.0.0.11 embedded resolver, and Docker still runs FilterResolvDNS
-# on the host file: non-loopback nameservers (DHCP, Tailscale 100.100.100.100)
-# are copied, while loopback nameservers (127.0.0.0/8, including NetBird's
-# 127.0.0.153) are stripped and replaced with 8.8.8.8 / 8.8.4.4. When NetBird
-# owns host DNS, we pass `--dns=<resolver>` explicitly to host-network
-# containers so Docker keeps NetBird's resolver instead of falling back to
-# public DNS — also on the netbird-server host where neo-host-dns skips wt0.
-#
-# Tailscale accept-dns and NetBird DNS install those nameservers through
-# resolvconf after network-online. Until then the host file is only "options
-# edns0" or the DHCP resolver. Containers started in that window (Jellyfin on
-# the host network, and any other local container) never learn a nameserver,
-# or never learn the private names.
-#
-# neo-host-dns blocks OCI container start until the host file has a nameserver.
-# The same wait runs before every container start, so a later restart cannot
-# snapshot a hole while resolvconf is rewriting the file. With Tailscale
-# accept-dns or NetBird DNS, the wait also requires that client's resolvconf
-# registration (key `tailscale` or `wt0`), so the snapshot is its resolver. Not
-# on the machine that hosts the NetBird network: its client connects only after
-# SWAG and the control plane run. No DNS option is exposed: local containers
-# use the host resolver.
-#
-# Stop. `docker stop` delivers SIGTERM. A container that does not exit 0 makes
-# `docker run` return 143, and systemd records the stop as failure. 143 is
-# SIGTERM, so it counts as a clean stop. Other crashes still restart.
+# Shared policy for every OCI container unit. Containers snapshot host DNS at start, so
+# neo-host-dns makes every start wait for a nameserver (and the Tailscale/NetBird resolvconf key
+# when that client owns DNS; not on the NetBird server host, whose client connects late).
+# Docker swaps loopback nameservers of host-network containers for 8.8.8.8: they get --dns.
 {lib, ...}: let
   # Plain nixpkgs lib in the check below, so not lib.neo.
   inherit ((import ../../lib/dns.nix {inherit lib;}).libExtensions.dns.neo) netbirdDnsActive;
@@ -112,10 +78,7 @@
               wants = ["neo-host-dns.service"];
               serviceConfig = {
                 ExecStartPre = [waitScript];
-                # `docker stop` delivers SIGTERM. A container that does not exit 0
-                # (selenium, supervisord) makes `docker run` return 143, and systemd
-                # records the stop as failure even though the container is gone.
-                # 143 is SIGTERM, so this is a clean stop. Other crashes still restart.
+                # docker stop sends SIGTERM; exit 143 is a clean stop, other crashes still restart.
                 SuccessExitStatus = "143";
               };
             }

@@ -1,7 +1,4 @@
-# flake-file dendritic/basic.nix mkDefaults flake-file.inputs.flake-file.url
-# (github:vic/flake-file until eccac77, then github:denful/flake-file).
-# Re-declaring that option at the same priority conflicts after flake update.
-# Templates must leave the URL to dendritic so write-flake tracks upstream.
+# Templates leave flake-file.url to dendritic (it mkDefaults it; setting it again conflicts).
 {...}: {
   perSystem = {pkgs, ...}: {
     checks.template-flake-file-url = pkgs.runCommand "template-flake-file-url" {} ''

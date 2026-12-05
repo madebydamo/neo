@@ -1,22 +1,4 @@
-# App metrics and dashboards: neo.monitoring.apps.<service>.
-#
-# Any service or plugin declares the Prometheus endpoints it exports, the
-# Grafana dashboards that show them and alert rules, next to its own code:
-#
-#   neo.monitoring.apps.immich = {
-#     metrics.api = { container = "immich-server"; port = 8081; };
-#     dashboards.overview = {
-#       title = "Immich";
-#       panels = with lib.neo.grafana; [ (timeseries { … }) ];
-#     };
-#   };
-#
-# Only entries whose service is enabled on this machine count. The monitoring
-# agent here scrapes the endpoints (labels service, scrape, host) and sends
-# the dashboards and alert rules to the Monitoring server, which shows them
-# read-only in the "Apps" folder. So a dashboard reaches the server even when only another
-# machine has the service or plugin; it updates whenever that machine's
-# configuration changes. Design: docs/design/monitoring.md.
+# App metrics, dashboards and alert rules: neo.monitoring.apps.<service> (docs/design/monitoring.md).
 {...}: {
   flake.modules.nixos.monitoring-apps = {
     config,

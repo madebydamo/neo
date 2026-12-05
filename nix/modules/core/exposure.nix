@@ -1,13 +1,5 @@
-# Everything that is reachable from outside this server, for the Access page
-# (docs/design/access-and-defaults.md): apps behind SWAG with where they open
-# from and how people log in, every open port with what protects it, and the
-# logins of the server itself (SSH keys, console password, login page users).
-#
-# Ports are discovered from the evaluated system (NixOS firewall, per-interface
-# rules and published Docker ports not bound to loopback) and described by the
-# module that opens them in neo.exposure.ports. The flake check
-# exposure-complete fails on an open port that no module describes, so the page
-# never hides one.
+# What is reachable from outside, for the Access page. The check exposure-complete fails on an
+# open port no module describes in neo.exposure.ports, so the page never hides one.
 {...}: {
   flake.modules.nixos.exposure = {
     config,
@@ -22,7 +14,6 @@
     tinyauth = services.tinyauth or {};
     domain = services.swag.domain or null;
 
-    # --- Discovered ports -------------------------------------------------
     expand = proto: iface: ports: ranges:
       map (port: {
         inherit proto port iface;
@@ -137,7 +128,6 @@
       })
       discovered;
 
-    # --- Apps -------------------------------------------------------------
     subOptions = lib.neo.serviceSubOptions options;
     inheritsFrom = o: (o.inherits or {}).path or null;
 

@@ -1,36 +1,5 @@
-# Images built with Nix, one per container (docs/design/nix-images.md).
-#
-#   neo.core.containerImages.<container> = nix2container.buildImage {
-#     name = plugin.name "<service>";   # the Docker repository
-#     …
-#   };
-#
-# Set it inside `mkIf cfg.enabled`, next to the container, like
-# neo.core.containerDirs. Neo then sets the container's `image` to
-# "<name>:<tag>" (the tag is the image's content hash) and `pull = "never"`.
-# The container does not set `image` itself; mkContainerDefinitions lists it
-# with `null` (a unit, no image setting).
-#
-# For every such container, Neo:
-#
-# - loads the image in the container's preStart (neo-image-load), from the
-#   same generation as the container, under one lock per image name. Every
-#   start retries a failed load; nothing depends on unit ordering (card #132:
-#   a separate loader unit could stay active on the old generation's script);
-# - copies new images before the switch stops anything, in a pre-switch check
-#   (neo-image-preload), so the old containers run during the copy. It never
-#   fails the switch;
-# - sets stopIfChanged = false: a changed container is restarted after the
-#   activation instead of being stopped before it, so it is down only for its
-#   own stop and start;
-# - removes the other tags of each image name once the switch has restarted
-#   the containers (neo-image-cleanup). Loads never remove anything.
-#
-# Containers that share one image are loaded once. One image name in one
-# system is one image: two different images under one name are an error.
-#
-# nix2container comes from Neo's own pin, as the module argument
-# `nix2container` (and the perSystem argument of flakeModules.plugin).
+# Images built with Nix, one per container (docs/design/nix-images.md): loaded in the container's
+# preStart (no loader unit to go stale), preloaded before a switch, old tags removed after it.
 {inputs, ...}: {
   flake.modules.nixos.core-images = {
     config,

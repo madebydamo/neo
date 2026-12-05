@@ -1,11 +1,3 @@
-# Disko options for declarative disk setup.
-# mainDisk: 1M BIOS boot partition + 1G ESP (/boot) + the system, bootable on
-# both UEFI and BIOS firmware (see boot-install.sh). The system is either
-#   zfs:  a ZFS pool (root + Neo data); the root dataset (/) has no snapshots,
-#         the neo dataset at neo.core.volumes.root has snapshots;
-#   ext4: one ext4 filesystem for / (Neo data is a plain folder, no snapshots).
-# Additional disks get one filesystem each of the same kind (ZFS: an
-# independent pool, snapshots disabled).
 {...}: {
   flake.modules.nixos.disko-options = {lib, ...}:
     with lib;

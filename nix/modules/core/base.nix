@@ -1,4 +1,3 @@
-# Base system configuration: bootloader, networking, i18n, users (admin), nix settings.
 {...}: {
   flake.nixosModules.base = {
     config,
@@ -18,9 +17,7 @@
       comment = "homeserver@${cfg.hostname}";
       requireDir = "/home/homeserver";
     };
-    # Active remote builders ordered by weight (highest speedFactor first,
-    # tie-breaking by name) so /etc/nix/machines is deterministic and prefers
-    # higher-weight machines.
+    # Highest speedFactor first, then by name: /etc/nix/machines stays deterministic.
     activeBuilders =
       lib.sort (a: b:
         if a.value.speedFactor != b.value.speedFactor
