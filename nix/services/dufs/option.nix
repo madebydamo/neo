@@ -59,7 +59,6 @@
             // lib.neo.mkAdditionalMountPoints {
               rank = 20;
               app = "Dufs";
-              example = "/data/Holiday photos";
               description = "More folders from your server to show in Dufs, next to Media and Documents.";
             }
             // lib.neo.mkReverseProxyOptions {

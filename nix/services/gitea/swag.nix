@@ -11,7 +11,6 @@
       inherit config cfg;
       upstream = "gitea";
       port = cfg.port;
-      maxBodySize = "0";
       auth = false;
     });
   };

@@ -12,6 +12,12 @@
           options =
             {
               enabled = mkEnableOption "A file manager in your browser to upload, preview, rename and share your server's files" {rank = 0;};
+              port = mkOption {
+                type = types.port;
+                internal = true;
+                default = 8080;
+                description = "Internal port Filebrowser listens on";
+              };
             }
             # Entries bind-mount localPath (host) at containerPath (inside the
             # container); media, documents and appdata are under /srv by default.
@@ -21,7 +27,7 @@
               example = "/srv/Holiday photos";
               description = "More folders from your server to show in Filebrowser, next to Media, Documents and app data.";
             }
-            // neo.mkReverseProxyOptions {
+            // lib.neo.mkReverseProxyOptions {
               subdomain = "filebrowser";
               auth.publicPaths = [
                 "^/share/"

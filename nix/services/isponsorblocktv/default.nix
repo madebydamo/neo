@@ -12,7 +12,7 @@
       cfg = config.neo.services.isponsorblocktv;
       dataDir = cfg.appdata;
       image = cfg.containers.isponsorblocktv;
-      setupPort = 7681;
+      setupPort = cfg.port;
       setupContainerName = "isponsorblocktv-setup";
       cleanupScript = pkgs.writeShellScript "isponsorblocktv-setup-cleanup" ''
         ${pkgs.docker}/bin/docker rm -f ${setupContainerName} 2>/dev/null || true

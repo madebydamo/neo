@@ -20,7 +20,7 @@
               lib.neo.linuxserverEnv config
               // {
                 PLAYWRIGHT_DRIVER_URL = "ws://changedetection-webengine:4444";
-                ALLOW_IANA_RESTRICTED_ADDRESSES = toString true;
+                ALLOW_IANA_RESTRICTED_ADDRESSES = "1";
               };
             volumes = [
               "${appdata}:/datastore"

@@ -8,7 +8,7 @@
     with lib; let
       cfg = config.neo.services.filebrowser;
       settingsJson = builtins.toJSON {
-        port = 8080;
+        inherit (cfg) port;
         baseURL = "";
         address = "0.0.0.0";
         log = "stdout";
@@ -25,7 +25,6 @@
         systemd.services.docker-filebrowser.preStart = lib.neo.mkActivationScriptForFile config {
           filePath = "${cfg.appdata}/config/settings.json";
           content = settingsJson;
-          mode = "0644";
         };
 
         virtualisation.oci-containers.containers.filebrowser = {

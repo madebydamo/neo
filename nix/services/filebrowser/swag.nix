@@ -10,7 +10,7 @@
     config.neo.services.filebrowser.proxyConf = lib.mkDefault (lib.neo.mkSubdomainProxyConf {
       inherit config cfg;
       upstream = "filebrowser";
-      port = 8080;
+      port = cfg.port;
     });
   };
 }

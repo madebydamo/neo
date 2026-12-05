@@ -12,6 +12,12 @@
           options =
             {
               enabled = mkEnableOption "Automatic skipping of sponsor segments and ads in YouTube on your TV" {rank = 0;};
+              port = mkOption {
+                type = types.port;
+                internal = true;
+                default = 7681;
+                description = "Port of the setup terminal (ttyd) on the host's loopback";
+              };
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "isponsorblocktv";

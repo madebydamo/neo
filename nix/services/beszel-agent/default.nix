@@ -3,7 +3,6 @@
   flake.modules.nixos.beszel-agent = {
     config,
     lib,
-    pkgs,
     ...
   }:
     with lib; let

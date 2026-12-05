@@ -11,7 +11,7 @@
   in {
     config.neo.services.isponsorblocktv.proxyConf = lib.mkDefault (lib.neo.mkSubdomainProxyConf {
       inherit config cfg;
-      proxyPass = "http://host.docker.internal:7681";
+      proxyPass = "http://host.docker.internal:${toString cfg.port}";
       maxBodySize = null;
     });
   };
