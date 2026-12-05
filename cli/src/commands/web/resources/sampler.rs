@@ -212,10 +212,6 @@ impl std::fmt::Debug for ResourceSampler {
 }
 
 impl ResourceSampler {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     pub async fn snapshot(&self) -> Snapshot {
         let mut st = self.state.lock().await;
         if let Some((at, snap)) = &st.cached {
@@ -464,7 +460,7 @@ mod tests {
 
     #[tokio::test]
     async fn sampler_reads_real_proc_without_panicking() {
-        let sampler = ResourceSampler::new();
+        let sampler = ResourceSampler::default();
         let first = sampler.snapshot().await;
         let second = sampler.snapshot().await;
         // No disk assertion: a sandboxed runner's root may be overlayfs.

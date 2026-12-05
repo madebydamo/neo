@@ -77,7 +77,7 @@ pub fn web(settings_path: PathBuf, nix_cmd: &str, config_path: &str) -> Result<(
             pulls_in_flight: Default::default(),
             clear_appdata_in_flight: Default::default(),
             unit_status: Default::default(),
-            resources: Arc::new(resources::ResourceSampler::new()),
+            resources: Arc::new(resources::ResourceSampler::default()),
         });
         eprintln!(
             "web: config dir {} settings {:?}",

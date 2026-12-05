@@ -134,18 +134,11 @@ fn can_generate(secret: bool, helper: Option<&OptionHelper>) -> bool {
     secret && helper.is_some_and(|h| h.kind == "button" && h.inputs.is_empty())
 }
 
-fn strip_null(t: &OptionType) -> &OptionType {
-    match (t.kind.as_str(), t.elem.as_deref()) {
-        ("nullOr", Some(e)) => strip_null(e),
-        _ => t,
-    }
-}
-
 /// The shape without values, so the assistant can address a field.
 fn entry_fields(t: &OptionType) -> Option<Vec<Value>> {
-    let t = strip_null(t);
+    let t = t.non_null();
     let t = if t.kind == "attrsOf" {
-        strip_null(t.elem.as_deref()?)
+        t.elem.as_deref()?.non_null()
     } else {
         t
     };
@@ -177,7 +170,7 @@ pub(crate) fn describe(prefix: &str, o: &OptionSchema) -> Value {
         "secret": o.secret,
         "generate": can_generate(o.secret, o.helper.as_ref()),
     });
-    if strip_null(&o.r#type).kind == "attrsOf" {
+    if o.r#type.non_null().kind == "attrsOf" {
         let keys: Vec<&String> = o
             .current
             .as_ref()

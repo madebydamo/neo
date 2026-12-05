@@ -197,6 +197,16 @@ pub struct OptionType {
     pub choices: Option<Vec<ChoiceItem>>,
 }
 
+impl OptionType {
+    /// The type inside any `nullOr` wrappers.
+    pub fn non_null(&self) -> &OptionType {
+        match (self.kind.as_str(), self.elem.as_deref()) {
+            ("nullOr", Some(e)) => e.non_null(),
+            _ => self,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ChoiceItem {
     pub value: serde_json::Value,
