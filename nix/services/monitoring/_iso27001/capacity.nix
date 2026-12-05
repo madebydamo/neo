@@ -1,7 +1,7 @@
 # ISO 27001 dashboard (folder "ISO 27001"). Not a module: imported by
 # _iso27001.nix with the panel helpers (`g`).
 {g}: let
-  inherit (g) bargauge daysLeft fsFilter iso orange pos pq red text thresholdsGreenRed timeseries;
+  inherit (g) bargauge daysLeft diskUsedPct iso orange pos pq red text thresholdsGreenRed timeseries uptimeThresholds;
 in
   iso {
     uid = "neo-iso-capacity";
@@ -23,17 +23,7 @@ in
         decimals = 3;
         min = 95;
         max = 100;
-        thresholds = {
-          mode = "absolute";
-          steps = [
-            (red null)
-            (orange 99)
-            {
-              color = "green";
-              value = 99.9;
-            }
-          ];
-        };
+        thresholds = uptimeThresholds;
       })
       (bargauge {
         title = "Downtime per app";
@@ -67,7 +57,7 @@ in
       (timeseries {
         title = "Disk use";
         gridPos = pos 12 12 12 9;
-        targets = [(pq "100 * (1 - node_filesystem_avail_bytes{${fsFilter}} / node_filesystem_size_bytes{${fsFilter}})" "{{host}} {{mountpoint}}")];
+        targets = [(pq diskUsedPct "{{host}} {{mountpoint}}")];
         unit = "percent";
         min = 0;
         max = 100;

@@ -1,7 +1,7 @@
 # ISO 27001 dashboard (folder "ISO 27001"). Not a module: imported by
 # _iso27001.nix with the panel helpers (`g`).
 {g}: let
-  inherit (g) fsFilter instantLoki interactive iso loki orange pos pq red stat switchLines text thresholdsGreenRed timerAgeHours;
+  inherit (g) diskUsedPct instantLoki interactive iso loki orange pos pq red stat switchLines text thresholdsGreenRed timerAgeHours uptimeThresholds;
 in
   iso {
     uid = "neo-iso-overview";
@@ -108,22 +108,12 @@ in
         targets = [(pq "100 * avg(avg_over_time(probe_success[$__range]))" "")];
         unit = "percent";
         decimals = 3;
-        thresholds = {
-          mode = "absolute";
-          steps = [
-            (red null)
-            (orange 99)
-            {
-              color = "green";
-              value = 99.9;
-            }
-          ];
-        };
+        thresholds = uptimeThresholds;
       })
       (stat {
         title = "A.8.6 Fullest disk";
         gridPos = pos 12 11 4 4;
-        targets = [(pq "max(100 * (1 - node_filesystem_avail_bytes{${fsFilter}} / node_filesystem_size_bytes{${fsFilter}}))" "")];
+        targets = [(pq "max(${diskUsedPct})" "")];
         unit = "percent";
         thresholds = thresholdsGreenRed [(orange 80) (red 90)];
       })

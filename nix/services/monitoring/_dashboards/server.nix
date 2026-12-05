@@ -1,7 +1,7 @@
 # Neo dashboard "Server" (folder Neo). Not a module: imported by
 # _grafana.nix with the panel helpers (`g`).
 {g}: let
-  inherit (g) bargauge dashboard fsFilter hostVar logs lq pos pq pqInstant stat table thresholdsGreenRed timeseries;
+  inherit (g) bargauge dashboard diskUsed fixedColor fsFilter hostVar logs lq pos pq pqInstant stat table thresholdsGreenRed timeseries;
 
   # Memory breakdown. sum() drops the labels so that the ARC term can fall
   # back to vector(0) on a host without ZFS. The ARC is not in Cached and not
@@ -11,21 +11,11 @@
   # Page cache plus reclaimable kernel caches; Shmem (tmpfs, shared memory)
   # sits in Cached but cannot be dropped, so it counts as apps.
   memCache = "(${mem "Buffers"} + ${mem "Cached"} + ${mem "SReclaimable"} - ${mem "Shmem"})";
-  memColor = name: color: {
-    matcher = {
+  memColor = name:
+    fixedColor {
       id = "byName";
       options = name;
     };
-    properties = [
-      {
-        id = "color";
-        value = {
-          mode = "fixed";
-          fixedColor = color;
-        };
-      }
-    ];
-  };
 in
   dashboard {
     uid = "neo-server";
@@ -175,7 +165,7 @@ in
       (bargauge {
         title = "Disks";
         gridPos = pos 0 12 12 8;
-        targets = [(pq ''100 * (1 - node_filesystem_avail_bytes{host="$host",${fsFilter}} / node_filesystem_size_bytes{host="$host",${fsFilter}})'' "{{mountpoint}}")];
+        targets = [(pq (diskUsed ''host="$host",${fsFilter}'') "{{mountpoint}}")];
         unit = "percent";
         min = 0;
         max = 100;

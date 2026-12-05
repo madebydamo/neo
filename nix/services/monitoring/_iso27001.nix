@@ -15,7 +15,7 @@
   lib,
   h,
 }: let
-  inherit (h) lqLegend dashboard fsFilter rule;
+  inherit (h) dashboard fsFilter rule;
   folder = "neo-iso27001";
 
   iso = args:
@@ -43,8 +43,6 @@
     value = v;
   };
 
-  instantLoki = expr: legend: (lqLegend expr legend) // {queryType = "instant";};
-
   # Units a person ran sudo from (SSH or console session), not services.
   interactive = ''unit="session.scope"'';
 
@@ -67,7 +65,7 @@ in {
   # One file per dashboard in _iso27001/, with the helpers above.
   dashboards = lib.mapAttrs (_: dashboard: {inherit folder dashboard;}) (lib.genAttrs' ["overview" "logging" "access" "changes" "capacity" "network"] (name:
     lib.nameValuePair "iso-${name}" (import ./_iso27001/${name}.nix {
-      g = h // {inherit iso red orange instantLoki interactive switchLines timerAgeHours daysLeft;};
+      g = h // {inherit iso red orange interactive switchLines timerAgeHours daysLeft;};
     })));
 
   alertRules = [

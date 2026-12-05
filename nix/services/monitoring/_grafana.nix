@@ -15,6 +15,40 @@
   inherit (lib.neo.grafana) prom loki pq pqInstant lq lqLegend pos thresholdsGreenRed panel stat timeseries bars bargauge logs upDown stateTimeline table text row queryVar hostVar dashboard;
 
   fsFilter = ''fstype!~"tmpfs|ramfs|devtmpfs|overlay|squashfs|nsfs|fuse.*|autofs|9p",mountpoint!~"/(nix/store|boot)"'';
+  diskUsed = sel: "100 * (1 - node_filesystem_avail_bytes{${sel}} / node_filesystem_size_bytes{${sel}})";
+  diskUsedPct = diskUsed fsFilter;
+  # attempt="scan" (monitoring-agent/_alloy.nix) shown as its own result.
+  signIns = by: ''sum by (${by}) (label_replace(increase(neo_auth_events_total{event="login"}[$__interval]), "result", "scan", "attempt", "scan"))'';
+  instantLoki = expr: legend: (lqLegend expr legend) // {queryType = "instant";};
+  uptimeThresholds = {
+    mode = "absolute";
+    steps = [
+      {
+        color = "red";
+        value = null;
+      }
+      {
+        color = "orange";
+        value = 99;
+      }
+      {
+        color = "green";
+        value = 99.9;
+      }
+    ];
+  };
+  fixedColor = matcher: color: {
+    inherit matcher;
+    properties = [
+      {
+        id = "color";
+        value = {
+          mode = "fixed";
+          fixedColor = color;
+        };
+      }
+    ];
+  };
 
   # Alert rules: query A (Prometheus, instant) → B (last value; summaries read
   # $values.B, raw queries are not in $values) → C (threshold on B). Each
@@ -93,7 +127,7 @@
       (rule {
         uid = "neo-disk-full";
         title = "Disk almost full";
-        expr = "100 * (1 - node_filesystem_avail_bytes{${fsFilter}} / node_filesystem_size_bytes{${fsFilter}})";
+        expr = diskUsedPct;
         above = 90;
         for = "15m";
         summary = "{{ $labels.mountpoint }} on {{ $labels.host }} is {{ printf \"%.0f\" $values.B.Value }}% full.";
@@ -187,7 +221,7 @@
 
   # What the dashboard files (_dashboards/, _iso27001/) get as `g`.
   helpers = {
-    inherit prom loki pq pqInstant lq lqLegend pos thresholdsGreenRed panel stat timeseries bars bargauge logs upDown stateTimeline table row queryVar hostVar dashboard fsFilter rule text;
+    inherit prom loki pq pqInstant lq lqLegend pos thresholdsGreenRed panel stat timeseries bars bargauge logs upDown stateTimeline table row queryVar hostVar dashboard fsFilter rule text diskUsed diskUsedPct signIns instantLoki uptimeThresholds fixedColor;
   };
   iso = import ./_iso27001.nix {
     inherit lib;

@@ -1,7 +1,7 @@
 # ISO 27001 dashboard (folder "ISO 27001"). Not a module: imported by
 # _iso27001.nix with the panel helpers (`g`).
 {g}: let
-  inherit (g) bargauge bars instantLoki interactive iso logs loki lq pos pq table text thresholdsGreenRed;
+  inherit (g) bargauge bars instantLoki interactive iso logs loki lq pos pq signIns table text thresholdsGreenRed;
 in
   iso {
     uid = "neo-iso-access";
@@ -19,7 +19,7 @@ in
         title = "Sign-ins";
         gridPos = pos 0 3 24 7;
         description = "ssh scan: attempts with a user name that does not exist on a server that accepts keys only (Internet scanners); they cannot succeed.";
-        targets = [(pq ''sum by (provider, result) (label_replace(increase(neo_auth_events_total{event="login"}[$__interval]), "result", "scan", "attempt", "scan"))'' "{{provider}} {{result}}")];
+        targets = [(pq (signIns "provider, result") "{{provider}} {{result}}")];
       })
       (table {
         title = "Who signed in";

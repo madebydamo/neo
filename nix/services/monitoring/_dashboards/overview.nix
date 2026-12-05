@@ -1,7 +1,7 @@
 # Neo dashboard "Overview" (folder Neo). Not a module: imported by
 # _grafana.nix with the panel helpers (`g`).
 {g}: let
-  inherit (g) bargauge bars dashboard fsFilter logs lq pos pq row stat stateTimeline thresholdsGreenRed timeseries;
+  inherit (g) bargauge bars dashboard diskUsedPct fixedColor logs lq pos pq row signIns stat stateTimeline thresholdsGreenRed timeseries uptimeThresholds;
 in
   dashboard {
     uid = "neo-overview";
@@ -23,23 +23,7 @@ in
         targets = [(pq "100 * avg(avg_over_time(probe_success[$__range]))" "")];
         unit = "percent";
         decimals = 2;
-        thresholds = {
-          mode = "absolute";
-          steps = [
-            {
-              color = "red";
-              value = null;
-            }
-            {
-              color = "orange";
-              value = 99;
-            }
-            {
-              color = "green";
-              value = 99.9;
-            }
-          ];
-        };
+        thresholds = uptimeThresholds;
       })
       (stat {
         title = "Apps down";
@@ -141,7 +125,7 @@ in
       (bargauge {
         title = "Fullest disk";
         gridPos = pos 12 5 6 6;
-        targets = [(pq "max by (host) (100 * (1 - node_filesystem_avail_bytes{${fsFilter}} / node_filesystem_size_bytes{${fsFilter}}))" "{{host}}")];
+        targets = [(pq "max by (host) (${diskUsedPct})" "{{host}}")];
         unit = "percent";
         min = 0;
         max = 100;
@@ -204,23 +188,7 @@ in
         decimals = 2;
         min = 90;
         max = 100;
-        thresholds = {
-          mode = "absolute";
-          steps = [
-            {
-              color = "red";
-              value = null;
-            }
-            {
-              color = "orange";
-              value = 99;
-            }
-            {
-              color = "green";
-              value = 99.9;
-            }
-          ];
-        };
+        thresholds = uptimeThresholds;
       })
       (timeseries {
         title = "Response time";
@@ -234,39 +202,16 @@ in
         title = "Sign-ins";
         gridPos = pos 0 31 12 8;
         description = "Homeserver login (tinyauth) and SSH sign-ins. ssh scan: attempts with a user name that does not exist on a server that accepts keys only (Internet scanners); they cannot succeed.";
-        # attempt="scan" (monitoring-agent/_alloy.nix) shown as its own result.
-        targets = [(pq ''sum by (result, provider) (label_replace(increase(neo_auth_events_total{event="login"}[$__interval]), "result", "scan", "attempt", "scan"))'' "{{provider}} {{result}}")];
+        targets = [(pq (signIns "result, provider") "{{provider}} {{result}}")];
         overrides = [
-          {
-            matcher = {
-              id = "byRegexp";
-              options = ".*failure";
-            };
-            properties = [
-              {
-                id = "color";
-                value = {
-                  mode = "fixed";
-                  fixedColor = "red";
-                };
-              }
-            ];
-          }
-          {
-            matcher = {
-              id = "byRegexp";
-              options = ".*scan";
-            };
-            properties = [
-              {
-                id = "color";
-                value = {
-                  mode = "fixed";
-                  fixedColor = "orange";
-                };
-              }
-            ];
-          }
+          (fixedColor {
+            id = "byRegexp";
+            options = ".*failure";
+          } "red")
+          (fixedColor {
+            id = "byRegexp";
+            options = ".*scan";
+          } "orange")
         ];
       })
       (logs {
