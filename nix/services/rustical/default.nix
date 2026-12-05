@@ -63,26 +63,16 @@
           name = "rustical-provision";
           description = "Provision RustiCal principals for tinyauth SSO";
           containers = ["rustical"];
-          path = [pkgs.docker pkgs.coreutils];
           retryInterval = 10;
-          script =
-            if ssoEnabled
-            then let
-              idList = lib.concatMapStringsSep " " lib.escapeShellArg principalIds;
-            in ''
-              set -euo pipefail
-              rustical() {
-                docker exec rustical /usr/local/bin/rustical "$@"
-              }
-              rustical health >/dev/null
-              for id in ${idList}; do
-                rustical principals create "$id" || true
-                docker exec -i rustical /usr/local/bin/rustical principals edit "$id" --password <${passwordFile}
-              done
-            ''
-            else ''
-              echo "rustical SSO is off (no ssoPassword, tinyauth or users): nothing to provision"
-            '';
+          script = getExe (pkgs.writeShellApplication {
+            name = "rustical-provision";
+            runtimeInputs = [pkgs.docker];
+            runtimeEnv = {
+              NEO_PRINCIPALS = optionalString ssoEnabled (concatStringsSep "\n" principalIds);
+              NEO_PASSWORD_FILE = optionalString ssoEnabled passwordFile;
+            };
+            text = builtins.readFile ./provision.sh;
+          });
         };
       };
     };
