@@ -24,9 +24,9 @@
       swag = config.neo.services.swag;
       tinyauth = config.neo.services.tinyauth;
       domain = swag.domain or null;
-      remote = cfg.serverUrl != null && cfg.serverUrl != "";
+      remote = lib.neo.isSet cfg.serverUrl;
       base = removeSuffix "/" (lib.defaultTo "" cfg.serverUrl);
-      tokenSet = cfg.token != null && cfg.token != "";
+      tokenSet = lib.neo.isSet cfg.token;
       hostName =
         if cfg.name != ""
         then cfg.name
@@ -39,7 +39,7 @@
       # Host name → service, for the `service` label of access logs.
       vhosts =
         concatLists (mapAttrsToList (name: svc:
-          optional (domain != null && domain != "") {
+          optional haveDomain {
             host = "${svc.subdomain}.${domain}";
             service = name;
           }
@@ -63,7 +63,7 @@
         if appPath name == null
         then "http_app"
         else "http_health";
-      haveDomain = domain != null && domain != "";
+      haveDomain = lib.neo.isSet domain;
 
       # Apps reachable from the Internet, checked at their public address: the
       # check takes the same path as a visitor.
@@ -142,8 +142,8 @@
         ++ map (t: {
           targets = [t.address];
           labels = {
-            # Unique on the server (like _alloy.nix's target names: letters, digits, _).
-            name = lib.strings.sanitizeDerivationName (replaceStrings ["://" "/" ":" "." "-"] ["_" "_" "_" "_" "_"] "${source}_${t.name}");
+            # Unique on the server.
+            name = targetName "${source}_${t.name}";
             app = t.name;
             module = t.module or "http_app";
             app_host = hostName;
@@ -163,11 +163,12 @@
       # Scrape credentials (neo.monitoring.apps.*.metrics.*.token) are secret
       # placeholders: only the rendered env file of the container holds them.
       authTargets = filter (t: t.auth != "none") config.neo.monitoring.scrapeTargets;
-      scrapeEnv = t: let
-        ident = s: toUpper (replaceStrings ["-" "."] ["_" "_"] s);
-      in "NEO_SCRAPE_${ident t.service}_${ident t.scrape}";
+      scrapeEnv = t: "NEO_SCRAPE_${toUpper (ident t.service)}_${toUpper (ident t.scrape)}";
+      # Target names end up in the job label: letters, digits and _ only.
+      targetName = n: lib.strings.sanitizeDerivationName (replaceStrings ["://" "/" ":" "." "-"] ["_" "_" "_" "_" "_"] n);
+      ident = replaceStrings ["-" "."] ["_" "_"];
       alloyText = import ./_alloy.nix {
-        inherit lib hostName vhosts uptimeTargets swagLogsOn scrapeEnv central;
+        inherit lib hostName vhosts uptimeTargets swagLogsOn scrapeEnv central targetName ident;
         sshKeysOnly = let
           ssh = config.services.openssh;
         in
@@ -206,56 +207,24 @@
       # always sent (an empty one removes this source's rules on the server).
       alertsFile = pkgs.writeText "neo-app-alerts.json" (builtins.toJSON config.neo.monitoring.alertGroups);
       tokenFile = config.neo.core.secrets.templates."monitoring-agent-token".path;
-      publishOnce =
-        if remote
-        then ''
-          token=$(cat ${tokenFile})
-          state=${cfg.appdata}/published-dashboards
-          touch "$state"
-          for f in ${dashboardDir}/*.json; do
-            [ -e "$f" ] || continue
-            curl -fsS -o /dev/null -X PUT --data-binary @"$f" -H "Authorization: Bearer $token" \
-              ${base}/ingest/dashboards/${source}/"$(basename "$f")"
-          done
-          while read -r old; do
-            [ -n "$old" ] && [ ! -e ${dashboardDir}/"$old" ] || continue
-            curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer $token" ${base}/ingest/dashboards/${source}/"$old" || true
-          done < "$state"
-          ls ${dashboardDir} > "$state"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT --data-binary @${alertsFile} -H "Authorization: Bearer $token" \
-            ${base}/ingest/alerts/${source}.json)
-          case "$code" in
-            2*) ;;
-            # A Monitoring server from before app alerts: dashboards still work.
-            404) echo "the Monitoring server does not take app alerts yet (update it)" >&2 ;;
-            *) echo "sending alert rules failed: HTTP $code" >&2; exit 1 ;;
-          esac
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT --data-binary @${agentFile} -H "Authorization: Bearer $token" \
-            ${base}/ingest/agents/${source}.json)
-          case "$code" in
-            2*) ;;
-            # A Monitoring server from before agent files: it falls back to the last day.
-            404) echo "the Monitoring server does not take the list of checked addresses yet (update it)" >&2 ;;
-            *) echo "sending the list of checked addresses failed: HTTP $code" >&2; exit 1 ;;
-          esac
-        ''
-        else ''
-          dest=${server.appdata}/apps/${source}
-          install -d -o ${toString config.neo.core.uid} -g ${toString config.neo.core.gid} ${server.appdata}/apps "$dest"
-          for f in "$dest"/*.json; do
-            [ -e "$f" ] && [ ! -e ${dashboardDir}/"$(basename "$f")" ] && rm -f "$f"
-          done
-          for f in ${dashboardDir}/*.json; do
-            [ -e "$f" ] || continue
-            cmp -s "$f" "$dest/$(basename "$f")" || install -m 0644 -o ${toString config.neo.core.uid} -g ${toString config.neo.core.gid} "$f" "$dest/"
-          done
-          alerts=${server.appdata}/alerts
-          install -d -o ${toString config.neo.core.uid} -g ${toString config.neo.core.gid} "$alerts"
-          cmp -s ${alertsFile} "$alerts/${source}.json" || install -m 0644 -o ${toString config.neo.core.uid} -g ${toString config.neo.core.gid} ${alertsFile} "$alerts/${source}.json"
-          agents=${server.appdata}/agents
-          install -d -o ${toString config.neo.core.uid} -g ${toString config.neo.core.gid} "$agents"
-          cmp -s ${agentFile} "$agents/${source}.json" || install -m 0644 -o ${toString config.neo.core.uid} -g ${toString config.neo.core.gid} ${agentFile} "$agents/${source}.json"
-        '';
+      publishOnce = getExe (pkgs.writeShellApplication {
+        name = "monitoring-agent-publish-once";
+        runtimeInputs = [pkgs.coreutils pkgs.curl pkgs.diffutils];
+        runtimeEnv = {
+          NEO_REMOTE = optionalString remote "1";
+          NEO_BASE = base;
+          NEO_SOURCE = source;
+          NEO_DASHBOARD_DIR = dashboardDir;
+          NEO_ALERTS_FILE = alertsFile;
+          NEO_AGENT_FILE = agentFile;
+          NEO_TOKEN_FILE = optionalString remote tokenFile;
+          NEO_STATE = "${cfg.appdata}/published-dashboards";
+          NEO_SERVER_APPDATA = server.appdata;
+          NEO_UID = toString config.neo.core.uid;
+          NEO_GID = toString config.neo.core.gid;
+        };
+        text = builtins.readFile ./publish.sh;
+      });
 
       accessLogConf = ''
         # Generated by neo (monitoring-agent): JSON access log for the agent.
@@ -350,14 +319,9 @@
               Restart = "always";
               RestartSec = 60;
             };
-            script = let
-              once = pkgs.writeShellScript "monitoring-agent-publish-once" ''
-                set -euo pipefail
-                ${publishOnce}
-              '';
-            in ''
+            script = ''
               while true; do
-                if ${once}; then
+                if ${publishOnce}; then
                   echo "published $(ls ${dashboardDir} | wc -l) dashboard(s) and ${toString (length (attrNames config.neo.monitoring.alertGroups))} alert group(s) as ${source}"
                   sleep 3600
                 else

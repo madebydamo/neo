@@ -19,11 +19,11 @@
   # sshd here accepts keys only (no password, no keyboard-interactive): a
   # sign-in with a user name that does not exist cannot succeed.
   sshKeysOnly ? false,
+  targetName,
+  ident,
 }: let
   inherit (lib) concatMapStrings concatStringsSep optionalString;
   str = builtins.toJSON;
-  # Target names end up in the job label: letters, digits and _ only.
-  targetName = n: lib.strings.sanitizeDerivationName (builtins.replaceStrings ["://" "/" ":" "." "-"] ["_" "_" "_" "_" "_"] n);
   bearer = optionalString tokenSet ''
     bearer_token = sys.env("NEO_INGEST_TOKEN")
   '';
@@ -37,7 +37,6 @@
       + "{{ else }}other"
       + concatMapStrings (_: "{{ end }}") vhosts;
 
-  ident = s: builtins.replaceStrings ["-" "."] ["_" "_"] s;
   appComponent = t: "app_${ident t.service}_${ident t.scrape}";
   appLabels = t: ''
     rule {
@@ -113,48 +112,44 @@
   appScrape = t: let
     c = appComponent t;
   in
-    if t.container != null
-    then ''
-      // ${t.service} / ${t.scrape}: container ${t.container}:${toString t.port}${t.path}
-      discovery.relabel ${str c} {
-        targets = discovery.docker.apps.targets
-        rule {
-          source_labels = ["__meta_docker_container_name"]
-          regex         = ${str "/${t.container}"}
-          action        = "keep"
+    (
+      if t.container != null
+      then ''
+        // ${t.service} / ${t.scrape}: container ${t.container}:${toString t.port}${t.path}
+        discovery.relabel ${str c} {
+          targets = discovery.docker.apps.targets
+          rule {
+            source_labels = ["__meta_docker_container_name"]
+            regex         = ${str "/${t.container}"}
+            action        = "keep"
+          }
+          rule {
+            source_labels = ["__meta_docker_network_name"]
+            regex         = ${str t.network}
+            action        = "keep"
+          }
+          rule {
+            source_labels = ["__meta_docker_network_ip"]
+            replacement   = ${str "$1:${toString t.port}"}
+            target_label  = "__address__"
+          }
+          rule {
+            source_labels = ["__address__"]
+            target_label  = "instance"
+          }
+          ${appLabels t}
         }
-        rule {
-          source_labels = ["__meta_docker_network_name"]
-          regex         = ${str t.network}
-          action        = "keep"
+      ''
+      else ''
+        // ${t.service} / ${t.scrape}: ${t.address}${t.path}
+        discovery.relabel ${str c} {
+          targets = [{ "__address__" = ${str t.address} }]
+          ${appLabels t}
         }
-        rule {
-          source_labels = ["__meta_docker_network_ip"]
-          replacement   = ${str "$1:${toString t.port}"}
-          target_label  = "__address__"
-        }
-        rule {
-          source_labels = ["__address__"]
-          target_label  = "instance"
-        }
-        ${appLabels t}
-      }
-
-      prometheus.scrape ${str c} {
-        targets         = discovery.relabel.${c}.output
-        scrape_interval = ${str t.interval}
-        forward_to      = [${fwd t}]
-        ${scrapeExtra t}
-      }
-      ${relabelBlock t}
-    ''
-    else ''
-      // ${t.service} / ${t.scrape}: ${t.address}${t.path}
-      discovery.relabel ${str c} {
-        targets = [{ "__address__" = ${str t.address} }]
-        ${appLabels t}
-      }
-
+      ''
+    )
+    + "\n"
+    + ''
       prometheus.scrape ${str c} {
         targets         = discovery.relabel.${c}.output
         scrape_interval = ${str t.interval}
@@ -164,7 +159,8 @@
       ${relabelBlock t}
     '';
 
-  okCodes = lib.range 200 208 ++ lib.range 300 308 ++ [401 403];
+  healthCodes = lib.range 200 208;
+  okCodes = healthCodes ++ lib.range 300 308 ++ [401 403];
   httpModule = codes: {
     prober = "http";
     timeout = "10s";
@@ -204,25 +200,19 @@
   selfModules = lib.listToAttrs (map (t:
     lib.nameValuePair (moduleOf t) (withHost t.vhost (httpModule (
       if baseModule t == "http_health"
-      then lib.range 200 208
+      then healthCodes
       else okCodes
     ))))
   (lib.filter (t: t.vhost or null != null) uptimeTargets));
+  baseModules = {
+    # The address of an app (/): a redirect (login page) or 401/403 counts as up.
+    http_app = httpModule okCodes;
+    # A health path the app answers itself (neo.monitoring.apps.*.uptimePath).
+    http_health = httpModule healthCodes;
+  };
   blackboxConfig = builtins.toJSON {
-    modules =
-      {
-        # The address of an app (/): a redirect (login page) or 401/403 counts as up.
-        http_app = httpModule okCodes;
-        # A health path the app answers itself (neo.monitoring.apps.*.uptimePath).
-        http_health = httpModule (lib.range 200 208);
-      }
-      // selfModules
-      # The same checks without certificate verification: the "Certificate
-      # does not fit the address" rule compares them with the normal ones.
-      // lib.mapAttrs' (name: m: lib.nameValuePair "${name}_tlsblind" (tlsBlind m)) {
-        http_app = httpModule okCodes;
-        http_health = httpModule (lib.range 200 208);
-      };
+    # *_tlsblind: the same checks without certificate verification, for "Certificate does not fit the address".
+    modules = baseModules // selfModules // lib.mapAttrs' (name: m: lib.nameValuePair "${name}_tlsblind" (tlsBlind m)) baseModules;
   };
   # https targets whose certificate is checked (the public addresses: the
   # self-checks above verify the name through SNI already).
