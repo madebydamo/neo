@@ -1,31 +1,19 @@
-//! Open ports on the Access page as a flow: networks on the left, the host
-//! firewall in the middle, the ports on the right (access.html.hbs).
-//!
-//! Each port is reached from one scope (every network, one VPN, this server
-//! only, one address). The edge from its scope shows what the firewall does
-//! with it (`firewall` in `neo.exposure.report`, nix/modules/core/exposure.nix).
-//! The geometry is computed here, in percent of the diagram, so the page needs
-//! no script: the SVG stretches with `preserveAspectRatio="none"`.
+//! Open ports as a flow (networks → firewall → ports); geometry in percent, so the page needs no script.
 use serde::Serialize;
 
 use super::access::{exposure_tags, Firewall, ReportPlaces, ReportPort};
 use crate::commands::web::nix::sections::humanize;
 
-/// One network the ports are reached from (left column).
 #[derive(Serialize, Default, Debug)]
 pub(super) struct FlowSource {
     id: String,
     label: String,
     detail: String,
-    /// Icon in the template: globe, vpn, server, address.
     icon: &'static str,
-    /// Networks inside "every network", as chips.
     networks: Vec<&'static str>,
-    /// Vertical centre in percent of the diagram.
     y: f64,
 }
 
-/// One port (right column) and the edge to it.
 #[derive(Serialize, Default, Debug)]
 pub(super) struct FlowPort {
     port: u32,
@@ -39,22 +27,16 @@ pub(super) struct FlowPort {
     firewall: Firewall,
     firewall_label: &'static str,
     firewall_help: String,
-    /// Colour of the edge and its firewall mark (Tailwind class).
     tone: &'static str,
-    /// Badge colour of the firewall chip.
     chip: &'static str,
-    /// Icon of the firewall mark: check, lock, cross, warn.
     mark: &'static str,
     /// The edge goes around the firewall (dashed).
     dashed: bool,
-    /// Scope in words, for narrow screens (no diagram there).
     scope: String,
     y: f64,
-    /// SVG path of the edge (viewBox 0 0 100 100).
+    /// viewBox 0 0 100 100.
     edge: String,
-    /// Where the edge crosses the firewall, in percent.
     cross_y: f64,
-    /// Quick-filter tags (access_filter.js), space-separated.
     pub(super) tags: String,
 }
 
@@ -62,15 +44,12 @@ pub(super) struct FlowPort {
 pub(super) struct PortsFlow {
     sources: Vec<FlowSource>,
     pub(super) ports: Vec<FlowPort>,
-    /// Number of rows, for the diagram height.
     rows: usize,
-    /// Some port goes around the firewall (legend).
     any_docker: bool,
     any_blocked: bool,
     firewall_off: bool,
 }
 
-/// Where a port is reached from.
 struct Scope {
     order: u8,
     id: String,
@@ -165,7 +144,6 @@ fn firewall_text(state: Firewall, scope: &str) -> (&'static str, String) {
     }
 }
 
-/// (tone, chip, mark) of a firewall state.
 fn firewall_style(state: Firewall) -> (&'static str, &'static str, &'static str) {
     match state {
         Firewall::Allowed => ("text-success", "badge-success", "check"),

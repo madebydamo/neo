@@ -1,11 +1,4 @@
-//! Access page: `/configuration/access` (docs/design/access-and-defaults.md).
-//!
-//! Every way into the server in one place: the default access for apps
-//! (`neo.access`), each app's places, login page and SSO, the open ports and the
-//! server's own logins. The structure comes from the evaluation
-//! (`neo.exposure.report`); the values a user can change here are read from
-//! settings.toml, so a click shows its result before the next evaluation.
-//! Changes go through `apply_edit` (a patch), like the settings form.
+//! Access page (docs/design/access-and-defaults.md); changeable values come from settings.toml, so a click shows before the next evaluation.
 use std::sync::Arc;
 
 use rocket::form::Form;
@@ -26,14 +19,14 @@ use crate::commands::web::types::{AppConfig, EvalErrorUi, EvalMark};
 use crate::commands::web::util::{service_name_ok, Htmx};
 use crate::utils::settings::{bool_at, item_at};
 
-/// Places an app can be opened from, in the order of the matrix columns: (id, label, map icon).
+/// (id, label, map icon) in matrix column order.
 pub(super) const PLACES: [(&str, &str, &str); 4] = [
     ("local", "Home network", "home"),
     ("tailscale", "Tailscale", "vpn"),
     ("netbird", "NetBird", "vpn"),
     ("web", "Internet", "globe"),
 ];
-/// Defaults of the `neo.access` options (nix/modules/core/access.nix).
+/// Must match the `neo.access` defaults in nix/modules/core/access.nix.
 const DEFAULT_LOGIN: bool = true;
 const DEFAULT_SSO: bool = false;
 
@@ -41,7 +34,6 @@ fn all_places() -> Vec<String> {
     PLACES.iter().map(|(id, ..)| id.to_string()).collect()
 }
 
-/// Whether a place is set up on this server (Tailscale and NetBird may be off).
 pub(super) fn place_active(id: &str, places: &ReportPlaces) -> bool {
     match id {
         "tailscale" => places.tailscale,
@@ -49,8 +41,6 @@ pub(super) fn place_active(id: &str, places: &ReportPlaces) -> bool {
         _ => true,
     }
 }
-
-// ---- evaluation report (neo.exposure.report) --------------------------------
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct AccessReport {
@@ -81,7 +71,7 @@ pub struct ReportApp {
     pub hosts: Vec<String>,
     #[serde(default)]
     pub ingress: Vec<String>,
-    /// Settings path the places follow (`access.defaultIngress`); None = fixed by the app.
+    /// None: fixed by the app.
     #[serde(default, alias = "ingressFrom")]
     pub ingress_from: Option<String>,
     #[serde(default)]
@@ -124,7 +114,7 @@ pub struct ReportWho {
 
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct ReportPort {
-    /// Id in neo.exposure.ports (None for a port nobody describes).
+    /// None for a port nobody describes.
     #[serde(default)]
     pub id: Option<String>,
     pub protocol: String,
@@ -151,12 +141,10 @@ pub struct ReportPort {
 }
 
 impl ReportPort {
-    /// Docker binds it to every address.
     pub(super) fn is_wildcard(&self) -> bool {
         matches!(self.address.trim(), "" | "0.0.0.0" | "::" | "[::]")
     }
 
-    /// The VPN place its interface belongs to.
     pub(super) fn vpn_place(&self) -> Option<&'static str> {
         match self.interface.as_deref() {
             Some("wt0") => Some("netbird"),
@@ -166,7 +154,7 @@ impl ReportPort {
     }
 }
 
-/// What the host firewall does with a port (`firewallState` in nix/modules/core/exposure.nix).
+/// `firewallState` in nix/modules/core/exposure.nix.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Firewall {
@@ -181,7 +169,6 @@ pub enum Firewall {
 }
 
 impl Firewall {
-    /// Every network reaches the port whatever the firewall rules say.
     pub(super) fn skipped(self) -> bool {
         matches!(self, Firewall::Docker | Firewall::Off)
     }
@@ -234,26 +221,22 @@ pub struct ReportLoginPage {
     pub oidc_apps: Vec<String>,
 }
 
-// ---- page context -----------------------------------------------------------
-
-/// One toggle: its state and the patch a click sends.
 #[derive(Serialize, Default)]
 struct Toggle {
     id: String,
     label: String,
     on: bool,
-    /// The place is not set up on this server (e.g. Tailscale off).
+    /// The place is not set up on this server.
     inactive: bool,
     path: String,
-    /// JSON value a click writes.
     value: String,
-    /// On, and with it anyone on the internet gets in without a login.
+    /// Anyone on the internet gets in without a login.
     danger: bool,
     /// Open on purpose: a public website, or the app's own login guards it.
     info: bool,
 }
 
-/// One quick filter above the lists: matches rows whose tags contain `id`.
+/// Matches rows whose tags contain `id`.
 #[derive(Serialize, Default, Debug)]
 struct Filter {
     id: &'static str,
@@ -263,7 +246,6 @@ struct Filter {
     ports: usize,
 }
 
-/// Quick filters, in order (tags: `exposure_tags`).
 const FILTERS: [(&str, &str, &str); 9] = [
     (
         "risk",
@@ -308,8 +290,7 @@ const FILTERS: [(&str, &str, &str); 9] = [
     ),
 ];
 
-/// Quick-filter tags of an app or a port, space-separated: the exposure tags, then
-/// each of `more` that holds.
+/// Space-separated quick-filter tags, then each of `more` that holds.
 pub(super) fn exposure_tags(internet: bool, no_login: bool, more: &[(bool, &str)]) -> String {
     let mut t = Vec::new();
     if internet {
@@ -330,15 +311,13 @@ struct Defaults {
     places: Vec<Toggle>,
     login: Toggle,
     sso: Toggle,
-    /// SSO needs the login page.
     sso_blocked: bool,
 }
 
 #[derive(Serialize, Default)]
 struct Setting {
-    /// The value is set for this app (not the default).
     changed: bool,
-    /// The app fixes the value itself (no default to follow).
+    /// The app fixes the value itself.
     fixed: bool,
 }
 
@@ -359,14 +338,11 @@ struct AppRow {
     own_login: Option<String>,
     public_paths: usize,
     who: String,
-    /// Some value is set for this app: show "Use defaults".
+    /// Show "Use defaults".
     any_changed: bool,
     risk: Option<String>,
-    /// Without a login on purpose (public website).
     public_by_design: bool,
-    /// Exposure group on the access map (`access_map::bucket_of`).
     bucket: &'static str,
-    /// Quick-filter tags.
     tags: String,
 }
 
@@ -375,7 +351,6 @@ struct KeyRow {
     kind: String,
     comment: String,
     tail: String,
-    /// A machine key (core.ssh.machineKeys).
     machine: bool,
 }
 
@@ -404,15 +379,12 @@ struct AccessContext {
     warnings: Vec<Warning>,
     domain: Option<String>,
     relay: bool,
-    /// A click that could not be saved (or settings that could not be read).
     save_error: Option<String>,
     assistant: bool,
     #[serde(flatten)]
     eval_error: EvalErrorUi,
     eval: EvalMark,
 }
-
-// ---- settings.toml lookups --------------------------------------------------
 
 fn path_of(path: &str) -> Vec<&str> {
     path.split('.').collect()
@@ -432,7 +404,7 @@ fn places_at(doc: &DocumentMut, path: &str) -> Option<Vec<String>> {
     places_value(toml_item_to_json(item_at(doc, &path_of(path))?))
 }
 
-/// The places in matrix order (so a stored list and a default compare equal).
+/// Matrix order, so a stored list and a default compare equal.
 fn ordered(list: &[String]) -> Vec<String> {
     PLACES
         .iter()
@@ -517,7 +489,7 @@ fn who_label(app: &ReportApp, login_on: bool, sso_on: bool, lp: &ReportLoginPage
     }
 }
 
-/// One toggle per place, in matrix order; `make` fills what is not id, label or inactive.
+/// `make` fills what is not id, label or inactive.
 fn place_toggles(places: &ReportPlaces, make: impl Fn(&str) -> Toggle) -> Vec<Toggle> {
     PLACES
         .iter()
@@ -566,7 +538,6 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
         .iter()
         .map(|a| {
             let base = format!("services.{}", a.name);
-            // Places
             let set_places = places_at(doc, &format!("{base}.ingress"));
             let places_fixed = a.ingress_from.is_none();
             let places = match (&set_places, places_fixed) {
@@ -574,19 +545,16 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
                 (None, false) => d.places.clone(),
                 (None, true) => ordered(&a.ingress),
             };
-            // Login page
             let set_login = bool_at(doc, &path_of(&format!("{base}.auth.enabled")));
             let login_fixed = a.auth.from.is_none();
             let login_on = a.auth.available
                 && set_login.unwrap_or(if login_fixed { a.auth.enabled } else { d.login });
-            // SSO
             let set_sso = bool_at(doc, &path_of(&format!("{base}.sso")));
             let sso_on = a.sso.as_ref().is_some_and(|s| {
                 set_sso.unwrap_or(if s.from.is_none() { s.enabled } else { d.sso })
             });
 
-            // No login on purpose: the app has none, or its module fixes it
-            // off and nobody changed that (a public website). Not a problem.
+            // No login on purpose (a public website): the app has none, or its module fixes it off.
             let public_by_design =
                 !a.auth.available || (login_fixed && set_login.is_none() && !login_on);
             let internet = places.iter().any(|p| p == "web");
@@ -799,9 +767,8 @@ pub async fn configuration_access(
 
 #[derive(FromForm)]
 pub struct AccessSet {
-    /// Settings path (`access.defaultIngress`, `services.immich.ingress`, …).
     path: String,
-    /// JSON value to write, or empty to follow the default again.
+    /// JSON; empty follows the default again.
     #[field(default = String::new())]
     value: String,
     /// `follow`: remove the app's places, login and SSO values (path = `services.<app>`).
@@ -809,13 +776,11 @@ pub struct AccessSet {
     op: String,
 }
 
-/// What a path may hold and what it falls back to when removed.
 enum Field {
     Places,
     Bool,
 }
 
-/// Allowed paths: the three defaults and an app's places, login and SSO.
 fn field_of(path: &str) -> Option<Field> {
     match path {
         "access.defaultIngress" => return Some(Field::Places),
@@ -838,8 +803,7 @@ fn split(path: &str) -> Vec<String> {
     path.split('.').map(str::to_string).collect()
 }
 
-/// The patch for one click. A value equal to what the setting would follow
-/// anyway is removed instead, so the setting keeps following the default.
+/// A value equal to what the setting would follow anyway is removed instead.
 fn ops_for(
     report: &AccessReport,
     doc: &DocumentMut,
@@ -884,7 +848,6 @@ fn ops_for(
         Field::Bool => json!(value.as_bool().ok_or("Expected on or off")?),
     };
 
-    // What the setting follows when it has no value of its own.
     let d = defaults_of(doc);
     let follows: Option<Value> = match form.path.as_str() {
         "access.defaultIngress" => Some(json!(all_places())),
@@ -1076,8 +1039,7 @@ mod tests {
         assert!(ctx.apps.iter().any(|a| a.tags.contains("bucket-open")));
     }
 
-    /// The page renders, and reads the server logins under the names the
-    /// template uses (the report's camelCase keys are only read).
+    /// The report's camelCase keys are only read; the template uses snake_case.
     #[test]
     fn page_renders_logins_and_port_flow() {
         use rocket_dyn_templates::handlebars::Handlebars;

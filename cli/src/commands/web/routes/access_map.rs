@@ -1,49 +1,31 @@
-//! The access map at the top of the Access page (access.html.hbs): how a
-//! request gets into this server, as a diagram.
-//!
-//!   where from  →  door (ports through the firewall)  →  guard  →  inside
-//!
-//! Web apps share one door (the web ports), so they are grouped by how exposed
-//! they are ("public websites", "internet, behind the login page", …); the
-//! other doors (SSH, DNS, VPNs), one per service, carry their guard themselves.
-//! The lines are drawn by static/access_map.js from `edges`; on a phone the
-//! origins are tabs and every node lists where it is reached from (`origins`).
-//!
-//! With the rathole relay the server has no public address: the internet
-//! reaches the web door through the relay and nothing else.
+//! The access map on the Access page: where from → door → guard; static/access_map.js draws `edges`.
 use serde::Serialize;
 
 use super::access::{place_active, Firewall, ReportPlaces, ReportPort, ReportSsh, PLACES};
 use crate::commands::web::nix::sections::humanize;
 
-/// What the map needs of one app (computed in access.rs from settings + report).
 pub(super) struct MapApp {
     pub name: String,
     pub title: String,
     pub icon: Option<String>,
-    /// Places it opens from (`local`, `tailscale`, `netbird`, `web`).
     pub places: Vec<String>,
     pub login_on: bool,
     pub sso_on: bool,
     pub own_login: bool,
-    /// No login on purpose (a public website).
     pub public_by_design: bool,
     pub open_paths: usize,
 }
 
 #[derive(Serialize, Debug, Default)]
 pub(super) struct Verdict {
-    /// error | warning | info | ok
     tone: &'static str,
     text: String,
-    /// Quick filter a click turns on.
     filter: Option<String>,
 }
 
 #[derive(Serialize, Debug, Default)]
 pub(super) struct Origin {
     id: String,
-    /// Place id (`web`, `local`, …) for the phone tabs.
     place: &'static str,
     label: &'static str,
     detail: &'static str,
@@ -54,9 +36,7 @@ pub(super) struct Origin {
 #[derive(Serialize, Debug, Default)]
 pub(super) struct Chip {
     text: String,
-    /// ok | info | warning | error | muted
     tone: &'static str,
-    /// Details, one line per port (tooltip).
     help: String,
 }
 
@@ -65,14 +45,10 @@ pub(super) struct Door {
     id: String,
     title: String,
     ports: String,
-    /// The web door leads to the app groups; the others end here.
     web: bool,
     firewall: Chip,
-    /// What stops someone at this door (not for the web door).
     guard: Option<Chip>,
-    /// Place ids that reach it, space-separated (phone tabs).
     origins: String,
-    /// Where from, in words.
     from: String,
 }
 
@@ -88,14 +64,11 @@ pub(super) struct Group {
     id: String,
     title: &'static str,
     detail: &'static str,
-    /// error | warning | info | ok | muted
     tone: &'static str,
-    /// Guard icon: none | public | own | login
     guard: &'static str,
     origins: String,
     from: String,
     apps: Vec<GroupApp>,
-    /// "1 app" / "3 apps".
     count: String,
     filter: String,
 }
@@ -104,7 +77,6 @@ pub(super) struct Group {
 pub(super) struct Edge {
     from: String,
     to: String,
-    /// ok | info | warning | error | muted
     tone: &'static str,
     dashed: bool,
 }
@@ -112,11 +84,8 @@ pub(super) struct Edge {
 #[derive(Serialize, Debug, Default)]
 pub(super) struct AccessMap {
     verdict: Vec<Verdict>,
-    /// Nothing in the verdict is a problem.
     pub(super) ok: bool,
-    /// Worst tone in the verdict: error | warning | ok.
     level: &'static str,
-    /// The internet reaches only the web door, through the relay.
     relay: bool,
     origins: Vec<Origin>,
     doors: Vec<Door>,
@@ -124,7 +93,7 @@ pub(super) struct AccessMap {
     edges: Vec<Edge>,
 }
 
-/// Exposure group of an app; also its quick-filter tag `bucket-<group>`.
+/// Also the app's quick-filter tag `bucket-<group>`.
 pub(super) fn bucket_of(app: &MapApp, places: &ReportPlaces) -> &'static str {
     let active: Vec<&String> = app
         .places
@@ -150,7 +119,6 @@ pub(super) fn bucket_of(app: &MapApp, places: &ReportPlaces) -> &'static str {
     }
 }
 
-/// (id, title, detail, tone, guard icon)
 const GROUPS: [(&str, &str, &str, &str, &str); 7] = [
     (
         "open",
@@ -203,7 +171,6 @@ const GROUPS: [(&str, &str, &str, &str, &str); 7] = [
     ),
 ];
 
-/// The places as origins: the internet first, then the matrix order.
 fn origins() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
     let web = |o: &&(&str, &str, &str)| o.0 == "web";
     PLACES
@@ -216,9 +183,7 @@ fn origin_label(id: &str) -> &'static str {
     PLACES.iter().find(|o| o.0 == id).map_or("", |o| o.1)
 }
 
-/// Place ids that reach a port from outside. `public`: the server has a
-/// public address (no relay), so a port open to every network faces the
-/// internet too.
+/// `public`: the server has a public address (no relay), so every-network ports face the internet.
 fn port_origins(p: &ReportPort, places: &ReportPlaces, public: bool) -> Vec<&'static str> {
     if p.firewall == Firewall::Blocked {
         return Vec::new();
@@ -271,7 +236,6 @@ fn state_words(state: Firewall) -> &'static str {
     }
 }
 
-/// One badge for what the firewall does with a door's ports (worst first).
 fn firewall_chip(ps: &[&ReportPort]) -> Chip {
     let has = |s: Firewall| ps.iter().any(|p| p.firewall == s);
     let vpn_only = ps
@@ -316,7 +280,6 @@ fn firewall_chip(ps: &[&ReportPort]) -> Chip {
     }
 }
 
-/// What stops someone at a door that is not the web door.
 fn guard_chip(ps: &[&ReportPort]) -> Chip {
     let help = ps
         .iter()
@@ -374,14 +337,12 @@ fn words(origins: &[&str]) -> String {
     }
 }
 
-/// A door before layout.
 struct DoorSpec<'a> {
     id: String,
     title: String,
     ports: Vec<&'a ReportPort>,
     web: bool,
     guard: Option<Chip>,
-    /// Risky for the internet.
     risky: bool,
 }
 
@@ -414,7 +375,6 @@ pub(super) fn build(
         ..Default::default()
     };
 
-    // --- App groups (behind the web door) ---
     for (id, title, detail, tone, guard) in GROUPS {
         let members: Vec<&MapApp> = apps
             .iter()
@@ -466,7 +426,6 @@ pub(super) fn build(
     let open_apps = count_of("open");
     let public_apps = count_of("public");
 
-    // --- Doors: web, SSH, then one per service ---
     let web: Vec<&ReportPort> = ports.iter().filter(|p| is_web_port(p)).collect();
     let ssh_ports: Vec<&ReportPort> = ports
         .iter()
@@ -600,7 +559,6 @@ pub(super) fn build(
         });
     }
 
-    // --- Verdict ---
     let mut v = Vec::new();
     if ports.iter().any(|p| p.firewall == Firewall::Off) {
         v.push(Verdict {
