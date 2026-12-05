@@ -103,7 +103,7 @@
           NEO_GRAFANA_API = "http://127.0.0.1:3000";
           NEO_ALERT_MERGE_JQ = "${./alert-sync-merge.jq}";
         };
-        text = builtins.readFile ./alert-sync.sh;
+        text = builtins.readFile ./grafana-api.sh + builtins.readFile ./alert-sync.sh;
       });
 
       # What every monitoring agent sends about itself (monitoring-agent/default.nix):
@@ -134,32 +134,18 @@
           '')
           grafanaLib.dashboards));
 
+      provider = name: folder: folderUid: updateIntervalSeconds: path: {
+        inherit name folder folderUid updateIntervalSeconds;
+        type = "file";
+        disableDeletion = false;
+        allowUiUpdates = false;
+        options.path = path;
+      };
       dashboardProviders = yaml.generate "dashboards.yaml" {
         apiVersion = 1;
         providers =
-          mapAttrsToList (uid: f: {
-            name = uid;
-            folder = f.title;
-            folderUid = uid;
-            type = "file";
-            disableDeletion = false;
-            allowUiUpdates = false;
-            updateIntervalSeconds = 60;
-            options.path = "/var/lib/neo-dashboards/${uid}";
-          })
-          grafanaLib.folders
-          ++ [
-            {
-              name = "apps";
-              folder = "Apps";
-              folderUid = "neo-apps";
-              type = "file";
-              disableDeletion = false;
-              allowUiUpdates = false;
-              updateIntervalSeconds = 30;
-              options.path = "/var/lib/neo-apps";
-            }
-          ];
+          mapAttrsToList (uid: f: provider uid f.title uid 60 "/var/lib/neo-dashboards/${uid}") grafanaLib.folders
+          ++ [(provider "apps" "Apps" "neo-apps" 30 "/var/lib/neo-apps")];
       };
 
       # rule {folderUID, ruleGroup} → Grafana's file format (groups by folder).
@@ -195,65 +181,26 @@
         };
       });
 
-      seedScript = let
-        api = "http://127.0.0.1:3000";
-      in
-        ''
-          # Inside the container, as the Grafana user "neo" (auth proxy header;
-          # only SWAG and this host reach Grafana).
-          g() { docker exec grafana curl -sS -o /dev/null -w '%{http_code}' -H 'Remote-User: neo' -H 'Content-Type: application/json' "$@"; }
-          get() { docker exec grafana curl -sS -H 'Remote-User: neo' "$@"; }
-          [ "$(g ${api}/api/health)" = 200 ]
+      seedScript = getExe (pkgs.writeShellApplication {
+        name = "grafana-seed";
+        runtimeInputs = [pkgs.docker pkgs.jq pkgs.systemd];
+        runtimeEnv = {
+          NEO_GRAFANA_API = "http://127.0.0.1:3000";
+          NEO_FOLDERS_FILE = pkgs.writeText "grafana-folders.json" (builtins.toJSON (mapAttrs (_: f: f.title) grafanaLib.folders));
+          NEO_CRITICAL_ON = boolToString criticalOn;
+          NEO_POLICY_FILE = optionalString alertsOn "${policy}";
+        };
+        text = builtins.readFile ./grafana-api.sh + builtins.readFile ./grafana-seed.sh;
+      });
 
-          # Alert rule files name their folder by title, and on the first start
-          # Grafana provisions them before the dashboard folders (fixed uids)
-          # exist: the rules land in a second folder of the same title. Remove
-          # such a copy when it holds nothing but Neo's provisioned rules; after a
-          # restart the rules find Neo's folder by its title.
-          folders=$(get ${api}/api/folders)
-          rules=$(get ${api}/api/v1/provisioning/alert-rules)
-          moved=0
-          ${concatStrings (mapAttrsToList (uid: f: ''
-              for dup in $(jq -r --arg t ${escapeShellArg f.title} '.[] | select(.title == $t and .uid != "${uid}") | .uid' <<<"$folders"); do
-                dashboards=$(get "${api}/api/search?type=dash-db&folderUIDs=$dup" | jq length)
-                other=$(jq --arg u "$dup" '[.[] | select(.folderUID == $u and .provenance != "file")] | length' <<<"$rules")
-                if [ "$dashboards" != 0 ] || [ "$other" != 0 ]; then
-                  echo "folder $dup (${f.title}) is a copy of ${uid} but has content of its own; left alone" >&2
-                  continue
-                fi
-                code=$(g -X DELETE "${api}/api/folders/$dup?forceDeleteRules=true")
-                case "$code" in 2*) echo "removed duplicate folder $dup (${f.title})"; moved=1 ;; *) echo "removing folder $dup failed: HTTP $code" >&2; exit 1 ;; esac
-              done
-            '')
-            grafanaLib.folders)}
-          if [ "$moved" = 1 ]; then
-            # The rules come back from their file into Neo's folder.
-            systemctl restart --no-block docker-grafana.service
-            exit 1
-          fi
-          # Open the overview on the home page unless someone picked another one.
-          home=$(get ${api}/api/org/preferences | jq -r '.homeDashboardUID // ""')
-          if [ -z "$home" ]; then
-            [ "$(g -X PATCH -d '{"homeDashboardUID":"neo-overview"}' ${api}/api/org/preferences)" = 200 ]
-            echo "home dashboard set"
-          fi
-        ''
-        + optionalString alertsOn ''
-          # Point the default policy at the assistant unless someone changed it.
-          current=$(get ${api}/api/v1/provisioning/policies)
-          root=$(jq -r .receiver <<<"$current")
-          routes=$(jq '.routes // [] | length' <<<"$current")
-          # Untouched default: "empty" (Grafana 12+) or "grafana-default-email".
-          # A policy Neo seeded before the critical route existed (receiver
-          # Assistant, no child routes) gets that route too; a policy with
-          # routes of its own is left alone.
-          if [ "$root" = empty ] || [ "$root" = grafana-default-email ] ||
-            { ${lib.boolToString criticalOn} && [ "$root" = Assistant ] && [ "$routes" = 0 ]; }; then
-            code=$(docker exec -i grafana curl -sS -o /dev/null -w '%{http_code}' -H 'Remote-User: neo' -H 'Content-Type: application/json' \
-              -H 'X-Disable-Provenance: true' -X PUT --data-binary @- ${api}/api/v1/provisioning/policies < ${policy})
-            case "$code" in 2*) echo "notification policy set" ;; *) echo "policy failed: HTTP $code" >&2; exit 1 ;; esac
-          fi
-        '';
+      # Runs the script again whenever a file in the directory changes, and every hour.
+      watchLoop = dir: script: ''
+        while true; do
+          if ${script}; then wait=3600; else wait=60; fi
+          inotifywait -qq -t "$wait" -e close_write,moved_to,delete ${dir} || true
+          sleep 2
+        done
+      '';
 
       # Signed like Hermes' generic V1 webhook: hex HMAC-SHA256 of the body.
       # title/message are what Hermes forwards to Telegram (route prompt): the
@@ -475,7 +422,6 @@
           name = "grafana-seed";
           description = "Set Grafana's home dashboard and alert routing while they are defaults";
           containers = ["grafana"];
-          path = [pkgs.docker pkgs.jq pkgs.systemd];
           retryInterval = 15;
           script = seedScript;
         };
@@ -495,14 +441,7 @@
             RestartSec = 30;
             RuntimeDirectory = "grafana-app-alerts";
           };
-          script = ''
-            while true; do
-              if ${alertSyncScript}; then wait=3600; else wait=60; fi
-              # A change in alerts/ (an agent sent rules) or the timeout.
-              inotifywait -qq -t "$wait" -e close_write,moved_to,delete ${alertsDir} || true
-              sleep 2
-            done
-          '';
+          script = watchLoop alertsDir alertSyncScript;
         };
 
         # Machines that must keep reporting (see expectedHostsScript): again
@@ -519,11 +458,7 @@
           };
           script = ''
             ${lib.neo.mkEnsureDirs config [cfg.appdata agentsDir]}
-            while true; do
-              if ${expectedHostsScript}; then wait=3600; else wait=60; fi
-              inotifywait -qq -t "$wait" -e close_write,moved_to,delete ${agentsDir} || true
-              sleep 2
-            done
+            ${watchLoop agentsDir expectedHostsScript}
           '';
         };
 

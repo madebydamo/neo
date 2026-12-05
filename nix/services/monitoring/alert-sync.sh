@@ -11,10 +11,9 @@ state=/run/grafana-app-alerts
 # req METHOD PATH [BODY]: prints the body, then the HTTP code on the last line.
 req() {
   if [ $# -ge 3 ]; then
-    printf '%s' "$3" | docker exec -i grafana curl -sS -w '\n%{http_code}' -H 'Remote-User: neo' \
-      -H 'Content-Type: application/json' -X "$1" --data-binary @- "$NEO_GRAFANA_API$2"
+    printf '%s' "$3" | grafana_api -w '\n%{http_code}' -H 'Content-Type: application/json' -X "$1" --data-binary @- "$NEO_GRAFANA_API$2"
   else
-    docker exec grafana curl -sS -w '\n%{http_code}' -H 'Remote-User: neo' -X "$1" "$NEO_GRAFANA_API$2"
+    grafana_api -w '\n%{http_code}' -X "$1" "$NEO_GRAFANA_API$2"
   fi
 }
 code() { tail -n1 <<<"$1"; }
