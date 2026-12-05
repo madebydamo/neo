@@ -27,14 +27,7 @@
     collecting = config.neo.monitoring.collecting;
     sel = lib.neo.grafana.appSelector "karakeep";
     net = lib.neo.docker.serviceNetwork "karakeep";
-    vpn = cfg.vpn.enabled or false;
     workersPort = 9091;
-
-    # Container that owns Karakeep's address on its network.
-    karakeepHost =
-      if vpn
-      then "vpn"
-      else "karakeep";
 
     # The workers counter is named without _total; accept both spellings.
     workerStats = match: ''{__name__=~"karakeep_worker_stats(_total)?", ${sel}, ${match}}'';
@@ -63,15 +56,13 @@
 
           metrics = {
             web = {
-              container = karakeepHost;
-              network = net;
+              container = "karakeep";
               port = cfg.port;
               path = "/api/metrics";
               auth = "bearer";
             };
             workers = {
-              container = karakeepHost;
-              network = net;
+              container = "karakeep";
               port = workersPort;
               auth = "bearer";
             };

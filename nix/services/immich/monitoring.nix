@@ -23,7 +23,13 @@
     relabel =
       nameToLabels "immich_jobs_(.+)_([a-z]+)_total" ["task" "status"] "immich_jobs_total"
       ++ nameToLabels "immich_queues_(.+)_(active|waiting|delayed|paused|failed|completed|prioritized)" ["queue" "state"] "immich_queue_jobs"
-      ++ nameToLabels "immich_(.+)_repository_(.+)_duration_(bucket|count|sum)" ["repository" "method" "suffix"] "immich_repository_duration_$3";
+      ++ nameToLabels "immich_(.+)_repository_(.+)_duration_(bucket|count|sum)" ["repository" "method" "suffix"] "immich_repository_duration_$3"
+      ++ [
+        {
+          action = "labeldrop";
+          regex = "suffix|otel_scope_name";
+        }
+      ];
   in {
     config = lib.mkIf cfg.enabled {
       virtualisation.oci-containers.containers.immich-server.environment = lib.mkIf config.neo.monitoring.collecting {
@@ -37,26 +43,12 @@
           api = {
             container = "immich-server";
             port = 8081;
-            relabel =
-              relabel
-              ++ [
-                {
-                  action = "labeldrop";
-                  regex = "suffix|otel_scope_name";
-                }
-              ];
+            inherit relabel;
           };
           workers = {
             container = "immich-server";
             port = 8082;
-            relabel =
-              relabel
-              ++ [
-                {
-                  action = "labeldrop";
-                  regex = "suffix|otel_scope_name";
-                }
-              ];
+            inherit relabel;
           };
         };
 
