@@ -21,10 +21,7 @@ window.versioningPage = function versioningPage() {
 
   var toast = window.neoToast;
 
-  /** Output of a POST (activation monitor, alerts) in the shared dialog. */
-  function openModal(title, html) {
-    window.NeoOpMonitor.openChanges(title, html);
-  }
+  var openModal = window.NeoOpMonitor.openChanges;
 
   var SPINNER = '<div class="flex justify-center py-8"><span class="loading loading-spinner loading-sm opacity-50"></span></div>';
 
@@ -49,6 +46,8 @@ window.versioningPage = function versioningPage() {
   }
 
   return {
+    vc: VC,
+    vt: VT,
     tab: 'timeline',
     loading: true,
     loadingMore: false,
@@ -248,28 +247,6 @@ window.versioningPage = function versioningPage() {
       });
     },
 
-    /** Row title: what changed in this version, else its kind. */
-    commitTitle(c) {
-      return VC.commitTitle(c);
-    },
-
-    commitKindLabel(c) {
-      return VC.commitKindLabel(c);
-    },
-
-    /** Whether the row joins a commit and the generation it built. */
-    linked(row) {
-      return VC.linked(row);
-    },
-
-    sysTitle(s) {
-      return VC.sysTitle(s);
-    },
-
-    sysSubtitle(row) {
-      return VC.sysSubtitle(row);
-    },
-
     /** Text for the system side of a commit row without its own generation. */
     genNote(c) {
       return VC.genStateText(c, this.systemAvailable());
@@ -357,29 +334,13 @@ window.versioningPage = function versioningPage() {
 
     // ─── Formatting ────────────────────────────────────────────────────────
 
-    dayLabel(ts) {
-      return VC.dayLabel(ts);
-    },
-
-    clock(ts) {
-      return VT.clockTime(ts);
-    },
-
     /** Collapsed row time: HH:MM today; "N days ago · HH:MM" when older. */
     quickTime(ts) {
       return VT.quickTime(ts, this.now);
     },
 
-    fullTime(ts) {
-      return VT.fullTime(ts);
-    },
-
     relTime(ts) {
       return VT.relTime(ts, this.now);
-    },
-
-    rowTime(row) {
-      return VC.rowTime(row);
     },
 
     // ─── Interaction ───────────────────────────────────────────────────────
@@ -454,7 +415,7 @@ window.versioningPage = function versioningPage() {
       var c = this.commitById(this.picks[i]);
       if (!c) return '';
       var d = new Date(c.timestamp * 1000);
-      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', ' + this.clock(c.timestamp) + ' · ' + c.short;
+      return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', ' + VT.clockTime(c.timestamp) + ' · ' + c.short;
     },
 
     entryHeading(id, letter) {
@@ -463,10 +424,10 @@ window.versioningPage = function versioningPage() {
       return (
         '<div class="rounded-field border border-base-300 bg-base-200/50 px-3 py-2 min-w-0 flex-1">' +
         '<div class="text-[11px] font-semibold uppercase tracking-wider text-base-content/50">' + letter + '</div>' +
-        '<div class="text-sm font-semibold truncate">' + escapeHtml(this.commitTitle(c)) +
+        '<div class="text-sm font-semibold truncate">' + escapeHtml(VC.commitTitle(c)) +
         (c.generation ? ' <span class="font-normal text-base-content/60">· Generation ' + c.generation + '</span>' : '') +
         '</div>' +
-        '<div class="text-xs text-base-content/60"><span>' + escapeHtml(this.fullTime(c.timestamp)) + '</span> · ' +
+        '<div class="text-xs text-base-content/60"><span>' + escapeHtml(VT.fullTime(c.timestamp)) + '</span> · ' +
         '<span class="font-mono">' + escapeHtml(c.short) + '</span></div></div>'
       );
     },
@@ -516,7 +477,7 @@ window.versioningPage = function versioningPage() {
         return;
       }
       var msg =
-        'Restore the settings from ' + this.fullTime(c.timestamp) + ' (version ' + c.short + ')?\n\n' +
+        'Restore the settings from ' + VT.fullTime(c.timestamp) + ' (version ' + c.short + ')?\n\n' +
         'Your settings are switched back to this version and the server is rebuilt and activated. ' +
         'This takes a few minutes and saves a new version on a new branch; nothing is deleted.';
       this.askPost(msg, { okLabel: 'Restore' }, '/versioning/activate/' + encodeURIComponent(c.id), 'Restoring version ' + c.short);

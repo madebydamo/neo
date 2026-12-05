@@ -86,7 +86,7 @@
         case 'run.cancelled':
         case 'run.interrupted':
           // The turn transcript carries each tool call's output.
-          if (Array.isArray(d.messages)) turn.results(toolCallsFromMessages(d.messages));
+          if (Array.isArray(d.messages)) core.matchToolResults(turn.lines, toolCallsFromMessages(d.messages));
           outcome = ev.event.slice(4);
           if (d.error) failure = typeof d.error === 'string' ? d.error : d.error.message || null;
           break;

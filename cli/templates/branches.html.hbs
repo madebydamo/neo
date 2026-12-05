@@ -35,7 +35,7 @@
             <div class="font-semibold text-sm sm:text-base truncate">
               Version <span class="font-mono" x-text="headCommit().short"></span>
             </div>
-            <div class="text-xs text-base-content/60 truncate" :title="fullTime(headCommit().timestamp)" x-text="'Saved ' + relTime(headCommit().timestamp)"></div>
+            <div class="text-xs text-base-content/60 truncate" :title="vt.fullTime(headCommit().timestamp)" x-text="'Saved ' + relTime(headCommit().timestamp)"></div>
           </div>
         </template>
         <template x-if="!headCommit()">
@@ -217,7 +217,7 @@
             {{!-- Day separator --}}
             <template x-if="it.type === 'day'">
               <div class="vt-day flex items-center gap-2.5 pt-3 pb-1" :style="rowPad()">
-                <span class="text-[11px] font-semibold uppercase tracking-wider text-base-content/50 pl-2" x-text="dayLabel(it.ts)"></span>
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-base-content/50 pl-2" x-text="vc.dayLabel(it.ts)"></span>
                 <span class="flex-1 h-px bg-base-content/8 mr-2" aria-hidden="true"></span>
               </div>
             </template>
@@ -251,13 +251,13 @@
                           </template>
                           <span class="font-semibold text-sm truncate"
                                 :class="{ 'text-base-content/65 font-medium': it.row.commit.kind !== 'activation' }"
-                                x-text="commitTitle(it.row.commit)"></span>
+                                x-text="vc.commitTitle(it.row.commit)"></span>
                           <span x-show="it.row.commit.isHead" class="badge badge-soft badge-primary badge-xs shrink-0">Current settings</span>
                           <span x-show="commitNote(it.row.commit)" class="badge badge-soft badge-accent badge-xs min-w-0 max-w-48 truncate block leading-4" :title="commitNote(it.row.commit)" x-text="commitNote(it.row.commit)"></span>
                         </span>
                         <span class="text-xs text-base-content/55 truncate">
-                          <span x-text="commitKindLabel(it.row.commit)"></span>
-                          · <span x-text="quickTime(it.row.commit.timestamp)" :title="fullTime(it.row.commit.timestamp)"></span>
+                          <span x-text="vc.commitKindLabel(it.row.commit)"></span>
+                          · <span x-text="quickTime(it.row.commit.timestamp)" :title="vt.fullTime(it.row.commit.timestamp)"></span>
                           · <span class="font-mono" x-text="it.row.commit.short"></span>
                         </span>
                       </span>
@@ -265,30 +265,30 @@
                   </span>
 
                   {{!-- Connector: this version built that generation --}}
-                  <span class="vt-link hidden sm:flex flex-1 min-w-8 h-6 items-center gap-1.5 text-base-content/35" x-show="linked(it.row)" aria-hidden="true">
+                  <span class="vt-link hidden sm:flex flex-1 min-w-8 h-6 items-center gap-1.5 text-base-content/35" x-show="vc.linked(it.row)" aria-hidden="true">
                     <span class="vt-link-line flex-1"></span>
                     <span class="text-[10px] font-semibold uppercase tracking-wider">built</span>
                     <span class="vt-link-line flex-1"></span>
                     <svg viewBox="0 0 8 8" class="w-2 h-2 -ml-1.5"><path d="M1 1l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
                   </span>
-                  <span class="hidden sm:block flex-1" x-show="!linked(it.row)"></span>
+                  <span class="hidden sm:block flex-1" x-show="!vc.linked(it.row)"></span>
 
                   {{!-- System side --}}
                   <template x-if="it.row.system">
                     <span class="vt-part min-w-0 flex flex-col sm:items-end sm:text-right">
                       <span data-sys-anchor class="h-6 flex items-center gap-1.5 min-w-0 sm:flex-row-reverse">
-                        <span class="sm:hidden text-base-content/35 text-xs" x-show="linked(it.row)" aria-hidden="true">↳ built</span>
+                        <span class="sm:hidden text-base-content/35 text-xs" x-show="vc.linked(it.row)" aria-hidden="true">↳ built</span>
                         <span class="font-semibold text-sm truncate"
                               :class="{ 'text-base-content/75 font-medium': it.row.system.type === 'switch' }"
-                              x-text="sysTitle(it.row.system)"></span>
+                              x-text="vc.sysTitle(it.row.system)"></span>
                         <span x-show="it.row.system.isRunning || it.row.system.isLatest" class="badge badge-soft badge-success badge-xs shrink-0">Running now</span>
                         <span x-show="it.row.system.isBoot && !it.row.system.isRunning" class="badge badge-soft badge-warning badge-xs shrink-0">Next boot</span>
                         <span x-show="it.row.system.type === 'generation' && genNoteText(it.row.system.number)" class="badge badge-soft badge-accent badge-xs min-w-0 max-w-48 truncate block leading-4" :title="genNoteText(it.row.system.number)" x-text="genNoteText(it.row.system.number)"></span>
                       </span>
                       <span class="text-xs text-base-content/55 truncate max-w-full">
-                        <span x-text="sysSubtitle(it.row)"></span>
+                        <span x-text="vc.sysSubtitle(it.row)"></span>
                         <template x-if="!it.row.commit">
-                          <span>· <span x-text="quickTime(rowTime(it.row))" :title="fullTime(rowTime(it.row))"></span></span>
+                          <span>· <span x-text="quickTime(vc.rowTime(it.row))" :title="vt.fullTime(vc.rowTime(it.row))"></span></span>
                         </template>
                       </span>
                     </span>
@@ -311,7 +311,7 @@
                           <div class="min-w-0">
                             <div class="font-semibold text-sm">Settings version <span class="font-mono" x-text="it.row.commit.short"></span></div>
                             <div class="text-xs text-base-content/60">
-                              <span x-text="fullTime(it.row.commit.timestamp)"></span> · <span x-text="relTime(it.row.commit.timestamp)"></span>
+                              <span x-text="vt.fullTime(it.row.commit.timestamp)"></span> · <span x-text="relTime(it.row.commit.timestamp)"></span>
                               <template x-if="it.row.commit.kind === 'other'"><span x-text="' · ' + it.row.commit.subject"></span></template>
                             </div>
                           </div>
@@ -399,7 +399,7 @@
                               <span x-show="it.row.system.isRunning" class="badge badge-soft badge-success badge-xs">Running now</span>
                               <span x-show="it.row.system.isBoot && !it.row.system.isRunning" class="badge badge-soft badge-warning badge-xs">Next boot</span>
                             </div>
-                            <div class="text-xs text-base-content/60"><span x-text="fullTime(it.row.system.created)"></span> · <span x-text="relTime(it.row.system.created)"></span></div>
+                            <div class="text-xs text-base-content/60"><span x-text="vt.fullTime(it.row.system.created)"></span> · <span x-text="relTime(it.row.system.created)"></span></div>
                           </div>
                         </div>
                         <dl class="text-xs grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
@@ -451,8 +451,8 @@
                         <div class="flex items-start gap-2">
                           <svg viewBox="0 0 16 16" class="w-4 h-4 mt-0.5 shrink-0 vt-sys" aria-hidden="true"><path class="vt-diamond" d="M8,2.5 L13.5,8 L8,13.5 L2.5,8 Z"/></svg>
                           <div class="min-w-0">
-                            <div class="font-semibold text-sm" x-text="sysTitle(it.row.system)"></div>
-                            <div class="text-xs text-base-content/60"><span x-text="fullTime(it.row.system.time)"></span> · <span x-text="relTime(it.row.system.time)"></span></div>
+                            <div class="font-semibold text-sm" x-text="vc.sysTitle(it.row.system)"></div>
+                            <div class="text-xs text-base-content/60"><span x-text="vt.fullTime(it.row.system.time)"></span> · <span x-text="relTime(it.row.system.time)"></span></div>
                           </div>
                         </div>
                         <p class="text-xs text-base-content/70">

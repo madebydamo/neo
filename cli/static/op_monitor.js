@@ -366,11 +366,6 @@
     });
   };
 
-  Monitor.prototype.append = function (text, truncated) {
-    // Text nodes are appended, never replaced: selections and scroll stay put.
-    this.pane.append(text, truncated);
-  };
-
   Monitor.prototype.onMessage = function (msg) {
     switch (msg.t) {
       case 'state':
@@ -384,7 +379,7 @@
           // Out of sync (should not happen): start clean from this chunk.
           this.pane.discard();
         }
-        this.append(msg.data, msg.truncated);
+        this.pane.append(msg.data, msg.truncated);
         if (typeof msg.to === 'number') this.offset = msg.to;
         break;
       case 'reset':

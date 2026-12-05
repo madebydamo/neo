@@ -37,8 +37,7 @@
       var t = VT.changeText(ch);
       if (t) return t;
     }
-    if (c.kind === 'activation') return 'Activation';
-    if (c.kind === 'build') return 'Build';
+    if (c.kind === 'activation' || c.kind === 'build') return commitKindLabel(c);
     return (c.subject || '').replace(/activation_\d{8}-\d{6}/gi, '').trim() || 'Commit';
   }
 

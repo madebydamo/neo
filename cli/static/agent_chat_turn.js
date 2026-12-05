@@ -20,7 +20,7 @@
     this.log = log;
     this.seg = null; // last appended element of this turn
     this.texts = []; // { el, raw }
-    this.lines = []; // { name, el, done }
+    this.lines = []; // tool calls (toolLine)
     this.groups = [];
     this.streamed = '';
   }
@@ -79,12 +79,12 @@
     s.appendChild(document.createTextNode(toolLabel(line.name)));
     var d = toolDetail(line);
     if (d.duration) s.appendChild(h('span', { class: 'neo-agent-tool-time', text: d.duration }));
-    if (line.el.open) paintDetail(line);
+    if (line.el.open) paintDetail(line, d);
   }
 
   /** Expanded body: tool name, pretty input, output (filled lazily on open). */
-  function paintDetail(line) {
-    var d = toolDetail(line);
+  function paintDetail(line, d) {
+    d = d || toolDetail(line);
     var body = line.body;
     body.textContent = '';
     body.appendChild(h('div', { class: 'neo-agent-tool-meta', text: d.meta }));
@@ -140,11 +140,6 @@
     line.ended = d.ts;
     paintLine(line);
     this.summarize(line.group, true);
-  };
-
-  /** Results from the turn transcript: nth call of a tool ↔ nth line of it. */
-  Turn.prototype.results = function (calls) {
-    core.matchToolResults(this.lines, calls);
   };
 
   /** Earlier tool calls of a resumed chat (history `{role: "tools"}` entry). */
