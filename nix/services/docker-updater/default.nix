@@ -61,34 +61,24 @@
         mapAttrsToList (_: c: c.image) config.virtualisation.oci-containers.containers
       )));
 
-      updateScript = pkgs.writeShellApplication {
-        name = "neo-docker-update";
-        runtimeInputs = [pkgs.coreutils pkgs.docker pkgs.jq pkgs.systemd pkgs.util-linux];
-        runtimeEnv = {
-          NEO_HISTORY_DIR = dockerHistoryDir;
-          NEO_PLAN = plan;
-          NEO_LOCK_DIR = "/run/neo/locks";
-          NEO_CLI = "${neoPkg}/bin/neo";
-          NEO_LEDGER = ledger;
-          NEO_KEEP_REFS = keepRefs;
-          NEO_GC_OLDER_THAN = toString cfg.garbageCollectOlderThan;
+      script = name: file: env:
+        pkgs.writeShellApplication {
+          inherit name;
+          runtimeInputs = [pkgs.coreutils pkgs.docker pkgs.jq pkgs.systemd pkgs.util-linux];
+          runtimeEnv =
+            {
+              NEO_CLI = "${neoPkg}/bin/neo";
+              NEO_PLAN = plan;
+              NEO_LEDGER = ledger;
+              NEO_HISTORY_DIR = dockerHistoryDir;
+              NEO_LOCK_DIR = "/run/neo/locks";
+              NEO_GC_OLDER_THAN = toString cfg.garbageCollectOlderThan;
+            }
+            // env;
+          text = builtins.readFile file;
         };
-        text = builtins.readFile ./update.sh;
-      };
-
-      rollbackScript = pkgs.writeShellApplication {
-        name = "neo-docker-rollback";
-        runtimeInputs = [pkgs.coreutils pkgs.docker pkgs.jq pkgs.systemd pkgs.util-linux];
-        runtimeEnv = {
-          NEO_CLI = "${neoPkg}/bin/neo";
-          NEO_PLAN = plan;
-          NEO_LEDGER = ledger;
-          NEO_HISTORY_DIR = dockerHistoryDir;
-          NEO_LOCK_DIR = "/run/neo/locks";
-          NEO_GC_OLDER_THAN = toString cfg.garbageCollectOlderThan;
-        };
-        text = builtins.readFile ./rollback.sh;
-      };
+      updateScript = script "neo-docker-update" ./update.sh {NEO_KEEP_REFS = keepRefs;};
+      rollbackScript = script "neo-docker-rollback" ./rollback.sh {};
     in {
       config = mkIf cfg.enabled {
         environment.systemPackages = [rollbackScript];
