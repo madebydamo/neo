@@ -36,7 +36,7 @@ NixOS homeserver flake (**flake-parts** + **import-tree** over `./nix`) + Rust *
 
 1. `option.nix` — `enabled`, `// lib.neo.mkReverseProxyOptions`, `mkContainerDefinitions`, `mkAppdata`, `mkServiceMeta`, `mkSkillOptions`
 2. `default.nix` — `mkIf`, appdata dirs (`neo.core.containerDirs.<container>`), `oci-containers` (each container of the service is on `app-<name>` by default, also with a link or host access)
-3. `swag.nix` if public; `skills.nix` for Hermes (`mkServiceSkill`); `monitoring.nix` for metrics and a Grafana dashboard (`neo.monitoring.apps.<name>`, `lib.neo.grafana`, see Monitoring)
+3. Public: `mkReverseProxyOptions { proxyTo.app = "<container>"; }` for one container, a `swag.nix` (`proxyConf`) for more locations; `skills.nix` for Hermes (`mkServiceSkill`); `monitoring.nix` for metrics and a Grafana dashboard (`neo.monitoring.apps.<name>`, `lib.neo.grafana`, see Monitoring)
 4. Enable in **`settings.toml`**: `[services.<name>] enabled = true`
 5. `git add` → **`just launch`** → smoke test below → `just format && just check`
 
