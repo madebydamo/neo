@@ -36,15 +36,6 @@
       caldavBase = removeSuffix "/" cfg.caldavUrl;
       collectionUrl = sub: "${caldavBase}/principal/${cfg.user}/${sub.calendar}/";
 
-      escapeXml = s: let
-        amp = "&" + "amp;";
-        lt = "&" + "lt;";
-        gt = "&" + "gt;";
-        quot = "&" + "quot;";
-        apos = "&" + "apos;";
-      in
-        replaceStrings ["&" "<" ">" "\"" "'"] [amp lt gt quot apos] s;
-
       pairs = listToAttrs (imap0 (i: sub: {
           name = "sub${toString i}";
           value = {
@@ -79,54 +70,15 @@
         )
         cfg.subscriptions));
 
-      mkcalendarBody = sub: ''
-        <?xml version="1.0" encoding="utf-8" ?>
-        <C:mkcalendar xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
-          <D:set>
-            <D:prop>
-              <D:displayname>${escapeXml sub.calendar}</D:displayname>
-            </D:prop>
-          </D:set>
-        </C:mkcalendar>
-      '';
-
-      ensureCalendars = pkgs.writeShellScript "ical-sync-mkcalendar" ''
-        set -euo pipefail
-        auth=${escapeShellArg "${cfg.user}:"}"$(cat "$CREDENTIALS_DIRECTORY/password")"
-        create_calendar() {
-          local url="$1"
-          local body="$2"
-          local name="$3"
-          local out code
-          out=$(mktemp)
-          echo "Ensuring calendar $name exists"
-          code=$(${pkgs.curl}/bin/curl -sS -o "$out" -w '%{http_code}' \
-            -X MKCALENDAR \
-            -u "$auth" \
-            -H 'Content-Type: application/xml; charset=utf-8' \
-            --data "$body" \
-            "$url" || true)
-          case "$code" in
-            200|201|204|207)
-              echo "  created ($code)"
-              ;;
-            405|409|412|423)
-              echo "  already present ($code)"
-              ;;
-            *)
-              echo "  MKCALENDAR failed HTTP $code" >&2
-              cat "$out" >&2 || true
-              rm -f "$out"
-              exit 1
-              ;;
-          esac
-          rm -f "$out"
-        }
-        ${concatMapStringsSep "\n" (sub: ''
-            create_calendar ${escapeShellArg (collectionUrl sub)} ${escapeShellArg (mkcalendarBody sub)} ${escapeShellArg sub.calendar}
-          '')
-          cfg.subscriptions}
-      '';
+      ensureCalendars = lib.getExe (pkgs.writeShellApplication {
+        name = "ical-sync-mkcalendar";
+        runtimeInputs = [pkgs.coreutils pkgs.curl];
+        runtimeEnv = {
+          CALDAV_USER = cfg.user;
+          NEO_CALENDARS = concatMapStrings (sub: "${collectionUrl sub}\t${sub.calendar}\n") cfg.subscriptions;
+        };
+        text = builtins.readFile ./mkcalendar.sh;
+      });
     in {
       config = mkIf cfg.enabled {
         assertions = [
@@ -179,11 +131,6 @@
           content = cfg.password;
           restartUnits = ["${unit}.service"];
         };
-
-        systemd.tmpfiles.rules = mkIf hasSubscriptions [
-          "d ${appdata} 0755 homeserver homeserver -"
-          "d ${statusPath} 0700 homeserver homeserver -"
-        ];
 
         systemd.services.${unit} = mkIf hasSubscriptions {
           after =
