@@ -1,6 +1,4 @@
-// NeoWidgets — register UI widgets that live next to their Handlebars templates.
-// Browser: load this file before each widget script and option_form.js.
-// Node tests: require() this file first so globalThis.NeoWidgets exists.
+// NeoWidgets: option form widgets next to their templates; load before each widget script and option_form.js.
 (function (root) {
   const NeoWidgets = {
     _reg: Object.create(null),
@@ -25,7 +23,7 @@
       return Object.keys(this._reg);
     },
 
-    /** Methods of every widget plus fresh per-form state from each widget's state() factory. */
+    /** state() must be a factory: every form gets fresh widget state. */
     mixins() {
       const out = {};
       this.names().forEach((name) => {

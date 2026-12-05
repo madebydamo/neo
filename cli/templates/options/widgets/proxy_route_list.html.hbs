@@ -1,7 +1,3 @@
-{{! proxyRouteList: attrsOf str, public domain → plain-http upstream (e.g. swag.proxyPass).
-    Each entry is a route card: https://domain → TLS ends at the proxy → http://upstream.
-    Rows live in uiState (proxy_route_list.js, prl* mixins) and commit to values on edit;
-    rows with errors block save via widget.validate. See nix/lib/ui.nix. }}
 <div class="mt-2 space-y-3" data-prl="{{name}}">
   <template x-for="(row, idx) in prlRows('{{name}}')" :key="row.id">
     <div class="rounded-xl border bg-base-100/70 shadow-sm overflow-hidden transition-colors"
@@ -12,7 +8,6 @@
            'border-base-300 border-dashed': prlRowStatus('{{name}}', row.id) === ''
          }">
 
-      {{! Header: route number, status, remove }}
       <div class="flex items-center justify-between gap-2 px-3 sm:px-4 pt-2.5">
         <div class="flex items-center gap-2 min-w-0">
           <span class="text-[10px] uppercase tracking-wide font-semibold text-base-content/45"
@@ -33,7 +28,6 @@
                 title="Remove this route">Remove</button>
       </div>
 
-      {{! Flow: visitor → proxy (TLS) → backend }}
       <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 md:gap-3 px-3 sm:px-4 py-3">
         <label class="flex flex-col gap-1 min-w-0">
           <span class="flex items-center gap-1.5 text-xs font-medium text-base-content/70">
@@ -87,7 +81,6 @@
         </label>
       </div>
 
-      {{! Summary strip + inline issues }}
       <div class="border-t border-base-300/70 bg-base-200/40 px-3 sm:px-4 py-2 space-y-1.5"
            x-show="prlRowStatus('{{name}}', row.id) !== ''">
         <div class="flex items-center gap-1.5 min-w-0 font-mono text-[11px] text-base-content/60">
@@ -123,7 +116,6 @@
     </div>
   </template>
 
-  {{! Empty state }}
   <div class="rounded-xl border border-dashed border-base-300 bg-base-200/30 p-4 sm:p-5 text-center space-y-2"
        x-show="prlRows('{{name}}').length === 0">
     <div class="flex items-center justify-center gap-2 font-mono text-xs text-base-content/50" aria-hidden="true">

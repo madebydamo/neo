@@ -1,4 +1,3 @@
-/* neo navigator styles (extracted from index.html.hbs) */
 .nav-btn {
   transition: background-color 0.12s ease, box-shadow 0.12s ease;
 }
@@ -23,14 +22,13 @@
   background-color: var(--color-primary);
 }
 
-/* Ensure the green "warm" dot (::after) is positioned inside the sidebar button */
+/* Positions the warm dot (::after) inside the button. */
 .svc-btn {
   position: relative;
   -webkit-touch-callout: none;
 }
 
-/* Warm (loaded in the iframe cache) indicator on sidebar items — top-right.
-   Runtime problems use .neo-unit-alert (top-left) so the two never overlap. */
+/* Warm dot top-right; runtime problems use .neo-unit-alert top-left, so the two never overlap. */
 .svc-btn.warm::after {
   content: '';
   position: absolute;
@@ -45,9 +43,7 @@
   z-index: 10;
 }
 
-/* Runtime problem badge (top-left of the service icon). Painted by
-   service_status.js via data-state; healthy / unknown / not deployed stay hidden
-   so the sidebar only draws attention when something is wrong. */
+/* Painted by service_status.js via data-state; healthy / unknown / not deployed stay hidden. */
 .neo-unit-alert {
   position: absolute;
   top: -5px;
@@ -76,7 +72,6 @@
   background-color: var(--color-warning);
   color: var(--color-warning-content);
 }
-/* Starting / stopping / restarting: quiet pulse, no "!" */
 .neo-unit-alert[data-state="changing"] {
   display: flex;
   top: -2px;
@@ -94,7 +89,6 @@
   .neo-unit-alert { animation: none !important; }
 }
 
-/* --- Sidebar order and groups (sidebar_layout.js) --- */
 /* No text selection, link callout or native link drag: a press may become our drag. */
 #sidebar {
   -webkit-user-select: none;
@@ -102,16 +96,13 @@
   -webkit-touch-callout: none;
 }
 #sidebar img { -webkit-user-drag: none; }
-/* The rail is 4rem wide: a classic (non-overlay) scrollbar would take a quarter
-   of it and push the icons into a horizontal scrollbar too. It still scrolls by
-   wheel, touch and drag; only the bar is hidden. */
+/* A classic scrollbar would take a quarter of the 4rem rail; it still scrolls, only the bar is hidden. */
 #sidebar-scroll {
   overflow-x: hidden;
   scrollbar-width: none;
 }
 #sidebar-scroll::-webkit-scrollbar { display: none; }
 
-/* Folder tile: 2x2 preview of the first four services. */
 .neo-group-grid {
   display: grid;
   grid-template-columns: repeat(2, 0.875rem);
@@ -194,7 +185,6 @@
   box-shadow: 0 0 0 2px var(--color-base-200);
 }
 
-/* Dragging */
 .neo-dragging { opacity: 0.3; }
 .neo-drag-ghost {
   position: fixed;
@@ -224,14 +214,11 @@
 body.neo-sidebar-dragging,
 body.neo-sidebar-dragging * { cursor: grabbing !important; }
 
-/* Mobile sidebar drawer: keep above viewer chrome when open */
 #sidebar {
   will-change: transform;
 }
 
-/* Home-screen / standalone: respect notch and home indicator without browser chrome.
-   iOS uses black-translucent status bar; Android standalone also reports safe-area insets.
-   Scope to installed display modes so browser tabs are unaffected. */
+/* Installed display modes only (browser tabs are unaffected): respect notch and home indicator. */
 html {
   background-color: #1d232a; /* fill overscroll / status-bar letterboxing */
 }
@@ -258,24 +245,18 @@ html {
   }
 }
 
-/* === Viewport-locked iframe shell (desktop + mobile) ===
-   The goal: the entire navigator frame (sidebar + bars + viewer) is pinned to the
-   visual viewport size. The *only* place that should scroll is inside the <iframe>s
-   (or the sidebar icon list when you have many services).
-*/
+/* The navigator is pinned to the viewport: only the iframes (and the sidebar list) scroll. */
 html,
 body {
   overscroll-behavior: none;
   -webkit-overflow-scrolling: touch;
 }
 
-/* The direct container for the absolutely positioned iframes + overlays must not scroll. */
 #viewer-wrap,
 #viewer-host {
   overflow: hidden;
 }
 
-/* Reinforce that iframes exactly fill their host and don't create their own outer scroll. */
 #viewer-host > iframe {
   display: block;
   width: 100%;
@@ -287,17 +268,12 @@ body {
 }
 
 
-/* Top-bar address pill: hidden until an app is loaded. `#current-url` is a
-   readonly <input> (so mobile tap-to-select/copy works) — it never has child
-   text nodes, so a CSS `:empty` check on it can't detect an empty value; the
-   `.is-empty` class is toggled by setTopBarUrl() in neo.js instead. */
+/* #current-url is a readonly <input> (never :empty), so setTopBarUrl() in neo.js toggles .is-empty. */
 .neo-url-pill.is-empty {
   visibility: hidden;
 }
 
-/* --- Sidebar width and mode (sidebar_size.js) ---
-   rail: the 4rem icon column (also the phone drawer). wide (md+ only): icons with
-   the service name and tagline, at the width the user drags (--neo-sidebar-w). */
+/* rail: the 4rem icon column (also the phone drawer); wide (md+): name and tagline at --neo-sidebar-w. */
 .svc-text,
 .neo-group-name,
 .neo-group-count,
@@ -335,16 +311,13 @@ body.neo-sidebar-resizing * { cursor: col-resize !important; user-select: none !
 body.neo-sidebar-resizing iframe { pointer-events: none; }
 body.neo-sidebar-resizing #sidebar { transition: none; }
 
-/* Mirror the footer arrow when collapsing. */
 #sidebar[data-mode="wide"] .sidebar-mode-arrow { transform: scaleX(-1); transform-origin: 14px 12px; }
 
-/* Phone drawer: a fixed width. Computer: the width the user dragged. */
 #sidebar[data-mode="wide"] { width: min(17rem, 85vw); }
 @media (min-width: 768px) {
   #sidebar[data-mode="wide"] { width: var(--neo-sidebar-w, 14.5rem); }
 }
 
-/* Wide sidebar, on phones and computers. */
 @media all {
 
   #sidebar[data-mode="wide"] #nav-services {
@@ -352,7 +325,6 @@ body.neo-sidebar-resizing #sidebar { transition: none; }
     padding: 0 0.5rem;
   }
 
-  /* Rows: icon, then name over tagline. */
   #sidebar[data-mode="wide"] .svc-btn,
   #sidebar[data-mode="wide"] .neo-group-tile {
     width: auto;
@@ -388,14 +360,12 @@ body.neo-sidebar-resizing #sidebar { transition: none; }
     opacity: 0.55;
   }
 
-  /* Warm dot and the closed-group marks stay on the icon's corner. */
   #sidebar[data-mode="wide"] .svc-btn.warm::after,
   #sidebar[data-mode="wide"] .neo-group[data-open="false"]:has(.svc-btn.warm) > .neo-group-tile::after {
     right: auto;
     left: calc(2.5rem - 5px);
   }
 
-  /* Groups: a row with name, count and chevron; open items indented below it. */
   #sidebar[data-mode="wide"] .neo-group { align-items: stretch; }
   /* 2rem like a service icon, so group and service names line up. */
   #sidebar[data-mode="wide"] .neo-group-grid {
@@ -440,7 +410,6 @@ body.neo-sidebar-resizing #sidebar { transition: none; }
   #sidebar[data-mode="wide"] .neo-group-label { display: none; }
   #sidebar[data-mode="wide"] .neo-group-items .nav-btn.active::before { left: -1.5rem; }
 
-  /* Footer: one row, buttons with text. */
   #sidebar[data-mode="wide"] #sidebar-footer {
     flex-direction: row;
     justify-content: space-between;
@@ -453,13 +422,11 @@ body.neo-sidebar-resizing #sidebar { transition: none; }
   #sidebar[data-mode="wide"] #sidebar-mode { margin-left: auto; }
   #sidebar[data-mode="wide"] .sidebar-wide-only { display: flex; }
   #sidebar[data-mode="wide"] [aria-pressed="true"].sidebar-wide-only { color: var(--color-primary); }
-  /* Descriptions are an option (off by default). */
   #sidebar[data-mode="wide"]:not([data-taglines="true"]) .svc-tagline { display: none; }
 }
 /* Not a `flex` class: it would fight `hidden` (sidebar_layout.js toggles it). */
 #sidebar-reset:not(.hidden) { display: flex; }
 
-/* Search box (sidebar_tools.js) */
 .neo-sidebar-search {
   flex: 1 1 auto;
   min-width: 0;
@@ -499,14 +466,12 @@ body.neo-sidebar-resizing #sidebar { transition: none; }
 /* No "/" hint on touch screens: there is no keyboard to press it. */
 @media (hover: none) { .neo-sidebar-search-key { display: none; } }
 
-/* While searching: groups open flat, misses and group tiles hidden. */
 #sidebar[data-search="on"] .svc-btn.neo-search-miss { display: none; }
 #sidebar[data-search="on"] .neo-group-tile,
 #sidebar[data-search="on"] .neo-group-label { display: none; }
 #sidebar[data-search="on"] .neo-group,
 #sidebar[data-search="on"] .neo-group .neo-group-items { display: contents; }
 
-/* Recently used (sidebar_tools.js) */
 .neo-sidebar-recent:not(.hidden) {
   display: flex;
   flex-direction: column;
@@ -522,7 +487,6 @@ body.neo-sidebar-resizing #sidebar { transition: none; }
   opacity: 0.45;
 }
 
-/* Fast tooltip for the icon column (sidebar_tools.js) */
 #neo-sidebar-tip {
   position: fixed;
   z-index: 1000;

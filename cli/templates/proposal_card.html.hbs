@@ -1,7 +1,4 @@
-{{!-- A settings change the assistant suggests. Buttons save through the
-     settings form's write path and apply like the Apply button. Secrets the
-     assistant asks for are typed (or generated) in the inputs below and sent
-     with the Save click only (static/proposal_card.js). --}}
+{{!-- Secrets the assistant asks for are typed here and sent only with the Save click (static/proposal_card.js). --}}
 <div id="proposal-{{id}}" class="neo-proposal rounded-box border border-base-300 bg-base-100 p-3 sm:p-4 space-y-3" data-proposal="{{id}}" data-status="{{status}}" data-services="{{#each changes}}{{service}} {{/each}}"{{#if saving}} hx-get="/proposals/{{id}}/card" hx-trigger="load delay:2s" hx-swap="outerHTML"{{/if}}>
   {{#if found}}
     <div class="flex items-start gap-2">

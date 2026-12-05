@@ -1,4 +1,3 @@
-{{!-- Fragment for navigator sidebar (loaded via htmx after index shell is shown). --}}
 {{#if error}}
   <div id="nav-error" class="alert alert-error m-2 text-sm flex flex-col gap-2" hx-swap-oob="true">
     <span class="whitespace-pre-wrap"><strong>Eval error{{#if error_kind}} ({{error_kind}}){{/if}}:</strong> {{error}}</span>
@@ -17,9 +16,7 @@
 {{/if}}
 
 {{#each services}}
-  {{!-- A real link so ctrl/cmd/middle click open a new tab natively (neo.js keeps
-       the href current); a plain click loads the viewer (delegated in neo.js). Order and groups:
-       static/sidebar_layout.js. --}}
+  {{!-- A real link, so ctrl/cmd/middle click open a new tab natively (neo.js keeps the href current). --}}
   <a
     {{#if domain}}href="https://{{subdomain}}.{{domain}}/"{{/if}}
     draggable="false"
@@ -37,16 +34,12 @@
       {{else}}
         <span class="text-3xl leading-none">⚙</span>
       {{/if}}
-      {{!-- Runtime health; painted by service_status.js (one batched request).
-           Only surfaces problems (failed / stopped / degraded / changing); a healthy
-           service shows nothing. The green top-right dot means "loaded" (warm iframe). --}}
       <span class="neo-unit-alert"
             {{> partials/status_dot_attrs}}></span>
       <span class="svc-initials absolute -bottom-0.5 -right-1 text-[7px] font-bold bg-base-100 text-base-content px-0.5 py-px leading-none rounded ring-1 ring-base-content/15 font-mono">
         {{initials}}
       </span>
     </div>
-    {{!-- Shown only in the wide sidebar (static/sidebar_size.js, neo.css). --}}
     <span class="svc-text">
       <span class="svc-name">{{name}}</span>
       {{#if tagline}}<span class="svc-tagline">{{tagline}}</span>{{/if}}
@@ -60,7 +53,6 @@
   {{/unless}}
 {{/unless}}
 
-{{!-- Apply shell metadata once services (and domain/theme) are known --}}
 <script>
   (function () {
     var theme = {{#if theme}}"{{theme}}"{{else}}"light"{{/if}};

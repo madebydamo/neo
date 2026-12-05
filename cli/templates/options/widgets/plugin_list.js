@@ -1,7 +1,4 @@
-// pluginList widget — core.plugins instances keyed by id: { <id>: { url, prefix } }.
-// Add (with an optional prefix), edit the address or branch in place, remove with
-// an uninstall confirm. Rules mirror cli/src/utils/plugins.rs (ids, prefixes,
-// same plugin twice) — see docs/design/plugin-instances.md.
+// pluginList: core.plugins instances { <id>: { url, prefix } }. Id/prefix rules must match cli/src/utils/plugins.rs.
 (function (root) {
   if (!root.NeoWidgets) {
     throw new Error('registry.js must load before plugin_list.js');
@@ -38,7 +35,7 @@
       return this._pluginInv;
     },
 
-    // Repository name (forge refs) or last path segment. Not an identity.
+    // Not an identity (see plRepoKey).
     pluginLabel(url) {
       const trimmed = String(url || '').trim();
       let s = trimmed;
@@ -87,7 +84,7 @@
       return base.replace(/\.git$/, '');
     },
 
-    // Branch / ref in a URL, or null when the scheme has none (path:).
+    // null when the scheme has no ref (path:).
     plRefOf(url) {
       const { base, params } = splitQuery(url);
       const ref = params.find((p) => p.startsWith('ref='));
@@ -102,8 +99,7 @@
       return null;
     },
 
-    // URL with its branch set (empty removes it). Forge refs without a slash go in
-    // the path (github:o/r/dev), everything else in ?ref=.
+    // Forge refs without a slash go in the path (github:o/r/dev), everything else in ?ref=.
     plWithRef(url, ref) {
       const r = String(ref || '').trim();
       const { base, params, frag } = splitQuery(url);
@@ -178,7 +174,6 @@
       this.plEdit[optionName] = null;
     },
 
-    // Instances of the same repository as `url` (other than `exceptId`).
     plSameRepo(optionName, url, exceptId) {
       const key = this.plRepoKey(url);
       return this.plIds(optionName).filter(
@@ -186,8 +181,7 @@
       );
     },
 
-    // Prefix to suggest while typing a URL: the branch name when the plugin is
-    // already there. It follows the URL until the user types a prefix themselves.
+    // Suggests the branch as prefix when the plugin is already there, until the user types one.
     plSuggestPrefix(optionName) {
       const current = this.plDraftPrefix[optionName] || '';
       if (current && !this.plPrefixAuto[optionName]) return;
@@ -220,7 +214,6 @@
       return !!url && this.plSameRepo(optionName, url).length > 0;
     },
 
-    // Problem with adding `url` under `prefix`, or ''.
     plAddProblem(optionName, url, prefix) {
       if (!url) return 'Enter the plugin address first.';
       if (prefix !== this.plSanitizePrefix(prefix)) {
@@ -259,7 +252,6 @@
       this.plPrefixAuto[optionName] = false;
     },
 
-    // ── edit in place ────────────────────────────────────────────────────────
     startPluginEdit(optionName, id) {
       const e = this.plEntry(optionName, id);
       this.plEdit[optionName] = { id, url: e.url, ref: this.plRefOf(e.url) };
@@ -302,7 +294,6 @@
       this.plError[optionName] = '';
     },
 
-    // ── remove ───────────────────────────────────────────────────────────────
     async removePlugin(optionName, id) {
       if (!(id in this.plEntries(optionName))) return;
       if (this.plIsSaved(optionName, id)) {
@@ -364,8 +355,7 @@
           dlg.removeEventListener('close', onClose);
           resolve(val);
         };
-        // Resolve before close(): HTMLDialogElement fires 'close' synchronously,
-        // and the harness mirrors that — done() must settle first.
+        // Resolve before close(): the dialog fires 'close' synchronously (the harness too).
         const onOk = () => { done(true); dlg.close(); };
         const onCancel = () => { done(false); dlg.close(); };
         const onClose = () => done(false);

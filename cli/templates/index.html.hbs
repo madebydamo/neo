@@ -10,18 +10,15 @@
   <body class="bg-base-300 text-base-content h-dvh min-h-dvh overflow-hidden overscroll-none" data-theme="light">
     <div id="nav-error" class="hidden"></div>
     <div class="flex h-full relative">
-      <!-- Mobile backdrop (closes drawer when tapped) -->
       <div id="sidebar-backdrop"
            class="fixed inset-0 z-40 bg-black/40 hidden md:hidden"
            data-neo-nav="close-sidebar"
            aria-hidden="true"></div>
 
-      <!-- Slim icon sidebar: always visible on md+, off-canvas drawer on mobile -->
       <aside id="sidebar"
              class="fixed md:relative inset-y-0 left-0 z-50 w-16 bg-base-200 border-r border-base-content/10 flex flex-col items-center flex-shrink-0 h-dvh -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out shadow-lg md:shadow-none"
              data-open="false"
              aria-label="Services">
-        {{!-- Wide sidebar: filter the apps by name or description (static/sidebar_tools.js). --}}
         <div id="sidebar-search-bar" class="sidebar-wide-only flex-shrink-0 w-full px-2 pt-2">
           <label class="neo-sidebar-search">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="w-3.5 h-3.5 shrink-0 opacity-50" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
@@ -30,9 +27,7 @@
             <kbd class="neo-sidebar-search-key" aria-hidden="true">/</kbd>
           </label>
         </div>
-        {{!-- Only the services scroll; the footer below stays in view. --}}
         <div id="sidebar-scroll" class="flex-1 min-h-0 w-full overflow-y-auto overscroll-contain pt-2 pb-3">
-          {{!-- Wide sidebar option: the last apps opened (static/sidebar_tools.js). --}}
           <div id="sidebar-recent" class="neo-sidebar-recent hidden" aria-label="Recently used">
             <div class="neo-sidebar-heading">Recent</div>
             <div id="sidebar-recent-items" class="flex flex-col gap-y-1.5"></div>
@@ -48,13 +43,11 @@
           </div>
         </div>
         <div id="sidebar-footer" class="flex-shrink-0 w-full py-1.5 border-t border-base-content/10 flex flex-col items-center gap-1">
-          {{!-- Shown by sidebar_layout.js once there is a custom order. --}}
           <button type="button" id="sidebar-reset"
                   class="hidden nav-btn w-12 h-8 rounded-xl items-center justify-center text-base-content/40 hover:text-base-content"
                   title="Reset sidebar order and groups" aria-label="Reset sidebar order and groups">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 102.2-5.3M4.5 4.5v4h4"/></svg>
           </button>
-          {{!-- Wide sidebar option, off by default (static/sidebar_size.js). --}}
           <button type="button" id="sidebar-opt-taglines"
                   class="sidebar-wide-only nav-btn w-8 h-8 rounded-xl items-center justify-center text-base-content/40 hover:text-base-content"
                   title="Show descriptions" aria-label="Show descriptions" aria-pressed="false">
@@ -65,21 +58,17 @@
                   title="Show recently used" aria-label="Show recently used" aria-pressed="false">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></svg>
           </button>
-          {{!-- Icons only / icons with names (static/sidebar_size.js); phones keep their own choice. --}}
           <button type="button" id="sidebar-mode"
                   class="flex nav-btn w-12 h-8 rounded-xl items-center justify-center text-base-content/40 hover:text-base-content"
                   title="Show names" aria-label="Show names" aria-pressed="false">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9 4.5v15"/><path class="sidebar-mode-arrow" d="M13 10l2 2-2 2"/></svg>
           </button>
         </div>
-        {{!-- Drag to set the width; double-click switches mode (static/sidebar_size.js). --}}
         <div id="sidebar-resizer" class="hidden md:block" role="separator" aria-orientation="vertical"
              aria-label="Sidebar width" tabindex="0" title="Drag to change the width. Double-click to show or hide names."></div>
       </aside>
 
-      <!-- Main viewer area -->
       <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <!-- Top bar -->
         <div class="h-10 bg-base-100 border-b border-base-content/10 flex items-center gap-1 px-1.5 sm:px-2 text-xs flex-shrink-0">
           <button type="button"
                   id="sidebar-toggle"
@@ -94,9 +83,7 @@
           <div class="min-w-0 flex-1 flex items-center">
             <div class="neo-url-pill is-empty min-w-0 max-w-full md:max-w-xl flex items-center gap-1.5 h-7 px-2.5 rounded-field bg-base-200 text-base-content/70">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5 shrink-0 opacity-50" aria-hidden="true"><path fill-rule="evenodd" d="M10 1.5a4 4 0 00-4 4V8H5a1.5 1.5 0 00-1.5 1.5v7A1.5 1.5 0 005 18h10a1.5 1.5 0 001.5-1.5v-7A1.5 1.5 0 0015 8h-1V5.5a4 4 0 00-4-4zm2.5 6.5V5.5a2.5 2.5 0 00-5 0V8h5z" clip-rule="evenodd"/></svg>
-              {{!-- readonly (not disabled) so it stays focusable/tappable; neo.js selects
-                   the whole value on focus/click so the native copy pop-up appears
-                   (important on iOS/Android, where a plain <span> can't be selected as easily). --}}
+              {{!-- readonly, not disabled: stays selectable for the native copy pop-up on iOS/Android. --}}
               <input id="current-url" type="text" readonly spellcheck="false"
                      class="font-mono text-[11px] truncate bg-transparent border-0 outline-none p-0 m-0 w-full cursor-pointer focus:cursor-text"
                      aria-label="Current service URL — tap to select and copy" />
@@ -115,12 +102,9 @@
           </div>
         </div>
 
-        <!-- Multi-iframe host (one iframe per service, shown/hidden to avoid reloads on switch) -->
         <div class="flex-1 relative bg-base-300 overflow-hidden" id="viewer-wrap">
-          <!-- Dynamically populated with per-service <iframe> elements (absolute, inset-0) -->
           <div id="viewer-host" class="absolute inset-0 overflow-hidden"></div>
 
-          <!-- Welcome / empty state overlay (hidden when any service is shown) -->
           <div id="welcome" class="absolute inset-0 overflow-hidden flex items-center justify-center bg-base-300 p-4">
             <div class="text-center max-w-sm">
               <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-base-100 border border-base-content/10 shadow-sm flex items-center justify-center">
@@ -134,7 +118,6 @@
             </div>
           </div>
 
-          <!-- Embedding blocked state (for services with X-Frame-Options / frame-ancestors, e.g. the "neo" admin UI itself) -->
           <div id="embedding-blocked" class="absolute inset-0 overflow-hidden hidden flex items-center justify-center bg-base-300 p-4">
             <div class="rounded-box bg-base-100 border border-base-content/10 shadow-sm max-w-md w-full p-5 sm:p-6">
               <div class="flex items-start gap-3">
@@ -157,14 +140,11 @@
       </div>
     </div>
 
-    {{!-- Store repair / update progress from the nav error banner (static/op_monitor.js). --}}
     {{> partials/changes_modal title="Nix store repair"}}
 
-    {{!-- A refused request toasts here (static/locks.js). No #neo-locks: this page has no
-         status socket, so a list of holders would go stale and keep buttons disabled. --}}
+    {{!-- No #neo-locks: without a status socket the holders would go stale and keep buttons disabled. --}}
     {{> partials/toast_host}}
 
-    {{!-- Sidebar group rename / ungroup (static/sidebar_layout.js). --}}
     <dialog id="sidebar-group-dialog" class="modal modal-bottom sm:modal-middle">
       <form method="dialog" class="modal-box max-w-sm">
         <h3 class="font-semibold text-lg">Group</h3>

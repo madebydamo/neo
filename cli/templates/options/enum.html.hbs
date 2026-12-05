@@ -1,5 +1,4 @@
-{{! Few choices → segmented buttons; many → select. Labels from ui.choiceLabels.
-    Buttons address choices by index so non-string enum members keep their type. }}
+{{! Buttons address choices by index so non-string enum members keep their type. }}
 {{#if (lt (len type.choices) 5)}}
   <div class="join flex w-full" role="radiogroup" aria-label="{{label}}">
     {{#each type.choices}}

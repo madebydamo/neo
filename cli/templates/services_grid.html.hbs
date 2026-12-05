@@ -1,6 +1,3 @@
-{{!-- Services tab: search + status / category / source filters over category
-     sections of service cards. Filter state lives in servicesGrid()
-     (services_grid.js); cards carry data-* for matching. --}}
 <div id="services-grid" class="space-y-5 sm:space-y-6" data-neo-eval-keys="services" data-neo-eval-gen="{{eval.gen}}" data-neo-eval-provisional="{{eval.provisional}}" data-neo-eval-url="/configuration/services" x-data="servicesGrid()" @keydown.window="onKey($event)">
   {{> partials/resources_panel}}
 
@@ -16,7 +13,6 @@
   {{/if}}
 
   {{#if groups}}
-  {{!-- Toolbar --}}
   <div class="space-y-3">
     <div class="flex flex-col sm:flex-row sm:items-end gap-3">
       <div class="min-w-0 flex-1">
@@ -102,8 +98,6 @@
             <span class="text-xl leading-none opacity-50">⚙</span>
           {{/if}}
           {{#if enabled}}
-            {{!-- Runtime health; painted by service_status.js from one batched
-                 POST /status/services for every dot on the page. --}}
             <span class="neo-unit-dot neo-unit-dot--lg absolute -bottom-0.5 -right-0.5 ring-2 ring-base-100"
                   {{> partials/status_dot_attrs}}
                   title="{{name}}: checking status"></span>

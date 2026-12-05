@@ -1,5 +1,4 @@
-{{! One settings row. Scalar controls sit right of the label on md+, collections and widgets span the row.
-    Submodules show only with a composite ui.widget (their dotted children are listed flat). }}
+{{! Submodules show only with a composite ui.widget; their dotted children are listed flat. }}
 {{#*inline "fieldRow"}}
 <div class="neo-field py-3 sm:py-4{{#if inline}} md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:gap-6 md:items-start{{/if}}"
      data-option="{{name}}" x-show="isFieldVisible('{{name}}')">

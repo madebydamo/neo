@@ -1,7 +1,4 @@
-{{!-- Header button that opens the chat drawer (static/agent_chat.js).
-     Params: context (data-neo-agent, default general), title (drawer title,
-     default Assistant). data-neo-agent-launch: paintHeader() sets
-     data-agent-state (working / waiting / unread) for the spinner, color and dot. --}}
+{{!-- Params: context (default general), title (default Assistant). --}}
 <button type="button" class="neo-agent-launch btn btn-sm btn-ghost gap-1.5 px-2 lg:px-3"
         data-neo-agent="{{#if context}}{{context}}{{else}}general{{/if}}" data-neo-agent-title="{{#if title}}{{title}}{{else}}Assistant{{/if}}" data-neo-agent-launch
         data-agent-state="" title="Ask the assistant" aria-label="Ask the assistant">

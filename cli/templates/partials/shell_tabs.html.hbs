@@ -1,5 +1,4 @@
-{{!-- Config shell tabs (Alpine configShell). Rendered twice: inside the top bar on
-     md+ and as a full-width row under it on phones; `extraClass` picks which. --}}
+{{!-- Rendered twice (top bar on md+, row below it on phones); `extraClass` picks which. --}}
 <div role="tablist" class="tabs tabs-box tabs-sm flex-nowrap neo-scroll-x {{extraClass}}">
   <button type="button" role="tab" class="tab gap-1.5 flex-1 md:flex-none whitespace-nowrap px-2 sm:px-3"
           :class="{ 'tab-active': tab === 'services' }"

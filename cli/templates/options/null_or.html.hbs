@@ -1,4 +1,3 @@
-{{! nullOr scalar: empty / "Clear" means unset (null → module default). }}
 <div class="flex gap-2 items-center"{{#if secret}} x-data="{ reveal: false }"{{/if}}>
   {{#if (or (eq type.elem.kind "str") (or (eq type.elem.kind "path") (eq type.elem.kind "strMatching")))}}
     <input {{#if secret}}:type="reveal ? 'text' : 'password'" autocomplete="off"{{else}}type="text"{{/if}} class="input input-sm w-full flex-1 font-mono"

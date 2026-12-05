@@ -1,8 +1,4 @@
-{{!-- System resources widget: compact CPU/RAM/disk strip, expands to a
-     btop-inspired detail view (per-core CPU, memory incl. ZFS ARC as its own
-     segment, swap, disks/pools, network, top processes). Fully client
-     driven — see static/resources_panel.js (GET /resources/snapshot polling,
-     paused while collapsed/hidden). No server-rendered data needed here. --}}
+{{!-- Filled client-side by static/resources_panel.js; no server data. --}}
 <div class="rounded-box border border-base-300 bg-base-100 mb-4"
      x-data="resourcesPanel()"
      data-neo-progress="false">

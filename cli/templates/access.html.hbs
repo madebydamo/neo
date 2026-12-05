@@ -1,6 +1,4 @@
-{{!-- Access page (routes/access.rs): every way into the server. Default access for
-     apps, each app's places / login page / SSO (clicks save a settings patch and
-     re-render this fragment), open ports and the server's own logins. --}}
+{{!-- Access page (routes/access.rs): every toggle saves a settings patch and re-renders this fragment. --}}
 {{#*inline "toggleForm"}}
 <form hx-post="/access/set" hx-trigger="submit, change" hx-target="#access-page" hx-swap="outerHTML" class="contents">
   <input type="hidden" name="path" value="{{path}}">
@@ -36,8 +34,6 @@
     <div role="alert" class="alert alert-error alert-soft text-sm">{{save_error}}</div>
   {{/if}}
 
-  {{!-- What is open, in words (routes/access_map.rs). A click narrows the
-       lists below to it. --}}
   {{#*inline "toneText"}}{{#if (eq tone "error")}}text-error{{/if}}{{#if (eq tone "warning")}}text-warning{{/if}}{{#if (eq tone "ok")}}text-success{{/if}}{{#if (eq tone "info")}}text-info{{/if}}{{#if (eq tone "muted")}}text-base-content/50{{/if}}{{/inline}}
   {{#*inline "toneChip"}}{{#if (eq tone "error")}}bg-error/12 text-error border-error/30{{/if}}{{#if (eq tone "warning")}}bg-warning/15 text-base-content border-warning/50{{/if}}{{#if (eq tone "ok")}}bg-success/10 text-success border-success/30{{/if}}{{#if (eq tone "info")}}bg-info/10 text-info border-info/30{{/if}}{{#if (eq tone "muted")}}bg-base-200 text-base-content/60 border-base-300{{/if}}{{/inline}}
   {{#*inline "toneBorder"}}{{#if (eq tone "error")}}border-error ring-2 ring-error/20{{/if}}{{#if (eq tone "warning")}}border-warning{{/if}}{{#if (eq tone "ok")}}border-success/50{{/if}}{{#if (eq tone "info")}}border-info/50{{/if}}{{#if (eq tone "muted")}}border-base-300 border-dashed{{/if}}{{/inline}}
@@ -61,10 +57,7 @@
     </ul>
   </section>
 
-  {{!-- The access map: where from → doors in the firewall → who gets in.
-       Lines: static/access_map.js from the [data-neo-edge] list; a click pins
-       a box's paths. On a phone the places are tabs and only what the chosen
-       place reaches is listed (data-neo-from). --}}
+  {{!-- Lines: static/access_map.js from the [data-neo-edge] list; on a phone the places are tabs (data-neo-from). --}}
   <section aria-labelledby="access-map-title" class="rounded-box border border-base-300 bg-base-100 p-4 sm:p-6">
     <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 mb-4 lg:mb-5">
       <div>
@@ -86,7 +79,6 @@
         {{#each map.edges}}<i data-neo-edge data-from="{{from}}" data-to="{{to}}" data-tone="{{tone}}" data-dashed="{{dashed}}"></i>{{/each}}
       </div>
 
-      {{!-- 1 Where from: a column of boxes, tabs on a phone. --}}
       <div class="relative">
         <div class="lg:absolute lg:-top-8 lg:left-0 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-base-content/45 mb-2 lg:mb-0"><span class="text-base-content/70">1</span> Where from</div>
         <div class="flex gap-2 overflow-x-auto -m-2 p-2 lg:flex-col lg:gap-3 lg:h-full lg:justify-around lg:overflow-visible lg:m-0 lg:p-0" role="tablist" aria-label="Where from">
@@ -109,7 +101,6 @@
       </div>
       <div class="hidden lg:block"></div>
 
-      {{!-- 2 Doors in the firewall, one per service. --}}
       <div class="relative flex flex-col gap-2 lg:gap-2.5 lg:justify-around">
         <div class="lg:absolute lg:-top-8 lg:left-0 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-base-content/45"><span class="text-base-content/70">2</span> Doors in the firewall</div>
         <div class="hidden lg:block absolute inset-y-0 left-1/2 -translate-x-1/2 w-3 rounded-full bg-[repeating-linear-gradient(0deg,var(--color-base-300)_0_10px,var(--color-base-200)_10px_12px)]" aria-hidden="true"></div>
@@ -138,7 +129,6 @@
       </div>
       <div class="hidden lg:block"></div>
 
-      {{!-- 3 Behind the web door: apps grouped by exposure. --}}
       <div class="relative flex flex-col gap-2 lg:gap-3 lg:justify-around">
         <div class="lg:absolute lg:-top-8 lg:left-0 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-base-content/45"><span class="text-base-content/70">3</span> Behind the web door</div>
         {{#each map.groups}}
@@ -193,7 +183,6 @@
     </ul>
   {{/if}}
 
-  {{!-- Defaults every app follows until it is changed for that app. --}}
   <section class="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5 space-y-4" aria-labelledby="access-defaults-title">
     <div>
       <h3 id="access-defaults-title" class="font-semibold">Default for all apps</h3>
@@ -241,8 +230,6 @@
     </div>
   </section>
 
-  {{!-- Quick filters (static/access_filter.js): narrow both lists to the
-       entry points worth a look. A second click on a chip shows all again. --}}
   <nav id="access-lists" class="flex flex-wrap items-center gap-1.5 scroll-mt-24" aria-label="Quick filters">
     <span class="text-xs font-medium text-base-content/60 mr-1">Show</span>
     <button type="button" class="btn btn-xs rounded-full" :class="filter === 'all' ? 'btn-neutral' : 'btn-ghost border-base-300'"
@@ -263,8 +250,6 @@
     {{/unless}}{{/unless}}{{/each}}
   </nav>
 
-  {{!-- Apps: where each one opens from → the login page → its account →
-       who gets in. Every pill is a toggle that saves a settings patch. --}}
   <section class="space-y-3" aria-labelledby="access-apps-title">
     <div>
       <h3 id="access-apps-title" class="font-semibold">Apps</h3>
@@ -284,7 +269,6 @@
           {{#if risk}}<span class="absolute left-0 inset-y-0 w-1 bg-error" aria-hidden="true"></span>{{/if}}
           {{#if (eq bucket "public")}}<span class="absolute left-0 inset-y-0 w-1 bg-info" aria-hidden="true" title="Public website, on purpose"></span>{{/if}}
           {{#if (eq bucket "own")}}<span class="absolute left-0 inset-y-0 w-1 bg-info" aria-hidden="true" title="The app's own login guards it"></span>{{/if}}
-          {{!-- App --}}
           <div class="flex items-center gap-2.5 min-w-0">
             {{#if icon}}<img src="{{icon}}" alt="" class="w-8 h-8 shrink-0 object-contain rounded-lg" loading="lazy" data-neo-icon-fallback>
             {{else}}<span class="w-8 h-8 shrink-0 rounded-lg bg-base-200"></span>{{/if}}
@@ -294,7 +278,6 @@
             </div>
           </div>
 
-          {{!-- Flow: places → login page → account --}}
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
             <div class="flex flex-wrap items-center gap-1" role="group" aria-label="{{title}}: opens from">
               {{#each places}}
@@ -353,7 +336,6 @@
             {{#if public_paths}}<span class="badge badge-warning badge-soft badge-xs" title="Addresses of this app that open without login (share links, phone apps)">{{public_paths}} open paths</span>{{/if}}
           </div>
 
-          {{!-- Who gets in --}}
           <div class="text-xs min-w-0 flex items-start gap-1.5">
             <svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5 shrink-0 mt-px {{#if risk}}text-error{{else}}text-base-content/40{{/if}}" aria-hidden="true"><path d="M10 9a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm-6.5 8a6.5 6.5 0 0113 0 .5.5 0 01-.5.5H4a.5.5 0 01-.5-.5z"/></svg>
             <div class="min-w-0">
@@ -381,9 +363,7 @@
     {{/if}}
   </section>
 
-  {{!-- Every open port as a flow (routes/access_ports.rs): where it is reached
-       from → the host firewall → the port and what protects it. Geometry is in
-       percent, so the SVG stretches with the rows; no script. --}}
+  {{!-- Geometry is in percent, so the SVG stretches with the rows; no script. --}}
   {{#*inline "fwMark"}}{{#if (eq mark "check")}}<svg viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 011.4-1.4L8 12.58l7.3-7.3a1 1 0 011.4 0z" clip-rule="evenodd"/></svg>{{/if}}{{#if (eq mark "lock")}}<svg viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3" aria-hidden="true"><path fill-rule="evenodd" d="M10 2a4 4 0 00-4 4v2H5a1 1 0 00-1 1v7a1 1 0 001 1h10a1 1 0 001-1V9a1 1 0 00-1-1h-1V6a4 4 0 00-4-4zm2 6V6a2 2 0 10-4 0v2h4z" clip-rule="evenodd"/></svg>{{/if}}{{#if (eq mark "cross")}}<svg viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3" aria-hidden="true"><path d="M5.3 5.3a1 1 0 011.4 0L10 8.6l3.3-3.3a1 1 0 111.4 1.4L11.4 10l3.3 3.3a1 1 0 01-1.4 1.4L10 11.4l-3.3 3.3a1 1 0 01-1.4-1.4L8.6 10 5.3 6.7a1 1 0 010-1.4z"/></svg>{{/if}}{{#if (eq mark "warn")}}<svg viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3" aria-hidden="true"><path fill-rule="evenodd" d="M8.49 2.86c.67-1.15 2.35-1.15 3.02 0l6.28 10.8c.67 1.16-.17 2.6-1.51 2.6H3.72c-1.34 0-2.18-1.44-1.51-2.6L8.5 2.86zM10 7a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 7zm0 8a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>{{/if}}
   {{/inline}}
   <details class="group space-y-3" aria-labelledby="access-ports-title" x-effect="if (filter !== 'all') $el.open = true">
@@ -407,7 +387,6 @@
     {{#if ports.rows}}
     <div class="rounded-box border border-base-300 bg-base-100 p-3 sm:p-4">
       <div class="relative md:mt-5 md:grid md:grid-cols-[11rem_minmax(5rem,1fr)_minmax(0,24rem)] lg:grid-cols-[12rem_minmax(6rem,1fr)_minmax(0,28rem)]">
-        {{!-- Networks. --}}
         <div class="relative hidden md:block">
           {{#each ports.sources}}
             <div class="absolute inset-x-0 -translate-y-1/2" style="top: {{y}}%">
@@ -430,7 +409,6 @@
           {{/each}}
         </div>
 
-        {{!-- Edges and the firewall. --}}
         <div class="relative hidden md:block" aria-hidden="true">
           <svg class="absolute inset-0 w-full h-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
             {{#each ports.ports}}
@@ -446,7 +424,6 @@
           {{/each}}
         </div>
 
-        {{!-- Ports. --}}
         <ul class="space-y-2 md:space-y-0 md:pt-0" aria-label="Open ports">
           {{#each ports.ports}}
             <li data-neo-tags="{{tags}}" data-neo-section="ports" data-neo-filter-mode="dim" class="md:h-20 md:flex md:items-center transition-opacity">
@@ -482,7 +459,6 @@
     {{/if}}
   </details>
 
-  {{!-- The server's own logins. --}}
   <section class="space-y-3" aria-labelledby="access-logins-title">
     <h3 id="access-logins-title" class="font-semibold">Logins</h3>
     <div class="grid gap-3 md:grid-cols-2">

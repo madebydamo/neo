@@ -38,20 +38,13 @@
           </div>
         </div>
       {{/if}}
-      {{!-- Shell owns navbar + tabs + breadcrumb so Alpine can drive chrome outside swaps. --}}
       <div id="config-shell"
            x-data="configShell()"
            data-initial-tab="{{#if initial_tab}}{{initial_tab}}{{else}}services{{/if}}"
            data-initial-detail="{{#if initial_detail}}{{initial_detail}}{{/if}}">
-        {{!--
-          Single continuous glass plate used while action + save bars are fused.
-          Separate backdrop-filter layers cannot blend at the seam; this one plate
-          covers both bars so blur is unbroken. Positioned by configuration.js.
-        --}}
+        {{!-- One plate under both fused bars: two backdrop-filter layers cannot blend at the seam. --}}
         <div id="config-fused-glass" class="neo-fused-glass" hidden aria-hidden="true"></div>
-        {{!-- Sticky top bar (glass): brand · tabs (md+) · status + Update/Activate.
-             Fuses with the option-pane strip on scroll. Height is mirrored by
-             --neo-action-bar-height in input.css — keep them in sync. --}}
+        {{!-- Height mirrored by --neo-action-bar-height in input.css: keep them in sync. --}}
         <header id="config-action-bar"
                 class="navbar h-14 min-h-14 sm:h-16 sm:min-h-16 gap-2 bg-base-100/60 backdrop-blur-xs rounded-box mb-2 md:mb-6 shadow sticky z-30 transition-[background-color,box-shadow,border-radius] duration-200"
                 style="top: var(--neo-sticky-bar-top)">
@@ -67,18 +60,14 @@
 
           {{> partials/shell_tabs extraClass="hidden md:flex mx-auto"}}
 
-          {{!-- Activity + actions: one spinner for page-load + nix-eval (client folds
-               data-eval-busy from #action-bar-dynamic into #nav-busy); status pill /
-               reset are server-rendered (action_bar.rs) and pushed over the WS. --}}
           <div class="flex-none md:flex-1 flex items-center justify-end gap-1 sm:gap-1.5 pr-1 sm:pr-2">
-            {{!-- Combined busy: .is-busy from load and/or eval (not Tailwind `hidden`+`inline-flex`). --}}
+            {{!-- Shown by .is-busy (page load or eval), not Tailwind hidden + inline-flex. --}}
             <span id="nav-busy"
                   class="items-center gap-1.5 text-xs text-info px-1"
                   title="Loading…"
                   aria-live="polite"
                   aria-hidden="true">
               <span class="loading loading-ring loading-sm"></span>
-              {{!-- nav_progress.js adds .is-slow after ~1.5s: label shows on every breakpoint. --}}
               <span class="neo-busy-label hidden lg:inline">Loading…</span>
             </span>
             <div id="action-bar-dynamic"
@@ -112,7 +101,6 @@
 
         {{> partials/shell_tabs extraClass="md:hidden w-full mb-3"}}
 
-        {{!-- Persistent breadcrumb (outside #config-content); goUp() pushes the parent URL. --}}
         <nav class="flex items-center gap-1 text-sm mb-3 min-h-8"
              aria-label="Breadcrumb"
              x-show="detail"
@@ -126,21 +114,11 @@
           <span class="text-base-content/30 select-none" aria-hidden="true">/</span>
           <span class="font-mono text-sm font-semibold truncate px-1" x-text="detail" :title="detail" aria-current="page"></span>
         </nav>
-        {{!--
-          Source for shell nav: htmx.ajax ignores context.push; history only updates from
-          hx-push-url on the source element. navigateContent() passes this as `source`.
-          Loading feedback: #nav-busy in the navbar (load + eval) plus nav_progress.js
-          (top progress bar, pressed state on the clicked element, busy pane).
-        --}}
+        {{!-- htmx.ajax ignores push: navigateContent() passes this as source so hx-push-url records history. --}}
         <span id="config-nav-helper"
               class="hidden"
               aria-hidden="true"
               hx-push-url="true"></span>
-        {{!-- hx-history-elt: history snapshots restore into this pane, not the whole body.
-             Deep-linked option/core pages SSR the pane into this div so labels/fields are in
-             the first HTML response (no HTMX round-trip). Grids still lazy-load on hx-trigger. --}}
-        {{!-- #neo-eval-sync (evaluation state, read by eval_sync.js) and
-             #neo-eval-error (latest change does not evaluate); replaced over /ws/status. --}}
         {{{eval_status_html}}}
         <div id="config-content"
              hx-history-elt
@@ -163,15 +141,12 @@
       </div>
     </div>
 
-    {{!-- Global toast host (outside #config-content so it is never swapped away). --}}
     {{> partials/toast_host}}
 
-    {{!-- Live operation-lock holders (static/locks.js); replaced over /ws/status. --}}
     <div id="neo-locks" hidden hx-get="/locks" hx-trigger="load" hx-swap="outerHTML"></div>
 
     {{> partials/changes_modal title="Pending changes"}}
 
-    {{!-- Unit logs. The output panel is filled by NeoOpMonitor.logPane (same as activation / update). --}}
     <dialog id="logs-dialog" class="modal modal-bottom sm:modal-middle">
       <div class="modal-box neo-changes-modal-box max-w-4xl p-0 flex flex-col w-full">
         <div class="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-base-300 shrink-0">

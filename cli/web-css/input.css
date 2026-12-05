@@ -8,11 +8,7 @@
 @source not "../static/neo-ui.css";
 @source not "./**";
 
-/* Two themes, both lofi-style black and white with strong status colours.
-   Success, info and error are dark enough to read as text on the base
-   colours and carry a contrasting -content colour for solid badges and
-   buttons; warning stays yellow (hue 88, not orange).
-   The names match neo.services.neo.theme ("light" / "dark"). */
+/* Theme names match neo.services.neo.theme ("light" / "dark"); warning stays yellow (hue 88, not orange). */
 @plugin "daisyui" {
   themes: false;
 }
@@ -99,9 +95,7 @@
   }
 }
 
-/* Config shell only — not the full-viewport navigator (index).
-   Tighter on mobile (was p-6 everywhere); larger screens keep 1.5rem.
-   env(safe-area-*) covers home-screen / notched devices. */
+/* Config shell only, not the navigator; env(safe-area-*) covers notched devices. */
 body.neo-config {
   padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
   padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
@@ -130,20 +124,12 @@ body.neo-config {
 #nav-busy.is-busy {
   display: inline-flex;
 }
-/* Slow request (> ~1.5s, nav_progress.js): always show the "Loading…" label. */
 #nav-busy.is-slow .neo-busy-label {
   display: inline;
   font-weight: 600;
 }
 
-/*
- * Navigation loading feedback (static/nav_progress.js).
- * 1. #neo-progress: thin trickling bar pinned to the top of the viewport.
- * 2. [data-neo-loading]: the clicked card / tab / button (pressed + spinner).
- * 3. .neo-swap-busy[aria-busy]: the pane being replaced (dim + shimmer, delayed
- *    150ms so fast swaps do not flicker).
- * Colors come from daisyUI theme tokens, so light and dark themes both work.
- */
+/* Loading feedback (static/nav_progress.js); the busy pane waits 150ms so fast swaps do not flicker. */
 #neo-progress {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
@@ -279,10 +265,7 @@ body.neo-config {
   }
 }
 
-/*
- * Plugin name pills: one line, clipped to the card/header slot.
- * Overflowing labels duplicate and ticker (ad-board) via .is-overflow from configuration.js.
- */
+/* Overflowing plugin pill labels duplicate and ticker via .is-overflow. */
 .plugin-pill {
   justify-content: flex-start;
   max-width: 100%;
@@ -338,11 +321,7 @@ body.neo-config {
   }
 }
 
-/*
- * Fused sticky chrome: one continuous glass plate (#config-fused-glass) carries
- * backdrop-filter so blur is not split between two layers. Bars go transparent
- * and sit above the plate (pointer events stay on the controls).
- */
+/* One glass plate (#config-fused-glass) carries backdrop-filter, so the blur is not split between two layers. */
 .neo-fused-glass {
   position: fixed;
   z-index: 25;
@@ -368,12 +347,7 @@ html.neo-bars-fused #options-sticky-save {
   border-color: transparent !important;
 }
 
-/*
- * Align "options" with "neo": daisyUI .navbar adds padding 0.5rem, and the
- * title row adds px-2 / sm:px-4. Unfused save strip uses px-3 sm:px-6 to match
- * #options-pane > .card-body --card-p (option field cards). When fused, pad
- * left to navbar + title so the labels share an edge.
- */
+/* Fused: pad the save strip like navbar + title row, so "options" shares an edge with "neo". */
 html.neo-bars-fused #options-sticky-save {
   z-index: 30;
   /* .navbar p + title row: px-2 mobile, sm:px-4 */
@@ -388,10 +362,7 @@ html.neo-bars-fused #options-sticky-save {
   }
 }
 
-/*
- * Option pane denser on mobile: daisyUI card-body defaults to 1.5rem, which
- * leaves a wide gutter around each option field. Desktop keeps the default.
- */
+/* daisyUI card-body's 1.5rem leaves a wide gutter around each field on phones. */
 #options-pane > .card-body {
   --card-p: 0.75rem;
   padding: var(--card-p);
@@ -403,17 +374,7 @@ html.neo-bars-fused #options-sticky-save {
   }
 }
 
-/*
- * Unit health dot. Summary states come from NeoUnitHealth.summarize
- * (static/service_status.js) — shared by the option pane (header badge + Status
- * tab) and the services grid dots (the navigator sidebar uses .neo-unit-alert,
- * static/neo.css, which only shows problems):
- *   ok → green · partial | changing → amber · failed | down → red ·
- *   none (unknown / not deployed) → grey · unknown (still checking) → pulse ·
- *   idle (configured, no units) → hollow ring. A finished setup unit is "done"
- *   and counts as ok (units/status.rs UnitHealth).
- * `busy` is a generic "live" indicator (logs dialog), not a summary state.
- */
+/* States from NeoUnitHealth.summarize; the navigator sidebar uses .neo-unit-alert. `busy` is a live indicator, not a state. */
 .neo-unit-dot {
   display: inline-block;
   width: 0.5rem;
@@ -438,8 +399,7 @@ html.neo-bars-fused #options-sticky-save {
 .neo-unit-dot[data-service-status]:not([data-state]) {
   background-color: color-mix(in oklab, var(--color-base-content) 30%, var(--color-base-100));
 }
-/* idle: configured, no processes to watch (ntp without units, static plugins).
-   A hollow ring: neutral, not the grey "status unknown". */
+/* idle: configured, no processes to watch; a hollow ring, not the grey "status unknown". */
 .neo-unit-dot[data-state="idle"] {
   background-color: transparent;
   box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--color-success) 70%, var(--color-base-content));
@@ -490,7 +450,6 @@ html.neo-bars-fused #options-sticky-save {
   border: 0;
 }
 
-/* Pane tabs scroll sideways on very narrow phones instead of wrapping. */
 .neo-pane-tabs {
   scrollbar-width: none;
 }
@@ -501,7 +460,6 @@ html.neo-bars-fused #options-sticky-save {
   white-space: nowrap;
 }
 
-/* Horizontal chip / tab rows scroll sideways without a visible scrollbar. */
 .neo-scroll-x {
   scrollbar-width: none;
   overflow-x: auto;
@@ -510,7 +468,6 @@ html.neo-bars-fused #options-sticky-save {
   display: none;
 }
 
-/* Services grid: keyboard hint inside the search field. */
 .neo-kbd-hint {
   pointer-events: none;
 }
@@ -519,12 +476,7 @@ html.neo-bars-fused #options-sticky-save {
 }
 
 
-/* ------------------------------------------------------------------------
-   Changes preview (pending changes / version compare).
-   Markup: src/commands/web/diff/render.rs · behavior: static/diff_view.js.
-   Colors come from daisyUI theme tokens, so light and dark themes both work;
-   status is never color-only (letters A/M/D/R/U, +/− signs).
-   ------------------------------------------------------------------------ */
+/* Changes preview (diff/render.rs, static/diff_view.js); status is never color-only. */
 .neo-changes {
   --neo-c-add: var(--color-success);
   --neo-c-del: var(--color-error);
@@ -561,7 +513,6 @@ html.neo-bars-fused #options-sticky-save {
   transform: rotate(90deg);
 }
 
-/* Status palette per [data-status]. */
 .neo-changes [data-status="added"] { --neo-st-c: var(--neo-c-add); }
 .neo-changes [data-status="modified"] { --neo-st-c: var(--neo-c-mod); }
 .neo-changes [data-status="deleted"] { --neo-st-c: var(--neo-c-del); }
@@ -612,7 +563,6 @@ html.neo-bars-fused #options-sticky-save {
 .neo-statbar i[data-k="add"] { background-color: var(--neo-c-add); }
 .neo-statbar i[data-k="del"] { background-color: var(--neo-c-del); }
 
-/* Header */
 .neo-changes-head {
   display: flex;
   flex-wrap: wrap;
@@ -640,7 +590,6 @@ html.neo-bars-fused #options-sticky-save {
   color: var(--neo-c-muted);
 }
 
-/* Semantic settings summary */
 .neo-sem {
   border: 1px solid var(--color-base-300);
   border-radius: var(--radius-box, 0.75rem);
@@ -789,7 +738,6 @@ a.neo-sem-name:focus-visible {
   color: var(--color-error);
 }
 
-/* Tree + files layout */
 .neo-changes-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -877,7 +825,6 @@ a.neo-sem-name:focus-visible {
   color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
 }
 
-/* File sections */
 .neo-files {
   display: flex;
   flex-direction: column;
@@ -963,7 +910,6 @@ a.neo-sem-name:focus-visible {
   border-top: 1px solid var(--neo-c-line);
 }
 
-/* Diff tables */
 .neo-diff-table {
   width: 100%;
   border-collapse: collapse;
@@ -1100,11 +1046,6 @@ a.neo-sem-name:focus-visible {
   }
 }
 
-/*
- * Versioning timeline (branches.html.hbs + static/versioning.js): settings
- * history (left gutter, circles, primary) and system generations (right
- * gutter, squares, secondary) drawn as SVG over HTML rows.
- */
 .vt-svg {
   overflow: visible;
   pointer-events: none;
@@ -1215,11 +1156,6 @@ a.neo-sem-name:focus-visible {
   .vt-row > .vt-head { transition: none; }
 }
 
-/*
- * Background op monitor (static/op_monitor.js): status badge, connection chip,
- * stepper and an append-only output panel. Built once per op and updated in
- * place — nothing is re-rendered on new output.
- */
 .neo-op-badge {
   display: inline-flex;
   align-items: center;
@@ -1268,7 +1204,6 @@ a.neo-sem-name:focus-visible {
 .neo-op-conn[data-conn="reconnecting"] { color: var(--color-warning); }
 .neo-op-conn[data-conn="done"] { display: none; }
 
-/* Stepper: numbered dots joined by a line; scrolls sideways on narrow screens. */
 .neo-op-steps {
   display: flex;
   overflow-x: auto;
@@ -1340,7 +1275,6 @@ a.neo-sem-name:focus-visible {
   color: var(--color-base-content);
 }
 
-/* Shared terminal output (activation, update, and unit logs). */
 .neo-op-output {
   border-radius: var(--radius-box);
   overflow: hidden;
@@ -1400,10 +1334,7 @@ a.neo-sem-name:focus-visible {
   display: none;
 }
 
-/*
- * Shared #changes-modal shell: safe-area aware max height, single flex column.
- * Op monitors pin the outcome footer and scroll only the log.
- */
+/* #changes-modal: safe-area aware max height; op monitors scroll only the log. */
 .neo-changes-modal-box {
   max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 0.5rem));
   /* Keep the sheet clear of the home indicator / gesture bar. */
@@ -1493,7 +1424,6 @@ a.neo-sem-name:focus-visible {
   padding-top: 0.25rem;
 }
 
-/* Guides (cli/src/commands/web/guides.rs renders the body). */
 .neo-guide-body {
   font-size: 0.9375rem;
   line-height: 1.65;
@@ -1597,7 +1527,6 @@ a.neo-sem-name:focus-visible {
   transition: box-shadow 0.3s;
 }
 
-/* Assistant chat drawer (static/agent_chat.js). */
 .neo-agent-msg {
   font-size: 0.875rem;
   line-height: 1.55;
@@ -1634,7 +1563,6 @@ a.neo-sem-name:focus-visible {
 .neo-agent-loading { display: flex; align-items: center; gap: 0.4rem; }
 .neo-agent-end { font-style: italic; }
 
-/* Turn status line between the log and the input. */
 .neo-agent-status {
   display: flex;
   align-items: center;
@@ -1669,9 +1597,6 @@ a.neo-sem-name:focus-visible {
 }
 .neo-agent-status[data-phase="stopping"] .neo-agent-status-icon { border-top-color: var(--color-error); }
 
-/* Header Assistant button: same soft pill and spinner as the status button
-   next to it while working, warning pill while it waits for an approval, small
-   dot on the icon for a reply that came in while the drawer was closed. */
 .neo-agent-launch-icon { position: relative; display: inline-flex; width: 1rem; height: 1rem; }
 .neo-agent-launch-dot {
   display: none;
@@ -1716,7 +1641,6 @@ a.neo-sem-name:focus-visible {
   .neo-agent-status-icon, .neo-agent-launch-dot, .neo-agent-launch-icon::after { animation: none !important; }
 }
 
-/* Past chats (#neo-agent-history). */
 .neo-agent-hist-head {
   margin: 0.75rem 0 0.3rem;
   font-size: 0.68rem;
@@ -1753,7 +1677,6 @@ a.neo-sem-name:focus-visible {
 }
 
 
-/* Privacy map (templates/privacy.html.hbs). */
 .neo-pm-hero {
   background:
     radial-gradient(120% 140% at 100% 0%, color-mix(in oklab, var(--color-success) 12%, transparent), transparent 55%),
@@ -1876,7 +1799,6 @@ a.neo-sem-name:focus-visible {
   color: oklch(70% 0.02 265 / 0.55);
   transition: transform 0.2s, box-shadow 0.4s, background 0.4s, color 0.4s;
 }
-/* Window cross. */
 /* Transom bar near the top, clear of the icon. */
 .neo-pm-pane::before {
   content: "";
@@ -1945,7 +1867,6 @@ a.neo-sem-name:focus-visible {
 .neo-pm-dot { width: 0.6rem; height: 0.6rem; border-radius: 0.15rem; background: var(--neo-pm-glass); border: 1px solid oklch(60% 0.02 265 / 0.6); }
 .neo-pm-dot.is-lit { background: var(--neo-pm-glow); border-color: var(--neo-pm-glow); box-shadow: 0 0 8px var(--neo-pm-glow); }
 
-/* 2. Orbit. */
 .neo-pm-orbit {
   background:
     radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--color-success) 16%, transparent), transparent 38%),
@@ -2044,7 +1965,6 @@ a.neo-sem-name:focus-visible {
   50% { translate: 0 -5px; }
 }
 
-/* 3. Lanes. */
 .neo-pm-lane--cloud {
   border: 1px dashed color-mix(in oklab, var(--color-base-content) 22%, transparent);
   background: color-mix(in oklab, var(--color-base-content) 3%, var(--color-base-100));
@@ -2099,7 +2019,6 @@ a.neo-sem-name:focus-visible {
 }
 .neo-agent-tools summary::-webkit-details-marker { display: none; }
 .neo-agent-tools-body { font-size: 0.72rem; padding: 0.2rem 0 0 0.6rem; color: color-mix(in oklab, var(--color-base-content) 55%, transparent); }
-/* One tool call: a collapsible row with status, label and duration. */
 .neo-agent-tool > summary {
   cursor: pointer;
   list-style: none;
@@ -2153,7 +2072,6 @@ a.neo-sem-name:focus-visible {
   background: var(--color-base-100);
   color: var(--color-base-content);
 }
-/* @ references: popup above the chat input and chips in user bubbles. */
 .neo-agent-refs {
   position: absolute;
   left: 0.625rem;

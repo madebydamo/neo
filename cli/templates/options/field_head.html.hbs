@@ -1,5 +1,3 @@
-{{! Row head: label, state badges, description (tap to expand), and actions.
-    Bool options put their toggle here, so the whole row is one line. }}
 <div class="flex items-start gap-3 min-w-0">
   <div class="flex-1 min-w-0">
     {{#if crumb}}
@@ -11,7 +9,6 @@
       {{#if readOnly}}<span class="badge badge-ghost badge-xs">read-only</span>{{/if}}
       <span x-cloak x-show="!isAtOriginal('{{name}}')" class="badge badge-warning badge-xs">unsaved</span>
       {{#if inherits}}
-        {{! mkInheritedOption: follows another setting until changed here. }}
         <a x-cloak x-show="sourceLabel('{{name}}') === 'default'"
            href="{{inherits.url}}" hx-get="{{inherits.url}}" hx-target="#config-content" hx-swap="innerHTML" hx-push-url="true"
            class="badge badge-ghost badge-xs gap-1 hover:badge-outline"

@@ -1,7 +1,3 @@
-{{! pluginList: core.plugins instances { <id>: { url, prefix } } as cards with
-    add (optional prefix), in-place edit of address / branch, and remove with an
-    uninstall confirm. Inventory comes from #plugin-inventory-seed.
-    Logic: plugin_list.js (NeoWidgets.register('pluginList')). See nix/lib/ui.nix. }}
 <div class="mt-2 space-y-3">
   <template x-for="id in plIds('{{name}}')" :key="id">
     <div class="rounded-xl border border-base-300 bg-base-100/70 p-3 sm:p-4 space-y-2 shadow-sm">

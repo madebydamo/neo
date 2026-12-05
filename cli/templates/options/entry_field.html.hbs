@@ -1,6 +1,4 @@
-{{!-- One field of an attrsOf / listOf submodule entry. Context: the field. Params: parent
-     (option name), accessor (Alpine variable: key or idx), target_key ("key" or "index",
-     what a helper is told). --}}
+{{!-- Context: the field. Params: parent (option), accessor (Alpine key|idx), target_key ("key"|"index"). --}}
 <div class="space-y-1" x-show="isEntryFieldVisible('{{parent}}', {{accessor}}, '{{visibleWhen}}')">
   <div class="flex items-center gap-2">
     <span class="text-xs font-medium text-base-content/70">{{label}}</span>

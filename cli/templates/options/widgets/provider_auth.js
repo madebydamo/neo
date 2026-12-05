@@ -1,5 +1,4 @@
-// providerAuth — composite provider + API key and/or OAuth + model editor.
-// Colocated with provider_auth.html.hbs. Register via NeoWidgets; mixins attach to the option form host.
+// providerAuth: provider + API key and/or OAuth + model editor.
 (function (root) {
   if (!root.NeoWidgets) {
     throw new Error('registry.js must load before provider_auth.js');
@@ -208,7 +207,6 @@
       return body;
     },
 
-    /** Run fn with the option's OAuth controls disabled. */
     async paBusy(optionName, fn) {
       this.oauthBusy = { ...this.oauthBusy, [optionName]: true };
       try {

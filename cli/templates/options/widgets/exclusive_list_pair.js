@@ -1,5 +1,4 @@
-// exclusiveListPair — attrsOf submodule with exclusive list fields + open mode.
-// Load after registry.js. Mixins keep elp* names used by exclusive_list_pair.html.hbs.
+// exclusiveListPair: attrsOf submodule whose list fields exclude each other (plus an open mode).
 (function (root) {
   if (!root.NeoWidgets) {
     throw new Error('registry.js must load before exclusive_list_pair.js');
@@ -32,7 +31,7 @@
       return this.uiState[optionName];
     },
 
-    /** Infer mode from data (first mode with non-empty active lists, else open/empty active). */
+    /** First mode with non-empty active lists, else the open mode. */
     elpInferMode(optionName, entry) {
       const modes = this.elpModes(optionName);
       const e = entry || {};
@@ -43,7 +42,6 @@
         const has = active.some((f) => Array.isArray(e[f]) && e[f].length > 0);
         if (has) return m.id;
       }
-      // Prefer mode with empty active (open)
       const open = modes.find((m) => !(m.active || []).length);
       return open ? open.id : (modes[0]?.id || 'open');
     },
@@ -120,7 +118,6 @@
       this.uiState = { ...this.uiState, [optionName]: { ...st } };
     },
 
-    /** List fields the entry's current mode edits. */
     elpActive(optionName, key) {
       return this.elpModeDef(optionName, this.elpMode(optionName, key))?.active || [];
     },
@@ -131,7 +128,7 @@
       const allLists = this.elpListFieldNames(optionName);
       const obj = this.ensureAttrs(optionName);
       const prev = Object.assign({}, obj[key] || {});
-      // Collect previous picks from any list field (for mode switch carry-over)
+      // Picks carry over to the new mode's list.
       let carried = [];
       allLists.forEach((f) => {
         if (Array.isArray(prev[f]) && prev[f].length) carried = [...prev[f]];
@@ -147,7 +144,6 @@
       this.values[optionName] = { ...obj };
     },
 
-    /** Choices from first nested field that has type.values (from ui.choices). */
     elpChoices(optionName) {
       const fields = this.optType(optionName)?.elem?.fields || [];
       for (let i = 0; i < fields.length; i++) {
@@ -209,7 +205,6 @@
           lists.forEach((f) => {
             entry[f] = Array.isArray(e[f]) ? e[f] : [];
           });
-          // Keep any non-list fields too
           Object.keys(e).forEach((fk) => {
             if (!lists.includes(fk)) entry[fk] = e[fk];
           });

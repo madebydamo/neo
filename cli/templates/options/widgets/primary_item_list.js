@@ -1,4 +1,4 @@
-// primaryItemList — listOf scalars; first entry is the primary (home) item.
+// primaryItemList: listOf scalars whose first entry is the primary item.
 (function (root) {
   if (!root.NeoWidgets) {
     throw new Error('registry.js must load before primary_item_list.js');
@@ -12,7 +12,6 @@
     return this.uiText(optionName, 'emptyHint', 'Add at least one entry. The first is the primary.');
   }
 
-  /** Move list index to front so it becomes the primary (home) item. */
   function pilSetPrimary(optionName, idx) {
     const list = this.ensureList(optionName);
     if (idx <= 0 || idx >= list.length) return;

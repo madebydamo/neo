@@ -1,13 +1,8 @@
-{{!-- Service / core option pane shell. Concern-specific pieces live under pane/ and options/.
-     Layout: header → sticky strip (tabs + save) → one panel per tab.
-     Settings = option sections; Status = runtime units; Snapshots = lazy ZFS list. --}}
 <div id="options-pane" class="card bg-base-100 shadow" data-service="{{service}}" data-save-endpoint="{{save_endpoint}}" data-is-core="{{#if is_core}}true{{else}}false{{/if}}" data-load-url="{{#if is_core}}/configuration/core/{{service}}{{else}}/configuration/option/{{service}}{{/if}}" data-neo-eval-keys="{{#if is_core}}pane:core:{{service}}{{else}}pane:service:{{service}} guides{{/if}}" data-neo-eval-gen="{{eval.gen}}" data-neo-eval-provisional="{{eval.provisional}}" data-neo-eval-url="{{#if is_core}}/configuration/core/{{service}}{{else}}/configuration/option/{{service}}{{/if}}" x-data="optionForm()" x-init="initForm()">
-  <!-- Seed script moved to top so it is available immediately when x-init runs -->
   <script id="options-seed" type="application/json">{{{options_json}}}</script>
   <script id="plugin-inventory-seed" type="application/json">{{#if plugin_inventory_json}}{{{plugin_inventory_json}}}{{else}}[]{{/if}}</script>
 
-  {{!-- Header block: sticky strip sits outside card-body so it matches the action-bar width.
-       Mobile padding is tightened via #options-pane --card-p in input.css. --}}
+  {{!-- The sticky strip sits outside card-body so it matches the action-bar width. --}}
   <div class="card-body pb-3">
     {{> pane/error}}
     {{> pane/header}}
@@ -30,8 +25,7 @@
     {{/if}}
 
     {{#if appdata}}
-      {{!-- ZFS snapshots of the appdata dataset. `intersect once` defers the
-           zfs list until the tab is first opened (hidden panels never intersect). --}}
+      {{!-- `intersect once`: the zfs list runs when the tab is first opened (hidden panels never intersect). --}}
       <div x-show="paneTab === 'snapshots'" x-cloak>
         <div id="snapshots-{{service}}" hx-get="/service/{{service}}/snapshots" hx-trigger="intersect once" hx-swap="outerHTML" class="py-6 text-center text-xs opacity-50">
           <span class="loading loading-spinner loading-sm"></span>

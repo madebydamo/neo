@@ -1,6 +1,4 @@
-{{!-- Status tab. Unit rows: live ActiveState + controls are pushed over /ws/status
-     after the configuration page registers these units (watch_replace on
-     .unit-row[data-unit]). Clear appdata sits apart in a danger zone. --}}
+{{!-- Rows stay live over /ws/status once the page registers them (watch_replace on .unit-row[data-unit]). --}}
 <div id="runtime-units" class="space-y-5"{{#if units}} data-units="{{#each units}}{{name}}{{#unless @last}} {{/unless}}{{/each}}"{{/if}}>
   {{#if units}}
     <div>
@@ -10,7 +8,7 @@
           <p class="text-xs text-base-content/60">Live state of this service's systemd units.</p>
         </div>
         {{#if group_unit}}
-          {{!-- Group target: wraps the member units. systemctl needs the .target suffix. --}}
+          {{!-- systemctl needs the .target suffix. --}}
           <div class="join unit-controls-group rounded-field border border-base-300 bg-base-100">
             <button type="button" class="join-item btn btn-sm btn-ghost gap-1.5 text-success" hx-post="/unit/start/{{group_unit}}" data-neo-lock="unit/{{group_unit}}" hx-swap="none" title="systemctl start {{group_unit}}">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4" aria-hidden="true"><path d="M6.3 3.9A1 1 0 004.8 4.8v10.4a1 1 0 001.5.9l8.6-5.2a1 1 0 000-1.8L6.3 3.9z"/></svg>
@@ -27,8 +25,6 @@
           </div>
         {{/if}}
       </div>
-      {{!-- Every row uses the same fixed control slots (see units/control.rs), so
-           state pills and buttons line up in columns across rows. --}}
       <ul class="rounded-box border border-base-300 bg-base-100 divide-y divide-base-300/70">
         {{#each units}}
           <li class="unit-row flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 px-3 sm:px-4 py-2.5" data-unit="{{name}}"{{#if is_timer}} data-timer{{/if}}>

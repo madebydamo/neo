@@ -1,14 +1,5 @@
-// proxyRouteList — attrsOf str mapping a public domain to a plain-http upstream
-// (e.g. swag.proxyPass). Each entry renders as a route card:
-//   https://<domain>  →  [TLS ends at the proxy]  →  http://<host>:<port>
-//
-// Editing keys of an attrs map in place is awkward (renaming on every keystroke
-// re-keys the x-for and drops focus), so the widget edits an ordered row list in
-// uiState[optionName].rows and commits it back to values[optionName] after each
-// change. Blank rows are ignored; rows with errors keep the map dirty and make
-// validate() return messages, which blocks save() in option_form.js.
-//
-// Load after registry.js. Mixins use the prl* prefix (proxy_route_list.html.hbs).
+// proxyRouteList: attrsOf str, public domain → plain-http upstream (e.g. swag.proxyPass).
+// Renaming map keys on every keystroke re-keys the x-for and drops focus, so rows live in uiState and commit back.
 (function (root) {
   if (!root.NeoWidgets) {
     throw new Error('registry.js must load before proxy_route_list.js');
@@ -40,11 +31,7 @@
       || h === '[::1]' || h === '0.0.0.0';
   }
 
-  /**
-   * Split an upstream URL into its parts without the URL API (so "http://a b"
-   * and odd ports fail loudly instead of being normalized).
-   * Returns null when there is no scheme://.
-   */
+  /** Without the URL API, so "http://a b" and odd ports fail instead of being normalized; null without scheme://. */
   function parseUpstream(raw) {
     const s = trim(raw);
     const m = /^([a-z][a-z0-9+.-]*):\/\/(.*)$/i.exec(s);
@@ -86,7 +73,6 @@
     return out;
   }
 
-  /** 'error' or 'warning' when an issue has it, else fallback. */
   function worstLevel(issues, fallback) {
     const levels = issues.map((i) => i.level);
     if (levels.includes('error')) return 'error';
@@ -126,7 +112,7 @@
       return this.prlRows(optionName).find((r) => r.id === id) || null;
     },
 
-    /** Rows → values map. Blank-domain rows are skipped; first duplicate wins. */
+    /** Blank-domain rows are skipped; first duplicate wins. */
     prlCommit(optionName) {
       const out = {};
       const seen = new Set();
@@ -293,7 +279,7 @@
       return out;
     },
 
-    /** All issues for one row: [{ level: error|warning|info, field, text, fix? }]. */
+    /** [{ level: error|warning|info, field, text, fix? }] */
     prlIssues(optionName, id) {
       const row = this.prlRow(optionName, id);
       if (!row || this.prlIsBlank(row)) return [];
@@ -347,7 +333,7 @@
       return this.uiText(optionName, 'entryLabel', 'Route');
     },
 
-    /** Human-readable save blockers (empty when every non-blank row is valid). */
+    /** Save blockers (empty when every non-blank row is valid). */
     prlValidate(optionName) {
       const msgs = [];
       this.prlRows(optionName).forEach((r, idx) => {

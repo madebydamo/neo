@@ -1,6 +1,3 @@
-{{!-- Privacy map: kinds of personal data, split into "at home" (an installed
-     service keeps it) and "in the cloud". A tile opens the detail panel.
-     Three looks (lights / orbit / lanes) share the hero and the panel. --}}
 <div id="privacy-map" class="space-y-5 sm:space-y-6"
      data-neo-eval-keys="privacy" data-neo-eval-gen="{{eval.gen}}" data-neo-eval-provisional="{{eval.provisional}}" data-neo-eval-url="/configuration/privacy"
      x-data="{ sel: (location.hash || '').slice(1) || null,
@@ -13,7 +10,6 @@
   {{#if disabled}}
     <p class="text-sm text-base-content/60">The privacy map is part of the guides, which are turned off. Switch on <a class="link" href="/configuration/option/neo?focus=guides" hx-get="/configuration/option/neo?focus=guides" hx-target="#config-content" hx-swap="innerHTML" hx-push-url="true">Show guides</a> in the neo settings to see it.</p>
   {{else}}
-  {{!-- Hero: how much already lives at home and the easiest next step. --}}
   <div class="neo-pm-hero rounded-box border border-base-300 bg-base-100 p-4 sm:p-6">
     <div class="flex flex-col lg:flex-row lg:items-end gap-4 lg:gap-8">
       <div class="min-w-0 flex-1 space-y-2">
@@ -171,7 +167,6 @@
     </div>
     </div>
 
-    {{!-- Detail panel for the selected category. --}}
     <aside id="privacy-detail" class="lg:sticky lg:top-24 scroll-mt-24">
       <div x-show="!sel" class="rounded-box border border-dashed border-base-300 p-4 text-sm text-base-content/60">
         Pick a kind of data to see what the cloud keeps, which app keeps it at home instead, and how to set it up.

@@ -1,5 +1,4 @@
-{{!-- Card on the Settings tab that opens a core section; the icon is the block.
-     Params: url, title, slug, summary, tone (full classes, so Tailwind sees them). --}}
+{{!-- Block: the icon. Params: url, title, slug, summary, tone (full classes, so Tailwind sees them). --}}
 <button type="button"
         class="group flex items-start gap-3 rounded-box border border-base-300 bg-base-100 p-4 text-left cursor-pointer transition-[border-color,box-shadow] hover:border-primary/50 hover:shadow-md"
         hx-get="{{url}}" hx-target="#config-content" hx-swap="innerHTML" hx-push-url="true">

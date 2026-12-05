@@ -1,5 +1,4 @@
-{{!-- Repair / Update / Reload below an evaluation error; needs can_store_repair and can_flake_update.
-     Optional params: size, reload_size, repair_label, update_label, repair_confirm, update_confirm. --}}
+{{!-- Needs can_store_repair, can_flake_update. Optional params: size, reload_size, repair_label, update_label, repair_confirm, update_confirm. --}}
 {{#if can_store_repair}}
   <button type="button"
           class="btn {{#if size}}{{size}}{{else}}btn-sm{{/if}} btn-warning"

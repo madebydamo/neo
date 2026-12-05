@@ -1,7 +1,4 @@
-{{!-- Rescue portal: how to restore one client (web/backup_store.rs portal_client).
-     A wizard (static/backup_store_wizard.js): one question per step, the answers fill in
-     the test commands and the final command. Every step is rendered here and hidden;
-     the script shows the current one. "Show all commands" keeps the plain commands. --}}
+{{!-- Every wizard step is rendered and hidden; static/backup_store_wizard.js shows the current one. --}}
 {{#*inline "cmd"}}<div class="relative"><pre id="{{id}}" class="bg-base-200 rounded-box p-3 pr-16 text-xs font-mono whitespace-pre-wrap break-all"{{#if fill}} data-neo-wiz-fill="{{fill}}"{{/if}}>{{text}}</pre><button type="button" class="btn btn-xs absolute top-2 right-2" data-neo-copy="{{id}}">Copy</button></div>{{/inline}}
 {{#*inline "nav"}}<div class="flex flex-wrap items-center gap-3 pt-2 border-t border-base-content/10">
   {{#unless first}}<button type="button" class="btn btn-sm btn-ghost" data-neo-wiz-back>← Back</button>{{/unless}}
@@ -69,7 +66,6 @@
           <ul class="steps steps-horizontal w-full text-xs" data-neo-wiz-steps aria-label="Steps"></ul>
           <noscript><div class="alert text-sm">This guide needs JavaScript. The plain commands are under "Show all commands" below.</div></noscript>
 
-          {{!-- 1. Where --}}
           <div class="space-y-3" data-neo-wiz-step="where">
             <h2 class="text-lg font-semibold">Where do you want to run the restore?</h2>
             <p class="text-base-content/70">The new machine's disk is erased. It can be any Linux with root SSH (a VPS works), or one started from the <a class="link" href="https://nixos.org/download/#nixos-iso" target="_blank" rel="noopener">NixOS installer</a>. Turn the old server off first, if it still runs.</p>
@@ -91,7 +87,6 @@
             {{> nav first=true}}
           </div>
 
-          {{!-- 2. Reach --}}
           <div class="space-y-3" data-neo-wiz-step="reach" hidden>
             <h2 class="text-lg font-semibold">How is the backup read?</h2>
             <ul class="space-y-1.5">
@@ -125,7 +120,6 @@
             {{> nav}}
           </div>
 
-          {{!-- 3. Login (SSH) --}}
           <div class="space-y-3" data-neo-wiz-step="login" hidden>
             <h2 class="text-lg font-semibold">How do you log in to this server with SSH?</h2>
             <p class="text-base-content/70">The way you always reach it: <span class="font-mono">user@host</span>, <span class="font-mono">ssh://user@host:port</span> or an alias from your SSH config. Neo uses your SSH as it is (Tailscale, home network, a jump host).
@@ -156,7 +150,6 @@
             {{> nav}}
           </div>
 
-          {{!-- 4. Key --}}
           <div class="space-y-3" data-neo-wiz-step="key" hidden>
             <h2 class="text-lg font-semibold">Which key do you restore with?</h2>
             {{#if client.roles_known}}
@@ -195,7 +188,6 @@
             {{> nav}}
           </div>
 
-          {{!-- 5a. New machine (computer, installer) --}}
           <div class="space-y-3" data-neo-wiz-step="machine" hidden>
             <div class="space-y-3" data-neo-wiz-show="where=computer">
               <h2 class="text-lg font-semibold">Which machine do you restore onto?</h2>
@@ -240,7 +232,6 @@
             {{> nav}}
           </div>
 
-          {{!-- 5b. Restore from here (the rescue form) --}}
           <div class="space-y-3" data-neo-wiz-step="rescue" hidden>
             <h2 class="text-lg font-semibold">Restore from this server</h2>
             {{#if can_rescue}}
@@ -291,7 +282,6 @@
             {{> nav last=true}}
           </div>
 
-          {{!-- 6. Result --}}
           <div class="space-y-3" data-neo-wiz-step="result" hidden>
             <h2 class="text-lg font-semibold">Run this <span data-neo-wiz-show="where=computer">on your computer</span><span data-neo-wiz-show="where=nixos">on the new machine</span></h2>
             {{> cmd id="wiz-command" fill="command" text=cmd_computer}}

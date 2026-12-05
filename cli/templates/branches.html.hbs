@@ -1,9 +1,4 @@
-{{!-- Versioning tab: status strip + one combined timeline of the configuration
-     history (git, left graph, circles) and the system lineage (NixOS
-     generations, right graph, squares), plus the Data snapshots tab.
-     State and drawing live in versioningPage() (static/versioning.js, data from
-     GET /versioning/tree); the data-snapshots panel is the server-rendered ZFS
-     card (/versioning/zfs). --}}
+{{!-- Versioning tab; state and graph drawing live in versioningPage() (static/versioning.js). --}}
 <div id="versioning-root"
      class="space-y-5 sm:space-y-6"
      x-data="versioningPage()"
@@ -20,9 +15,7 @@
     </button>
   </div>
 
-  {{!-- ─── Status strip: settings · running system · verdict ─── --}}
   <div class="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3">
-    {{!-- Settings (configuration) --}}
     <div class="rounded-box border bg-base-100 p-3 sm:p-4 flex items-start gap-3 min-w-0"
          :class="tree && tree.dirty ? 'border-warning/50' : 'border-base-300'">
       <span class="w-9 h-9 shrink-0 rounded-xl bg-primary/12 text-primary flex items-center justify-center" aria-hidden="true">
@@ -48,7 +41,6 @@
       </div>
     </div>
 
-    {{!-- Running system --}}
     <div class="rounded-box border border-base-300 bg-base-100 p-3 sm:p-4 flex items-start gap-3 min-w-0">
       <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center" aria-hidden="true"
             :class="status().running ? 'bg-success/15 text-success' : 'bg-secondary/12 text-secondary'">
@@ -76,7 +68,6 @@
       </div>
     </div>
 
-    {{!-- Verdict --}}
     <div class="rounded-box border bg-base-100 p-3 sm:p-4 flex items-start gap-3 min-w-0"
          :class="{
            'border-success/40': status().kind === 'sync',
@@ -133,13 +124,11 @@
     </div>
   </div>
 
-  {{!-- Section tabs (only when data snapshots exist) --}}
   <div x-show="zfsAvailable" x-cloak role="tablist" class="tabs tabs-box tabs-sm sm:tabs-md w-fit max-w-full flex-nowrap neo-scroll-x" aria-label="Versioning sections">
     <button type="button" role="tab" class="tab gap-1.5 shrink-0" :class="{ 'tab-active': tab === 'timeline' }" @click="setTab('timeline')">Timeline</button>
     <button type="button" role="tab" class="tab gap-1.5 shrink-0" :class="{ 'tab-active': tab === 'data' }" @click="setTab('data')">Data snapshots</button>
   </div>
 
-  {{!-- ─── Timeline ─── --}}
   <section x-show="tab === 'timeline' || !zfsAvailable" class="space-y-3" aria-label="Version timeline">
     <div class="flex flex-wrap items-center gap-2">
       <p class="text-xs sm:text-sm text-base-content/60 min-w-0 flex-1">
@@ -159,7 +148,6 @@
       </button>
     </div>
 
-    {{!-- Legend --}}
     <div x-show="legendOpen" x-cloak class="rounded-box border border-base-300 bg-base-100 p-3 sm:p-4 grid gap-4 md:grid-cols-2 text-xs text-base-content/70">
       <div class="space-y-2">
         <div class="flex items-center gap-2 font-semibold text-sm text-base-content">
@@ -190,13 +178,11 @@
       </div>
     </div>
 
-    {{!-- Column heads --}}
     <div x-show="!loading && !error && rows().length" class="flex items-center justify-between gap-3 px-1 text-[11px] font-semibold uppercase tracking-wider text-base-content/50">
       <span class="flex items-center gap-1.5"><svg viewBox="0 0 12 12" class="w-3 h-3 vt-cfg" aria-hidden="true"><circle class="vt-dot" cx="6" cy="6" r="4"/></svg>Settings</span>
       <span class="flex items-center gap-1.5" x-show="systemAvailable()">System<svg viewBox="0 0 12 12" class="w-3 h-3 vt-sys" aria-hidden="true"><rect class="vt-sq" x="1.5" y="1.5" width="9" height="9" rx="2"/></svg></span>
     </div>
 
-    {{!-- Loading / error / empty --}}
     <div x-show="loading" class="flex items-center justify-center gap-2 py-12 text-sm text-base-content/50">
       <span class="loading loading-spinner loading-sm"></span> Loading history…
     </div>
@@ -207,14 +193,12 @@
       <p class="text-xs text-base-content/60">Activate your configuration to save the first version.</p>
     </div>
 
-    {{!-- The timeline: rows are HTML; both graphs are SVG overlays in the gutters. --}}
     <div x-show="!loading && rows().length" class="rounded-box border border-base-300 bg-base-100 overflow-hidden">
       <ol x-ref="list" class="vt-list relative">
         <svg x-ref="cfgSvg" class="vt-svg vt-cfg absolute left-0 top-0" aria-hidden="true"></svg>
         <svg x-ref="sysSvg" class="vt-svg vt-sys absolute right-0 top-0" aria-hidden="true"></svg>
         <template x-for="it in items()" :key="it.key">
           <li :data-row="it.type === 'row' ? it.index : null" :data-key="it.type === 'row' ? it.row.key : null">
-            {{!-- Day separator --}}
             <template x-if="it.type === 'day'">
               <div class="vt-day flex items-center gap-2.5 pt-3 pb-1" :style="rowPad()">
                 <span class="text-[11px] font-semibold uppercase tracking-wider text-base-content/50 pl-2" x-text="vc.dayLabel(it.ts)"></span>
@@ -222,7 +206,6 @@
               </div>
             </template>
 
-            {{!-- Entry --}}
             <template x-if="it.type === 'row'">
               <div class="vt-row" :class="rowClass(it.row)" :style="rowPad()">
                 <button type="button"
@@ -231,7 +214,6 @@
                         @click="onRow(it.row)"
                         @mouseenter="hover(it.row)"
                         @mouseleave="hl = null">
-                  {{!-- Settings side --}}
                   <span class="vt-part min-w-0 sm:max-w-[52%] flex flex-col" x-show="it.row.pending || it.row.commit">
                     <template x-if="it.row.pending">
                       <span class="flex flex-col min-w-0">
@@ -264,7 +246,6 @@
                     </template>
                   </span>
 
-                  {{!-- Connector: this version built that generation --}}
                   <span class="vt-link hidden sm:flex flex-1 min-w-8 h-6 items-center gap-1.5 text-base-content/35" x-show="vc.linked(it.row)" aria-hidden="true">
                     <span class="vt-link-line flex-1"></span>
                     <span class="text-[10px] font-semibold uppercase tracking-wider">built</span>
@@ -273,7 +254,6 @@
                   </span>
                   <span class="hidden sm:block flex-1" x-show="!vc.linked(it.row)"></span>
 
-                  {{!-- System side --}}
                   <template x-if="it.row.system">
                     <span class="vt-part min-w-0 flex flex-col sm:items-end sm:text-right">
                       <span data-sys-anchor class="h-6 flex items-center gap-1.5 min-w-0 sm:flex-row-reverse">
@@ -300,10 +280,8 @@
                   </template>
                 </button>
 
-                {{!-- Details --}}
                 <template x-if="expanded === it.row.key && !compare">
                   <div class="vt-detail grid gap-2.5 px-2 pb-3 pt-1" :class="{ 'lg:grid-cols-2': it.row.commit && (it.row.system || it.row.commit.generation) }">
-                    {{!-- Settings card --}}
                     <template x-if="it.row.commit">
                       <div class="rounded-box border border-base-300 bg-base-100 p-3 space-y-2.5 min-w-0">
                         <div class="flex items-start gap-2">
@@ -380,7 +358,6 @@
                       </div>
                     </template>
 
-                    {{!-- Unapplied changes --}}
                     <template x-if="it.row.pending">
                       <div class="rounded-box border border-dashed border-warning/60 bg-warning/5 p-3 text-xs space-y-2">
                         <p>Your saved settings differ from the current version. Activate to save them as a new version and build a new system.</p>
@@ -388,7 +365,6 @@
                       </div>
                     </template>
 
-                    {{!-- System card: generation --}}
                     <template x-if="it.row.system && it.row.system.type === 'generation'">
                       <div class="rounded-box border border-base-300 bg-base-100 p-3 space-y-2.5 min-w-0">
                         <div class="flex items-start gap-2">
@@ -445,7 +421,6 @@
                       </div>
                     </template>
 
-                    {{!-- System card: switch / rollback --}}
                     <template x-if="it.row.system && it.row.system.type === 'switch'">
                       <div class="rounded-box border border-base-300 bg-base-100 p-3 space-y-2.5 min-w-0">
                         <div class="flex items-start gap-2">
@@ -465,7 +440,6 @@
                       </div>
                     </template>
 
-                    {{!-- System card: activation without its own generation --}}
                     <template x-if="!it.row.system && it.row.commit && it.row.commit.generation">
                       <div class="rounded-box border border-dashed border-base-300 p-3 space-y-2 min-w-0 text-xs text-base-content/70">
                         <div class="flex items-center gap-2 font-semibold text-sm text-base-content">
@@ -490,7 +464,6 @@
       </ol>
     </div>
 
-    {{!-- Paging --}}
     <div x-show="!loading && rows().length" class="flex flex-col items-center gap-1 pt-1">
       <button type="button" class="btn btn-sm btn-ghost bg-base-100 border-base-300" x-show="tree && tree.hasMore" :disabled="loadingMore" @click="showOlder()">
         <span x-show="loadingMore" class="loading loading-spinner loading-xs"></span>
@@ -499,7 +472,6 @@
       <span class="text-[11px] text-base-content/45" x-show="tree && !tree.hasMore">Beginning of history</span>
     </div>
 
-    {{!-- Compare bar --}}
     <div x-show="compare && picks.length" x-cloak
          class="sticky bottom-3 z-20 rounded-box border border-base-300 bg-base-100/90 backdrop-blur-xs shadow-lg px-3 py-2.5 flex flex-wrap items-center gap-2">
       <span class="text-xs min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -513,7 +485,6 @@
     </div>
   </section>
 
-  {{!-- ─── Data snapshots (server-rendered ZFS card, hidden when unavailable) ─── --}}
   <div x-show="tab === 'data' && zfsAvailable" x-cloak>
     <div id="versioning-zfs-host" x-ref="zfsHost"></div>
   </div>
