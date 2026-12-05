@@ -6,13 +6,9 @@ use std::process::Command;
 use super::current_generation_number;
 use crate::utils::command::execute_command;
 
-/// Build activation commit subject including optional generation.
-/// Example: `Activation: activation_20260721-123033 (generation 221)`
-fn activation_commit_message(activation_branch: &str, generation: Option<u64>) -> String {
-    match generation {
-        Some(n) => format!("Activation: {activation_branch} (generation {n})"),
-        None => format!("Activation: {activation_branch}"),
-    }
+/// `Activation: activation_20260721-123033 (generation 221)`
+fn activation_commit_message(activation_branch: &str, generation: u64) -> String {
+    format!("Activation: {activation_branch} (generation {generation})")
 }
 
 /// Parse `Neo-Generation` / `(generation N)` from a commit subject or body.
@@ -56,7 +52,7 @@ pub fn record_generation_in_commit(
     let Some(gen) = current_generation_number() else {
         bail!("could not resolve current system generation");
     };
-    let msg = activation_commit_message(activation_branch, Some(gen));
+    let msg = activation_commit_message(activation_branch, gen);
     let mut cmd = Command::new("git");
     cmd.current_dir(config_path).arg("commit");
     if has_activation_commit {
@@ -91,7 +87,7 @@ mod tests {
     #[test]
     fn activation_message_format() {
         assert_eq!(
-            activation_commit_message("activation_x", Some(9)),
+            activation_commit_message("activation_x", 9),
             "Activation: activation_x (generation 9)"
         );
     }

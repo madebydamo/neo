@@ -267,14 +267,12 @@ fn insert_dotted(doc: &mut DocumentMut, path: &str, value: Item) {
     cur.insert(leaf, value);
 }
 
-fn move_dotted(doc: &mut DocumentMut, from: &str, to: &str) -> bool {
-    let Some(val) = remove_dotted(doc, from) else {
-        return false;
-    };
-    if !to.is_empty() {
-        insert_dotted(doc, to, val);
+fn move_dotted(doc: &mut DocumentMut, from: &str, to: &str) {
+    if let Some(val) = remove_dotted(doc, from) {
+        if !to.is_empty() {
+            insert_dotted(doc, to, val);
+        }
     }
-    true
 }
 
 #[cfg(test)]

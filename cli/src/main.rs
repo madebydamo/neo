@@ -13,7 +13,7 @@ use crate::commands::{
     docker_update::docker_update,
     edit::edit,
     generate_hardware::generate_hardware,
-    generation::{generation_boot, generation_help, generation_list, generation_switch},
+    generation::{generation_help, generation_list, run_generation_op},
     git::git,
     init::init,
     migrate::migrate,
@@ -463,8 +463,12 @@ fn run(cli: Cli) -> Result<()> {
         Commands::DockerUpdate { container } => docker_update(&container, sudo_cmd),
         Commands::Generation { action } => match action {
             Some(GenerationAction::List) => generation_list(dry_run, sudo_cmd),
-            Some(GenerationAction::Switch { n }) => generation_switch(n, dry_run, sudo_cmd),
-            Some(GenerationAction::Boot { n }) => generation_boot(n, dry_run, sudo_cmd),
+            Some(GenerationAction::Switch { n }) => {
+                run_generation_op(n, GenerationMode::Switch, dry_run, sudo_cmd)
+            }
+            Some(GenerationAction::Boot { n }) => {
+                run_generation_op(n, GenerationMode::Boot, dry_run, sudo_cmd)
+            }
             None => generation_help(),
         },
         Commands::Restore(args) => commands::restore::restore(&args, dry_run),
@@ -480,14 +484,10 @@ fn run(cli: Cli) -> Result<()> {
             SecretsAction::Disable => commands::secrets::disable(&config_path, dry_run),
             SecretsAction::Rekey => commands::secrets::rekey(&config_path, dry_run),
         },
-        // Dispatched before the settings are loaded (see above).
-        Commands::Security { action } => commands::security::security(action),
-        Commands::DockerLedger { action } => commands::docker_ledger::docker_ledger(action),
-        Commands::BackupStore { action } => commands::backup_store::run(action),
-        Commands::Completions { shell } => {
-            print_completions(shell, &mut std::io::stdout());
-            Ok(())
-        }
+        Commands::Security { .. }
+        | Commands::DockerLedger { .. }
+        | Commands::BackupStore { .. }
+        | Commands::Completions { .. } => unreachable!("dispatched before the settings load"),
         Commands::Backup { action } => match action {
             BackupAction::RotateKey => commands::backup::rotate_key(&doc, dry_run, sudo_cmd),
             BackupAction::List { from_store, key } => commands::backup::list(&from_store, key),

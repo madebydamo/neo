@@ -26,17 +26,13 @@ pub fn generation_list(dry_run: bool, sudo_cmd: &str) -> Result<()> {
     Ok(())
 }
 
-/// Run generation switch with optional web op-state tracking (`NEO_GENSWITCH_SUFFIX`).
-pub fn generation_switch(n: u64, dry_run: bool, sudo_cmd: &str) -> Result<()> {
-    run_generation_op(n, GenerationMode::Switch, dry_run, sudo_cmd)
-}
-
-/// Run generation boot with optional web op-state tracking (`NEO_GENSWITCH_SUFFIX`).
-pub fn generation_boot(n: u64, dry_run: bool, sudo_cmd: &str) -> Result<()> {
-    run_generation_op(n, GenerationMode::Boot, dry_run, sudo_cmd)
-}
-
-fn run_generation_op(n: u64, mode: GenerationMode, dry_run: bool, sudo_cmd: &str) -> Result<()> {
+/// Switch or set the boot default, with web op-state tracking (`NEO_GENSWITCH_SUFFIX`).
+pub fn run_generation_op(
+    n: u64,
+    mode: GenerationMode,
+    dry_run: bool,
+    sudo_cmd: &str,
+) -> Result<()> {
     let mode_s = mode.as_str();
     if dry_run {
         println!("DRY-RUN: generation {mode_s} {n}");

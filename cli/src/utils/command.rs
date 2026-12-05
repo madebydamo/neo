@@ -260,18 +260,10 @@ pub fn run_nix(config_path: &str, nix_cmd: &str, args: &[&str]) -> Result<()> {
     execute_command(nix_command(nix_cmd).current_dir(config_path).args(args))
 }
 
-/// `nix run --impure .#write-flake`.
-///
-/// The homeserver template decides the neo flake input with `builtins.pathExists`
-/// on the laptop checkout. Pure eval hides paths outside the config repo, so a
-/// pure write-flake leaves `neo.url` at `github:madebydamo/neo`. `--impure` is a
-/// flag of `nix run` and is rejected before the subcommand.
-fn write_flake_args() -> &'static [&'static str] {
-    &["run", "--impure", ".#write-flake"]
-}
-
 pub fn run_write_flake(config_path: &str, nix_cmd: &str) -> Result<()> {
-    run_nix(config_path, nix_cmd, write_flake_args())
+    // write-flake picks the neo input with builtins.pathExists on the checkout, which
+    // pure eval cannot see; --impure is a `nix run` flag (rejected before `run`).
+    run_nix(config_path, nix_cmd, &["run", "--impure", ".#write-flake"])
 }
 
 pub fn git_cmd(config_path: &str, args: &[&str]) -> Result<()> {
@@ -439,11 +431,5 @@ mod tests {
         let dir = crate::utils::fsutil::TempDir::new("neo-command-test").unwrap();
         // Outside a git repo `git diff --staged` fails (exit 129): an error, not "no changes".
         assert!(has_staged_changes(&dir.path().to_string_lossy()).is_err());
-    }
-
-    #[test]
-    fn write_flake_runs_impure_so_path_exists_can_see_the_checkout() {
-        // `nix run --impure .#write-flake`. `--impure` before `run` is rejected.
-        assert_eq!(write_flake_args(), ["run", "--impure", ".#write-flake"]);
     }
 }

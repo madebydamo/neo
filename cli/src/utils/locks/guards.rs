@@ -53,14 +53,6 @@ impl LockGuard {
         holder.guarded_units.clear();
         let _ = write_holder_in_place(file, holder);
     }
-
-    /// Units currently guarded by this lock.
-    pub fn guarded_units(&self) -> Vec<String> {
-        self.holder
-            .as_ref()
-            .map(|(_, _, h)| h.guarded_units.clone())
-            .unwrap_or_default()
-    }
 }
 
 /// A unit guard marker is named exactly like the unit (`%n`).

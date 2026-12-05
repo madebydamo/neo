@@ -54,8 +54,6 @@ const RUN_DIR: &str = "/run/neo";
 const INHERIT_ENV: &str = "NEO_LOCKS_HELD";
 /// Override for the runtime root (tests, development).
 const RUN_DIR_ENV: &str = "NEO_RUN_DIR";
-/// Seconds a CLI command waits for its locks (default 0: fail fast).
-pub const WAIT_ENV: &str = "NEO_LOCK_WAIT";
 
 const HOLDER_EXT: &str = ".holder";
 const POLL: Duration = Duration::from_millis(250);
@@ -233,10 +231,6 @@ impl LockSpec {
     pub fn scopes(&self) -> &[(Scope, LockMode)] {
         &self.scopes
     }
-
-    pub fn is_empty(&self) -> bool {
-        self.scopes.is_empty()
-    }
 }
 
 /// Who is asking (written to the holder file).
@@ -372,7 +366,7 @@ impl LockGuard {
         }
     }
 
-    /// True when nothing was locked (everything inherited from a parent).
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.locks.is_empty()
     }
@@ -450,14 +444,6 @@ impl LockManager {
             .filter_map(Scope::parse)
             .collect();
         m
-    }
-
-    pub fn lock_dir(&self) -> &Path {
-        &self.dir
-    }
-
-    pub fn guard_dir(&self) -> &Path {
-        &self.guard_dir
     }
 
     /// Take every scope of `spec` without waiting. All or nothing.
