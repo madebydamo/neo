@@ -1,4 +1,3 @@
-# Hermes skill for Vikunja.
 {...}: {
   flake.modules.nixos.vikunja-skills = {
     config,

@@ -1,7 +1,3 @@
-# neo-bootstrap creates the server config repo as root, then neo init runs
-# as homeserver. AppData is root:root 0755, so a homeserver preStart cannot
-# mkdir the repo. neo-web requires the unit, and the unit is not part of
-# system-updater, so it still exists when scheduled updates are disabled.
 {...}: {
   perSystem = {
     pkgs,

@@ -1,4 +1,3 @@
-# Syncthing service options.
 {...}: {
   flake.modules.nixos.syncthing-option = {
     config,

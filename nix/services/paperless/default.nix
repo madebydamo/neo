@@ -1,4 +1,3 @@
-# Paperless service implementation (db, redis, main app). Web UI is behind tinyauth via swag proxy.
 {...}: {
   flake.modules.nixos.paperless = {
     config,
@@ -39,7 +38,6 @@
             "${appdata}/consume"
           ];
 
-          # Secrets reach the containers through env files rendered at activation.
           neo.core.secrets.containerEnv = {
             paperless = {
               PAPERLESS_DBPASS = cfg.dbPassword;

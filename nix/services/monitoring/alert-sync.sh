@@ -1,11 +1,3 @@
-# grafana-app-alerts-sync (default.nix): put the alert rules the apps sent
-# (one JSON file per source in the alerts folder) into Grafana's Apps folder
-# through the provisioning API, and delete rules no app declares any more.
-#
-# Env (set by default.nix):
-#   NEO_ALERTS_DIR   the agents' rule files
-#   NEO_APPS_FOLDER  uid of the Apps folder
-#   NEO_GRAFANA_API  Grafana's address inside its container
 
 state=/run/grafana-app-alerts
 # req METHOD PATH [BODY]: prints the body, then the HTTP code on the last line.
@@ -36,29 +28,11 @@ if [ "$(code "$r")" = 404 ]; then
   esac
 fi
 
-# Merge the rule groups of every source (the agents name the files
-# <source>.json). A group two sources declare is an app that runs on more
-# than one server: both send the group under the same name, with the same
-# rule uids.
-#
-# The whole group used to be replaced by whichever source wrote last, so for
-# such an app it was rewritten at every publish, which resets the alert state
-# of every rule in it. Measured on 27-30 Nov 2026: the vbsg-kpi group (brugg
-# and gossau) was written 150 times in 72 hours, every other group 5 times.
-#
-# Merge per rule uid (alert-sync-merge.jq). A rule two sources declare with
-# different text keeps the first one with the journal units of both, because
-# an app names its own containers and that list differs per server: the
-# virtual-tester rule held brugg's testers and never meilen's biel-tester
-# (2411 of meilen's log lines in 72 hours were outside it). Only query A has
-# expr; B and C are reduce/threshold and must not gain an empty expr.
-# Unit lists and rules are sorted, so the result does not depend on publish
-# order. Files are read in C-locale name order so "first" is stable.
+# Merge per rule uid (alert-sync-merge.jq); files in C-locale order, so the first source is stable.
 desired='{}'
 shopt -s nullglob
 files=("$NEO_ALERTS_DIR"/*.json)
-# printf '%s\n' with no operands prints a blank line, which would become
-# one empty filename. Skip the sort when the directory has no JSON.
+# printf with no operands prints one blank line (an empty filename): skip the sort when there is no JSON.
 if ((${#files[@]} > 0)); then
   readarray -t files < <(printf '%s\n' "${files[@]}" | LC_ALL=C sort)
 fi
@@ -77,7 +51,6 @@ r=$(req GET /api/v1/provisioning/alert-rules)
 }
 ours=$(body "$r" | jq -c --arg f "$NEO_APPS_FOLDER" '[.[] | select(.folderUID == $f and .provenance == "api" and (.uid | startswith("app-")))]')
 
-# Rules no app declares any more.
 for uid in $(jq -r --argjson d "$desired" '($d | [.[].rules[].uid]) as $want | .[] | select([.uid] | inside($want) | not) | .uid' <<<"$ours"); do
   r=$(req DELETE "/api/v1/provisioning/alert-rules/$uid")
   case "$(code "$r")" in

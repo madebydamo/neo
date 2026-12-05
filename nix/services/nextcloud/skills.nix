@@ -1,4 +1,3 @@
-# Hermes skill for nextcloud.
 {...}: {
   flake.modules.nixos.nextcloud-skills = {
     config,

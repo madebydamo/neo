@@ -1,4 +1,3 @@
-# Hermes skill for tailscale.
 {...}: {
   flake.modules.nixos.tailscale-skills = {
     config,

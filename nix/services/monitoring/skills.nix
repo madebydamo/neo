@@ -1,4 +1,3 @@
-# Hermes skill for monitoring (also loaded for Grafana alerts it investigates).
 {...}: {
   flake.modules.nixos.monitoring-skills = {
     config,

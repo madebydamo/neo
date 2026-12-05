@@ -1,4 +1,3 @@
-# Streamproxy NixOS container (shares host network so 80/443/2223 bind on host stack).
 {...}: {
   flake.modules.nixos.streamproxy-container = {
     config,
@@ -12,20 +11,13 @@
       swagCfg = config.neo.services.swag;
       swagEnabled = swagCfg.enabled;
       swagHttp = swagCfg.localHttpPort;
-      # PROXY-protocol HTTPS port on local SWAG (plain 443 stays for LAN). Loopback
-      # only on the host; streamproxy-swag-pp hands it to the container.
       swagHttpsPP = swagCfg.localHttpsProxyProtocolPort;
       swagDomain = swagCfg.domain;
       streamproxyIp = "192.168.100.11";
       localIp = "192.168.100.10";
-      # Names are exact or `*.` wildcards, never regexes, and tunnels win over the
-      # local SWAG: see _routes.nix.
       routes = import ./_routes.nix {inherit lib;};
       customDomains = concatLists (catAttrs "customDomains" (attrValues appServices));
-      # Local SWAG: PROXY-protocol listener for HTTPS (real client IP for access
-      # logs / GoAccess). Rathole backends: TCP is transparent, so PROXY protocol
-      # bytes reach remote SWAG :8443/9982. Remote rathole clients must bind HTTPS
-      # to SWAG localHttpsProxyProtocolPort (not plain 443).
+      # Rathole passes TCP through, so remote rathole clients must bind HTTPS to SWAG's localHttpsProxyProtocolPort.
       rendered = routes.render {
         tunnels =
           mapAttrsToList (name: entry: {
@@ -58,8 +50,6 @@
             stanza "${fwd.entry}_${fwd.serviceSuffix}" cfg.entries.${fwd.entry}.token "0.0.0.0:${toString fwd.listenPort}" ++ [""]
         )
         cfg.tcpForwards);
-      # Tokens are secrets: the server config is rendered on the host at
-      # activation and bind-mounted read-only into the container.
       ratholeEnabled = cfg.entries != {};
       ratholeTemplate = "streamproxy-rathole-server.toml";
       ratholeConfigPath = "/etc/rathole/server.toml";
@@ -95,8 +85,7 @@
       };
     in
       mkIf cfg.enabled {
-        # A changed file is a new inode, which the bind mount does not follow:
-        # restart the container (as before, when the config was in its store path).
+        # A changed file is a new inode, which the bind mount does not follow: restart the container.
         neo.core.secrets.templates.${ratholeTemplate} = mkIf ratholeEnabled {
           content = configText;
           restartUnits = ["container@streamproxy.service"];
@@ -120,7 +109,6 @@
           streamproxy-swag-pp = mkIf swagEnabled {
             description = "Forward the streamproxy container to SWAG's PROXY-protocol port";
             after = ["container@streamproxy.service"];
-            # The address lives on the container's veth and goes away with it.
             partOf = ["container@streamproxy.service"];
             wantedBy = ["multi-user.target" "container@streamproxy.service"];
 
@@ -265,7 +253,6 @@
               after = ["network.target"];
               wantedBy = ["multi-user.target"];
               serviceConfig = {
-                # Root-only on the host; the DynamicUser reads it as a credential.
                 LoadCredential = "config.toml:${ratholeConfigPath}";
                 ExecStart = "${pkgs.rathole}/bin/rathole --server %d/config.toml";
                 Restart = "always";

@@ -1,18 +1,5 @@
-# Merge one agent's app alert groups ($add[0]) into the groups already seen (.).
-#
-# Two machines that run the same app send the same group name and the same rule
-# uids. Replacing the whole group with the later file rewrote it at every
-# publish and Grafana reset the alert state of every rule in it.
-#
-# Per rule uid: keep the first rule, and if both LogQL/PromQL queries have
-# exactly one unit=~"…", put the union of those units into that matcher. An
-# app names its own containers, so the list differs per machine.
-#
-# Only rewrite model.expr when both sides already have one. Grafana's reduce
-# and threshold queries (refId B, C) have no expr; writing an empty one there
-# changes the model Grafana stored.
-#
-# Rules are sorted by uid so the group no longer depends on publish order.
+# Merge one agent's app alert groups ($add[0]) into the groups seen (.): per rule uid the first rule, with the union of
+# both unit=~ matchers; model.expr only where both sides have one (reduce/threshold B, C have none). Sorted by uid.
 def unit_captures:
   [scan("unit=~\"([^\"]*)\"") | .[0]];
 def units:

@@ -1,7 +1,3 @@
-# Checks alert-sync-merge.jq: merge app rule groups per uid, union journal
-# units, leave Grafana reduce/threshold queries without an expr.
-#
-# Env: NEO_ALERT_MERGE_JQ  path to alert-sync-merge.jq
 set -euo pipefail
 
 merge_jq=${NEO_ALERT_MERGE_JQ:?}

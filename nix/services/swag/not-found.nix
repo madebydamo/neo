@@ -1,5 +1,3 @@
-# Unknown-host 404: default_server on 80/443/PROXY-protocol so unmatched
-# SNI never lands on an arbitrary proxied service (wrong cert + wrong app).
 {...}: {
   flake.modules.nixos.swag-not-found = {
     config,

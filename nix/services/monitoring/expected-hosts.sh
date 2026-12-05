@@ -1,12 +1,4 @@
-# The machines Monitoring expects to hear from (monitoring/default.nix,
-# monitoring-expected-hosts): one per agent file in agents/, which every
-# monitoring agent sends (monitoring-agent/default.nix). The file stays when a
-# machine goes down, so "Server stopped reporting" keeps firing until it
-# reports again or someone deletes its file.
-#
-# Env:
-#   NEO_AGENTS_DIR   agents/ in Monitoring's appdata (<source>.json, file_sd format)
-#   NEO_METRICS_OUT  node exporter textfile to write (neo_monitoring_expected_host)
+# The file stays when a machine goes down, so "Server stopped reporting" fires until it reports or its file is deleted.
 
 out=$NEO_METRICS_OUT
 {

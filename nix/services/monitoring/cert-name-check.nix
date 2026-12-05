@@ -1,6 +1,4 @@
-# neo-cert-name must compare 15 minutes of each probe, not the last sample:
-# the two jobs are separate scrapes, so a restart made the last samples
-# disagree for a moment (27-30 Nov 2026: 92 Pending flips, none a bad cert).
+# neo-cert-name compares 15 minutes of each probe: the two jobs are separate scrapes, so their last samples disagree at a restart.
 {lib, ...}: let
   src = builtins.readFile ./_grafana.nix;
   expr = ''min_over_time(probe_success{job="uptime-tls"}[15m]) == 1 unless on (host, target) max_over_time(probe_success{job="uptime"}[15m]) == 1'';

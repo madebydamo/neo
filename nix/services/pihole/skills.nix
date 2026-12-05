@@ -1,4 +1,3 @@
-# Hermes skill for pihole.
 {...}: {
   flake.modules.nixos.pihole-skills = {
     config,

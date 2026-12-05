@@ -1,22 +1,6 @@
-# NetBird server metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
-# netbird-server runs management, signal and relay in one process and serves
-# all their metrics on :9090/metrics (combined/cmd: metricsPort defaults to
-# 9090, always on, no auth). The port is not published and SWAG only proxies
-# :80, so nothing to hide on the public site.
-#
-# The metrics come from OpenTelemetry's Prometheus exporter (v0.64, the
-# UnderscoreEscapingWithSuffixes strategy), so names are rewritten:
-#   - counters get _total: management.grpc.login.request.counter
-#       → management_grpc_login_request_counter_total
-#   - unit "milliseconds" is not a known OTel unit and is appended as-is:
-#       management.grpc.sync.request.duration.ms
-#       → management_grpc_sync_request_duration_ms_milliseconds_bucket
-#   - gauges with unit "1" get _ratio: management.grpc.connected.streams
-#       → management_grpc_connected_streams_ratio (renamed back below)
-#   - signal_* and relay_* are already Prometheus-style names without units.
-# Every series carries otel_scope_* labels and there is a target_info series
-# (dropOtelScope). The update channel histograms are internal timings.
+# netbird-server serves all its metrics on :9090/metrics (no auth, not published; SWAG proxies :80 only).
+# OTel's Prometheus exporter rewrites names: counters get _total, unit "milliseconds" is appended as-is (…_ms_milliseconds),
+# gauges with unit "1" get _ratio (renamed back below). Every series carries otel_scope_* labels (dropOtelScope).
 {...}: {
   flake.modules.nixos.netbird-server-monitoring = {
     config,

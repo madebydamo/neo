@@ -1,4 +1,3 @@
-# Hermes skill for tinyauth.
 {...}: {
   flake.modules.nixos.tinyauth-skills = {
     config,

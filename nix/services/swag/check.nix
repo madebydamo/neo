@@ -62,12 +62,7 @@
       touch "$out"
     '';
 
-    # Regression: a location that includes proxy.conf sets none of its headers
-    # again. nginx appends, so the upstream gets the header twice; Home
-    # Assistant 2026.11 (aiohttp) answers 400 "Duplicate 'Host' header"
-    # (hattori 2026-11-28, swag.proxyPass vhosts). Scans the sources from the
-    # include line to the end of its block; swagUpstream asserts the same for
-    # its `extra`.
+    # Regression: a location that includes proxy.conf sets none of its headers again (nginx sends them twice: 400 from aiohttp).
     checks.swag-proxy-conf-duplicates = let
       authz = (import ../../lib/reverseProxy/authorization.nix {inherit lib;}).libExtensions.authorization.neo;
       headers = lib.concatStringsSep "|" (map lib.toLower authz.proxyConfHeaders);

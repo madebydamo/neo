@@ -1,18 +1,5 @@
-# RustiCal reverse proxy for SWAG.
-# UI protected by tinyauth; /ping and DAV paths bypass via publicPaths.
-# When ssoPassword is set, /frontend/login is completed as the tinyauth user
-# so the RustiCal password form is never shown.
-#
-# Auth must stay in the access phase: `return`/`if` in the same location as
-# tinyauth-location.conf runs in rewrite and skips auth_request. Use try_files
-# (content phase) to jump to a named location after tinyauth succeeds.
-# Exception: PROPFIND/OPTIONS/REPORT on `/` return 418 in rewrite on purpose so
-# they never hit tinyauth or the SSO 302; GET / stays authenticated.
-#
-# When Calino is enabled, DAV locations get CORS for the Calino origin.
-# OPTIONS is answered here only for that Origin (preflight must not hit
-# RustiCal 401). Other clients (DAVx5, GNOME) must reach RustiCal OPTIONS so
-# the DAV header is not stripped.
+# Auth stays in the access phase: `return`/`if` next to tinyauth-location.conf runs in rewrite and skips auth_request,
+# so jump to named locations with try_files. PROPFIND/OPTIONS/REPORT on / return 418 on purpose (no tinyauth, no SSO 302).
 {...}: {
   flake.modules.nixos.rustical-swag = {
     config,
@@ -32,7 +19,6 @@
       else null;
     auth = lib.neo.authBlock config cfg;
     authLoc = lib.neo.authLocations config cfg;
-    # The login body carries the password: a rendered snippet (secrets).
     loginBody = lib.neo.secrets.swagSnippet config "rustical-sso-body" ''
       proxy_set_body "username=$user&password=${cfg.ssoPassword}";
     '';
@@ -50,8 +36,6 @@
       add_header Access-Control-Expose-Headers "ETag, DAV, Allow, Location" always;
       add_header Access-Control-Max-Age 86400 always;
     '';
-    # Browser preflight from Calino only. DAVx5 OPTIONS has no Origin and
-    # needs RustiCal's DAV: calendar-access / addressbook header.
     corsOptionsPreflight = lib.optionalString (corsOrigin != null) ''
       set $rustical_preflight 0;
       if ($request_method = OPTIONS) {
@@ -66,10 +50,6 @@
         return 204;
       }
     '';
-    # DAVx5/GNOME PROPFIND the site root. GET / stays behind tinyauth (and the
-    # SSO 302). RustiCal only GET-redirects `/` to `/frontend` (PROPFIND is
-    # 405), so send DAV methods to well-known CalDAV (RFC 6764; Apple UA
-    # still lands on /caldav-compat).
     davRootSkipAuth = ''
       error_page 418 = @rustical_dav_root;
       if ($request_method ~ ^(PROPFIND|OPTIONS|REPORT)$) {
@@ -82,10 +62,7 @@
         return 308 /.well-known/caldav;
       }
     '';
-    # RustiCal keeps CalDAV and CardDAV on separate trees. Calino/tsdav looks
-    # for CARD:addressbook-home-set on the CalDAV principal (Nextcloud-style).
-    # Browser well-known discovery fails (tsdav uses redirect:manual, which is
-    # opaque cross-origin). Rewrite the 404 property into a pointer at CardDAV.
+    # Calino/tsdav looks for CARD:addressbook-home-set on the CalDAV principal: rewrite the 404 property into a pointer at CardDAV.
     corsCarddavHomeRewrite = lib.optionalString (corsOrigin != null) ''
       location ~ ^/caldav/principal/(?<calino_principal>[^/]+) {
         ${corsOptionsPreflight}
@@ -133,8 +110,7 @@
     };
     ssoConf = lib.neo.mkSwagServer {
       inherit cfg;
-      # Streamproxy/rathole terminates on SWAG :8443 (PROXY protocol). Nginx
-      # would otherwise absolutize redirects as https://host:8443/...
+      # Behind streamproxy/rathole (SWAG :8443) nginx would otherwise absolutize redirects as https://host:8443/.
       extra = ''
         absolute_redirect off;
         port_in_redirect off;

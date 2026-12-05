@@ -1,4 +1,3 @@
-# Hermes skill for Stirling PDF.
 {...}: {
   flake.modules.nixos.stirling-pdf-skills = {
     config,

@@ -1,4 +1,3 @@
-# Tinyauth reverse proxy for SWAG (no edge auth on itself).
 {...}: {
   flake.modules.nixos.tinyauth-swag = {
     config,

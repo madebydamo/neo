@@ -1,5 +1,3 @@
-# Pastebin reverse proxy for SWAG.
-# Tinyauth is disabled by default (see option.nix).
 {...}: {
   flake.modules.nixos.pastebin-swag = {
     config,

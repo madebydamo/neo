@@ -1,6 +1,3 @@
-# Vaultwarden reverse proxy configuration for SWAG.
-# Adds tinyauth forward auth for the web UI (/ and /admin); API and notifications paths are public
-# (bypassed via publicPaths and no authBlock) to support Bitwarden clients and websocket.
 {...}: {
   flake.modules.nixos.vaultwarden-swag = {
     config,

@@ -1,5 +1,3 @@
-# Neo dashboard "Overview" (folder Neo). Not a module: imported by
-# _grafana.nix with the panel helpers (`g`).
 {g}: let
   inherit (g) bargauge bars dashboard diskUsedPct fixedColor logs lq pos pq row signIns stat stateTimeline thresholdsGreenRed timeseries uptimeThresholds;
 in
@@ -158,8 +156,7 @@ in
       })
 
       (row "Uptime and app health" 11)
-      # Only apps that were down at some point in the range: a row per app
-      # does not fit once a server runs a few dozen of them.
+      # Only apps that were down in the range: a row per app does not fit a few dozen apps.
       (stateTimeline {
         title = "Uptime checks with problems";
         gridPos = pos 0 12 12 10;

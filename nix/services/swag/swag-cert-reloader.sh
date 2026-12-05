@@ -1,13 +1,3 @@
-# SWAG certificate reloader (writeShellApplication in default.nix).
-# Periodically checks mtime of fullchain.pem symlinks under the live/ directory
-# (handles per-domain subdirs created by certbot/SWAG) and reloads nginx inside
-# the SWAG container when updates are detected. Robust to live/ and subdomain
-# dir creation/deletion during initial issuance or re-issuance.
-#
-# Env (set by default.nix):
-#   WATCH_DIR       letsencrypt live/ folder in SWAG's appdata
-#   CONTAINER_NAME  the SWAG container
-
 nginx_reload=(nginx -c /config/nginx/nginx.conf -s reload)
 
 log() { echo "$(date '+%F %T') [swag-cert] $*"; }

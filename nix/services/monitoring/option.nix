@@ -1,5 +1,3 @@
-# Monitoring server options: Grafana (dashboards, alerts), Prometheus (numbers)
-# and Loki (logs). Monitoring agents on this and other machines send to it.
 {...}: {
   flake.modules.nixos.monitoring-option = {
     config,

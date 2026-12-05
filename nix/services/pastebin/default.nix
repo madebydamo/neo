@@ -1,4 +1,3 @@
-# Pastebin service implementation.
 {...}: {
   flake.modules.nixos.pastebin = {
     config,

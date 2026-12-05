@@ -1,4 +1,3 @@
-# Searxng reverse proxy for SWAG.
 {...}: {
   flake.modules.nixos.searxng-swag = {
     config,

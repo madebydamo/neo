@@ -1,15 +1,4 @@
-# Docker registry metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
-# Distribution serves Prometheus metrics on its debug listener, which the stock
-# config.yml of the image does not turn on: while a monitoring agent runs on
-# this machine the env pins it to :5001/metrics. That port also serves pprof;
-# it stays on the registry's own Docker network and is never published or proxied.
-#
-# Metric names (distribution v3, docker/go-metrics):
-#   registry_http_requests_total{handler, code, method}        handler = route name
-#   registry_http_request_duration_seconds_*{handler, method}  (manifest, blob, blob_upload, …)
-#   registry_storage_action_seconds_*{driver, action}           storage driver calls
-#   registry_storage_cache_{requests,hits,errors}_total         blob descriptor cache
+# The debug listener (:5001/metrics while an agent runs) also serves pprof: it stays on the registry's network, never published or proxied.
 # promhttp lowercases method ("get", "put"), so the queries match it case-insensitively.
 {...}: {
   flake.modules.nixos.registry-monitoring = {

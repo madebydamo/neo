@@ -1,4 +1,3 @@
-# Hermes skill for the NetBird control plane.
 {...}: {
   flake.modules.nixos.netbird-server-skills = {
     config,

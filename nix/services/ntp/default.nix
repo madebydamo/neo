@@ -1,4 +1,3 @@
-# NTP server implementation using chrony.
 {...}: {
   flake.modules.nixos.ntp = {
     config,
@@ -17,9 +16,7 @@
             enabled = true;
             threshold = 1000;
           };
-          # rtcsync tells the kernel the clock is synchronised (node exporter's
-          # node_timex_sync_status, the ISO "Clocks in sync" panel); it replaces
-          # chrony's RTC trimming.
+          # rtcsync: the kernel reports the clock as synchronised (node_timex_sync_status, the ISO "Clocks in sync" panel).
           enableRTCTrimming = false;
           extraConfig = ''
             allow

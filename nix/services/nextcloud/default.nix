@@ -1,4 +1,3 @@
-# Nextcloud service implementation (db, redis, cron, app, collabora). Web UI is behind tinyauth via swag proxy.
 {...}: {
   flake.modules.nixos.nextcloud = {
     config,
@@ -23,7 +22,6 @@
       };
     in {
       config = mkIf cfg.enabled (mkMerge [
-        # Cache only, nothing on disk.
         (lib.neo.mkRedisSidecar config {
           name = "nextcloud-redis";
           image = cfg.containers."nextcloud-redis";
@@ -43,7 +41,6 @@
               group = "33";
             }
           ];
-          # The db password reaches the containers through env files rendered at activation.
           neo.core.secrets.containerEnv = {
             nextcloud-db = {
               MYSQL_ROOT_PASSWORD = cfg.dbPassword;
@@ -91,10 +88,6 @@
             };
           };
 
-          # Configure Nextcloud via occ (lib.neo.mkSetupService, non-blocking).
-          # Runs occ upgrade when needsDbUpgrade is set (image bumps), then
-          # defaults/repair. Retries every 60s until done, then stays active
-          # (exited). Requires= on the containers re-runs it after an image update.
           systemd.services.nextcloud-setup = lib.neo.mkSetupService {
             inherit pkgs;
             name = "nextcloud-setup";

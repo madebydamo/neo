@@ -1,6 +1,3 @@
-# CrowdSec for SWAG (services.swag.crowdsec): the CrowdSec engine + local API
-# container on the internal network reads SWAG's nginx logs; the swag-crowdsec
-# mod (DOCKER_MODS in default.nix) asks it about every visitor.
 {...}: {
   flake.modules.nixos.swag-crowdsec = {
     config,
@@ -65,9 +62,7 @@
           fi
         '';
 
-        # (Re)register SWAG's bouncer with the key SWAG runs with, then reload
-        # nginx so the bouncer is active (on a first start nginx can come up
-        # without it). Runs again whenever either container restarts (Requires=).
+        # Re-registers SWAG's bouncer and reloads nginx (a first start can come up without it); reruns when either container restarts.
         systemd.services.crowdsec-bouncer = lib.neo.mkSetupService {
           inherit pkgs;
           name = "crowdsec-bouncer";

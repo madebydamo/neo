@@ -1,7 +1,4 @@
-# Docker registry (CNCF Distribution) service options.
-# Auth is the registry's own htpasswd (bcrypt) basic auth, not tinyauth:
-# docker/podman clients answer a WWW-Authenticate challenge and cannot follow
-# a tinyauth 302, so edge auth is unavailable for this service.
+# The registry's own htpasswd, not tinyauth: docker/podman clients cannot follow a tinyauth 302.
 {...}: {
   flake.modules.nixos.registry-option = {
     config,

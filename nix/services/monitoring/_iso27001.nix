@@ -1,16 +1,4 @@
-# ISO/IEC 27001:2022 evidence dashboards and alert rules (folder "ISO 27001").
-# Not a module: imported by _grafana.nix with its panel helpers (`h`); one
-# file per dashboard in _iso27001/.
-#
-# They collect technical evidence for Annex A controls that monitoring can
-# show. They do not make anyone compliant: the ISMS (scope, risk assessment,
-# Statement of Applicability, policies, reviews) stays an organisational task.
-#
-# Data beyond the Neo dashboards (monitoring-agent/_alloy.nix):
-#   sudo commands as {event="privileged", provider="sudo"} (username, target,
-#   command as structured metadata) and neo_auth_events_total{event="privileged"};
-#   node_systemd_timer_last_trigger_seconds (timers), node_timex_* (clock);
-#   loki_write_* / prometheus_remote_storage_* (agent delivery).
+# ISO/IEC 27001:2022 evidence (folder "ISO 27001"): technical evidence for Annex A controls, not compliance.
 {
   lib,
   h,
@@ -62,7 +50,6 @@
 in {
   folders.${folder}.title = "ISO 27001";
 
-  # One file per dashboard in _iso27001/, with the helpers above.
   dashboards = lib.mapAttrs (_: dashboard: {inherit folder dashboard;}) (lib.genAttrs' ["overview" "logging" "access" "changes" "capacity" "network"] (name:
     lib.nameValuePair "iso-${name}" (import ./_iso27001/${name}.nix {
       g = h // {inherit iso red orange interactive switchLines timerAgeHours daysLeft;};
@@ -79,9 +66,7 @@ in {
     (isoRule {
       uid = "neo-iso-backup-overdue";
       title = "Backup overdue";
-      # Hours since the last successful backup, per server and destination
-      # (neo_backup_* from backup.sh). Servers whose backup does not report
-      # that yet: hours since the backup timer last started.
+      # Hours since the last good backup per destination; servers without neo_backup_*: since the backup timer last started.
       expr = ''(time() - max by (host, destination) (neo_backup_last_success_timestamp_seconds)) / 3600 or (max by (host) ${timerAgeHours "backup.timer"} unless on (host) group by (host) (neo_backup_last_success_timestamp_seconds))'';
       above = 26;
       for = "0s";

@@ -1,22 +1,5 @@
-# Vikunja metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
-# Vikunja (2.7.0, native NixOS service) serves Prometheus metrics at
-# /api/v1/metrics once metrics.enabled is set; off by default, turned on while
-# a monitoring agent runs on this machine. With metrics.username and
-# metrics.password set it asks for basic auth (both empty = open). The
-# credentials come in as VIKUNJA_METRICS_USERNAME / VIKUNJA_METRICS_PASSWORD
-# (viper env, prefix vikunja, "." → "_") from a rendered env file, never the
-# store. The agent runs on the host and scrapes 127.0.0.1:<port>.
-#
-# Exported (pkg/metrics, pkg/db, pkg/events):
-#   vikunja_{user,project,task,team,files,attachments}_count   counts, cached 30s
-#   vikunja_active_users, vikunja_active_link_shares            seen in the last 30s
-#   go_sql_*{db_name}                                           connection pool
-#   handler_execution_time_seconds{handler_name,success}        event handlers (watermill)
-#   process_*, go_*                                             the Vikunja process
-#
-# The path is on the public port and under ^/api/ (tinyauth public), so SWAG
-# hides it: hidePaths.
+# Metrics at /api/v1/metrics only while an agent runs here; basic auth from VIKUNJA_METRICS_USERNAME / _PASSWORD (rendered env file).
+# The agent scrapes 127.0.0.1:<port>. The path is public under ^/api/, so SWAG hides it (hidePaths).
 {...}: {
   flake.modules.nixos.vikunja-monitoring = {
     config,
@@ -55,7 +38,6 @@
       })
       {
         neo.monitoring.apps.vikunja = {
-          # Uptime check: a path the app answers itself without a login (auth.publicPaths).
           uptimePath = "/health";
           hidePaths = ["/api/v1/metrics"];
 

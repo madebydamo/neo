@@ -1,7 +1,3 @@
-# Docker registry service implementation (single container).
-# Optional htpasswd auth comes from `users` (bcrypt lines, rendered to a store file
-# mounted read-only). Without users the registry is open; a warning fires when it
-# is also reachable from the internet.
 {...}: {
   flake.modules.nixos.registry = {
     config,
@@ -36,7 +32,6 @@
         virtualisation.oci-containers.containers.registry = {
           image = cfg.containers.registry;
           user = "${toString config.neo.core.uid}:${toString config.neo.core.gid}";
-          # Env overrides of /etc/distribution/config.yml (REGISTRY_<section>_<key>).
           environment =
             {
               REGISTRY_HTTP_ADDR = "0.0.0.0:${toString cfg.port}";

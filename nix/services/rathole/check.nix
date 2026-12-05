@@ -1,4 +1,3 @@
-# Rathole certificateOnly: HTTP-only tunnel, gated on private hostname DNS.
 {...}: {
   perSystem = {pkgs, ...}: {
     checks.rathole-certificate-only = pkgs.runCommand "rathole-certificate-only" {} ''

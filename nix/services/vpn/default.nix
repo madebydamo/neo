@@ -1,4 +1,3 @@
-# VPN (gluetun) service implementation with automatic overlay for VPN-routed services.
 {...}: {
   flake.modules.nixos.vpn-networks = {
     config,
@@ -35,17 +34,9 @@
       inherit (lib.neo) docker;
       dockerCfg = config.neo.core.docker;
 
-      # Routed containers live in gluetun's namespace, so gluetun stands in
-      # for them on every network they would be on, answering for their names:
-      #   - the networks their service lists in vpn.networks, and the
-      #     service's own network (SWAG reaches the app there);
-      #   - every link (mkLink) a routed container is a member of, so the
-      #     other members reach it by name and it reaches them;
-      #   - neo-host when a routed container has mkHostAccess.
-      # Aliases per network: `--network-alias` would apply to the first
-      # network only, and each name must resolve only on its own networks
-      # (app-firefox must not resolve searxng). So a link or another
-      # service's network sees just the names that belong there.
+      # Routed containers live in gluetun's namespace: gluetun stands in for them on their vpn.networks, their service network,
+      # every link and neo-host. Aliases per network: `--network-alias` applies to the first network only, and each name must
+      # resolve only on its own networks (app-firefox must not resolve searxng).
       memberships =
         flatten (mapAttrsToList (sname: svc:
           map (net: {
@@ -77,7 +68,6 @@
         ++ optional hostAccess docker.hostNetwork;
       patchedContainers = listToAttrs (map (name: nameValuePair name patch) routedContainerNames);
 
-      # Each VPN-routed container joins gluetun's network namespace, so listen ports must be unique.
       portClaims = flatten (
         mapAttrsToList (
           sname: svc:
@@ -128,7 +118,6 @@
             }
           ];
 
-        # WireGuard keys reach gluetun through an env file rendered at activation.
         neo.core.secrets.containerEnv.vpn = {
           WIREGUARD_PRIVATE_KEY = cfg.wireguardPrivateKey;
           WIREGUARD_PRESHARED_KEY = cfg.wireguardPresharedKey;

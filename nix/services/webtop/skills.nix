@@ -1,4 +1,3 @@
-# Hermes skill for webtop.
 {...}: {
   flake.modules.nixos.webtop-skills = {
     config,

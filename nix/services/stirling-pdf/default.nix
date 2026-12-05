@@ -1,5 +1,3 @@
-# Stirling PDF service implementation (single container).
-# Volumes and env match the production Docker Compose guide.
 {...}: {
   flake.modules.nixos.stirling-pdf = {
     config,
@@ -11,7 +9,6 @@
       appdata = cfg.appdata;
     in {
       config = mkIf cfg.enabled {
-        # Uptime check: a path the app answers itself without a login (auth.publicPaths).
         neo.monitoring.apps.stirling-pdf.uptimePath = "/api/v1/info/status";
         neo.core.containerDirs.stirling-pdf = [
           appdata
@@ -22,7 +19,6 @@
           "${appdata}/pipeline"
         ];
 
-        # The initial password reaches the container through an env file rendered at activation.
         neo.core.secrets.containerEnv."stirling-pdf" = mkIf cfg.enableLogin {
           SECURITY_INITIALLOGIN_PASSWORD = cfg.initialLoginPassword;
         };

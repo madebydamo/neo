@@ -1,4 +1,3 @@
-# NetBird client options: this server joins a NetBird network.
 {...}: {
   flake.modules.nixos.netbird-option = {
     config,

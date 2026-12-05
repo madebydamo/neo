@@ -1,4 +1,3 @@
-# Hermes skill for vpn.
 {...}: {
   flake.modules.nixos.vpn-skills = {
     config,

@@ -1,5 +1,3 @@
-# System auto-updater: scheduled neo update/activate.
-# Config repo bootstrap is neo-bootstrap, owned by the neo web service.
 {...}: {
   flake.modules.nixos.system-updater-option = {
     config,

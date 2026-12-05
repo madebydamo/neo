@@ -1,17 +1,4 @@
-# Syncthing metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
-# Syncthing always serves Prometheus metrics on the GUI port (:8384/metrics).
-# Without a GUI user/password (Neo sets none: tinyauth guards the subdomain and
-# syncthing-config only turns on insecureAdminAccess) the path needs no auth.
-# No API key on purpose: any Syncthing API key is full REST admin, and SWAG's
-# /rest location skips tinyauth. The GUI host check only applies when the GUI
-# listens on localhost; the linuxserver image binds 0.0.0.0:8384, so the
-# agent's Host header (syncthing:8384) is accepted without extra headers.
-#
-# Metric names checked against lib/model, lib/protocol, lib/connections and
-# lib/scanner metrics.go (v2.1.x). Folders are labelled by folder ID, devices by
-# full device ID; the dashboard shortens device IDs to the 7-character short ID
-# the Syncthing GUI shows.
+# Metrics on the GUI port need no auth (Neo sets no GUI password). No API key on purpose: any key is full REST admin, and SWAG's /rest skips tinyauth.
 {...}: {
   flake.modules.nixos.syncthing-monitoring = {
     config,
@@ -23,7 +10,6 @@
 
     shortDevice = q: ''label_replace(${q}, "device", "$1", "device", "([A-Z0-9]{7}).*")'';
 
-    # lib/model/folderstate.go: FolderIdle = iota, …
     folderStates = [
       ["Idle" "green"]
       ["Scanning" "blue"]

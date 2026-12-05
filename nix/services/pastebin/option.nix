@@ -1,5 +1,3 @@
-# Pastebin (wantguns/bin) service options.
-# Tinyauth forward auth is disabled by default.
 {...}: {
   flake.modules.nixos.pastebin-option = {
     config,

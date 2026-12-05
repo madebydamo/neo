@@ -1,7 +1,5 @@
-# tailscale-split-dns is Before=dnsmasq. A synchronous systemctl
-# restart/start of dnsmasq from that oneshot deadlocks: dnsmasq's start
-# job waits on After=tailscale-split-dns, and the oneshot waits on the
-# restart. Cold boot hides it because dnsmasq is still inactive.
+# tailscale-split-dns is Before=dnsmasq: a synchronous restart of dnsmasq from that oneshot deadlocks
+# (dnsmasq waits on After=tailscale-split-dns). Cold boot hides it because dnsmasq is still inactive.
 {...}: {
   perSystem = {
     pkgs,

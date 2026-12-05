@@ -1,9 +1,4 @@
-# NetBird client: services.netbird from nixpkgs (unit netbird, interface wt0).
-#
-# Settings that must follow settings.toml go into the module's `config`
-# (merged into config.json at every start). Flags of `netbird up` only apply
-# at the first login: the login unit runs `up` only while the client is not
-# registered.
+# Flags of `netbird up` apply only at the first login; settings that follow settings.toml go into `config` (config.json at every start).
 {...}: {
   flake.modules.nixos.netbird = {
     config,
@@ -36,9 +31,7 @@
             else "${h}:80";
         };
 
-      # Fixed loopback address: containers that copied it keep working when
-      # the network is re-addressed, and it never collides with a DNS server
-      # on the NetBird or Tailscale address.
+      # Fixed loopback address: copies in containers survive re-addressing, and it never collides with the NetBird or Tailscale address.
       resolverAddress = "127.0.0.153";
 
       domain = config.neo.services.swag.domain or null;
@@ -71,8 +64,6 @@
       });
     in {
       config = mkIf cfg.enabled {
-        # The NixOS module opens the WireGuard port; NetBird's DNS forwarder
-        # ports are open only on the NetBird interface.
         neo.exposure.ports = {
           netbird-wireguard = {
             inherit (cfg) port;
@@ -158,14 +149,10 @@
           };
         };
 
-        # The identity (WireGuard key, registration) lives in appdata, so
-        # snapshots, backup and restore keep the device. Root only: it is a
-        # private key.
         systemd.tmpfiles.rules = ["d ${cfg.appdata} 0700 root root -"];
 
         systemd.services = {
           netbird = {
-            # config.d changes reach config.json only at a start.
             restartTriggers = [config.environment.etc."netbird/config.d/50-nixos.json".text];
             serviceConfig.StateDirectory = mkForce "";
             unitConfig.RequiresMountsFor = [cfg.appdata];
@@ -179,8 +166,6 @@
             };
           };
 
-          # Non-blocking: compares what settings.toml says with what the
-          # network does, and fails with the fix in its message.
           netbird-check = lib.neo.mkSetupService {
             inherit pkgs;
             name = "netbird-check";

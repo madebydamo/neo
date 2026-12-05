@@ -1,5 +1,4 @@
-# Merge of app alert groups (alert-sync-merge.jq): per rule uid, union of
-# journal units, Grafana reduce/threshold queries left without expr.
+# alert-sync-merge.jq: per rule uid, union of journal units, reduce/threshold queries left without expr.
 {...}: {
   perSystem = {pkgs, ...}: {
     checks.alert-sync-merge =

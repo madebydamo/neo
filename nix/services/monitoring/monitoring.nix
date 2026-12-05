@@ -1,20 +1,5 @@
-# Monitoring's own metrics and the "Monitoring health" dashboard
-# (neo.monitoring.apps, nix/modules/core/monitoring.nix): does the logging
-# itself work (ISO 27001 A.8.15 / A.8.16)?
-#
-# All three serve /metrics without auth and without switches:
-#   prometheus  127.0.0.1:<prometheusPort>/metrics (published on loopback, default.nix)
-#   loki        127.0.0.1:<lokiPort>/metrics       (same)
-#   grafana     grafana:3000/metrics on the monitoring network
-# Grafana's /metrics would also answer on its public site: hidePaths 404s it.
-#
-# The agents' own delivery counters (loki_write_*, prometheus_remote_storage_*)
-# come from every machine under job="alloy" (monitoring-agent/_alloy.nix), so
-# those panels are not filtered by server.
-#
-# Metric names checked against prom/prometheus:v3 (3.16), grafana/loki:3 (3.7)
-# and grafana/grafana:latest (13.3). Most counters with labels only appear after
-# the first event, hence the `or vector(0)`.
+# Monitoring's own metrics and the "Monitoring health" dashboard. Grafana's /metrics also answers on its public site: hidePaths 404s it.
+# Most labelled counters only appear after the first event, hence `or vector(0)`.
 {...}: {
   flake.modules.nixos.monitoring-monitoring = {
     config,

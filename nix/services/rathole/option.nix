@@ -1,4 +1,3 @@
-# Rathole client service options.
 {...}: {
   flake.modules.nixos.rathole-option = {
     config,

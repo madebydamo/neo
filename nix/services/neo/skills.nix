@@ -1,4 +1,3 @@
-# Hermes skill for neo.
 {...}: {
   flake.modules.nixos.neo-skills = {
     config,

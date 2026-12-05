@@ -1,4 +1,3 @@
-# Unknown-host 404: catch-all default_server + neo 404 page.
 {...}: {
   perSystem = {pkgs, ...}: {
     checks.swag-unknown-host-404 = pkgs.runCommand "swag-unknown-host-404" {} ''

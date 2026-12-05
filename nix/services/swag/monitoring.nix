@@ -1,22 +1,5 @@
-# CrowdSec metrics and dashboard (neo.monitoring.apps.swag,
-# nix/modules/core/monitoring.nix), only with services.swag.crowdsec.
-#
-# The CrowdSec engine serves Prometheus on :6060. The image's config.yaml
-# already listens on 0.0.0.0:6060 at level full; config.yaml.local pins that,
-# so an old or edited config.yaml in appdata cannot turn the endpoint off. Port
-# 6060 is only on SWAG's Docker network (no published port).
-#
-# Metric names checked against crowdsec v1.8.2 (pkg/metrics):
-#   cs_active_decisions{reason, origin, action}  gauge, decisions in the local API
-#   cs_alerts{reason, kind}                       gauge, stored alerts (no CAPI)
-#   cs_bucket_overflowed_total{name}              scenario fired
-#   cs_lapi_decisions_ok_total{bouncer}           bouncer check found a ban
-#   cs_lapi_decisions_ko_total{bouncer}           bouncer check found nothing
-#   cs_lapi_bouncer_requests_total{bouncer, route, method}
-#   cs_filesource_hits_total{source}              log lines read per file
-#   cs_parser_hits_{ok,ko}_total{source, type}    lines parsed / not parsed
-#   cs_capi_last_pull_timestamp                   last community blocklist pull (0 = never)
-#   cs_capi_errors_total{operation}
+# CrowdSec metrics (only with services.swag.crowdsec): the engine serves :6060 on SWAG's network only (not published);
+# config.yaml.local pins the listener so an old or edited config.yaml cannot turn it off.
 # cs_node_* (one series per parser node) are dropped: noise for a dashboard.
 {...}: {
   flake.modules.nixos.swag-monitoring = {

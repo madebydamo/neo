@@ -1,4 +1,3 @@
-# Paperless reverse proxy for SWAG.
 {...}: {
   flake.modules.nixos.paperless-swag = {
     config,

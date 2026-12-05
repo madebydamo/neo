@@ -1,5 +1,3 @@
-# System auto-updater: scheduled neo update/activate.
-# The config repo is bootstrapped by neo-bootstrap (neo web service).
 {self, ...}: {
   flake.modules.nixos.system-updater = {
     config,
@@ -27,8 +25,6 @@
 
       systemd.services.neo-auto-update = {
         description = "Auto update and activate nixos config with neo";
-        # neo-bootstrap is part of the neo web service. Wait for it when that
-        # service is on so a scheduled update does not start without a config repo.
         wants = lib.optional config.neo.services.neo.enabled "neo-bootstrap.service";
         after = lib.optional config.neo.services.neo.enabled "neo-bootstrap.service";
         path = [
@@ -72,9 +68,6 @@
         });
       };
 
-      # A few minutes after every boot: when the last update needed this
-      # restart, record whether the server came back on the new system
-      # (restart_check in the run's history; Hermes reads it).
       systemd.services.neo-auto-update-verify = {
         description = "Check the server after a restart an update needed";
         restartIfChanged = false;
@@ -109,8 +102,6 @@
         };
       };
 
-      # homeserver runs neo update/activate and optional GC as this user.
-      # (web UI store repair / systemd-run / rm live on neo.services.neo)
       security.sudo.extraRules = lib.neo.mkSudoExtraRules {
         users = ["homeserver"];
         commands = [

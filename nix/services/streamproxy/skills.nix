@@ -1,4 +1,3 @@
-# Hermes skill for streamproxy.
 {...}: {
   flake.modules.nixos.streamproxy-skills = {
     config,

@@ -1,4 +1,3 @@
-# Pi-hole service implementation.
 {...}: {
   flake.modules.nixos.pihole = {
     config,
@@ -10,8 +9,7 @@
       cfg = config.neo.services.pihole;
       piholeData = cfg.appdata;
       splitDnsActive = lib.neo.splitDnsActive config;
-      # NetBird's resolver binds port 53 on a loopback address, which a
-      # wildcard publish would take.
+      # NetBird's resolver binds port 53 on a loopback address, which a wildcard publish would take.
       netbirdDnsActive = lib.neo.netbirdDnsActive config;
       names = lib.neo.localDnsNamesFromConfig config;
       dnsMasqLines = concatStringsSep ";" (
@@ -52,7 +50,6 @@
           pihole-dns-udp = dns "udp";
         };
 
-        # The web password reaches the container through an env file rendered at activation.
         neo.core.secrets.containerEnv.pihole.FTLCONF_webserver_api_password = cfg.webPassword;
 
         virtualisation.oci-containers.containers.pihole = {

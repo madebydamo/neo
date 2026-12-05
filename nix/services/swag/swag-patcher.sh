@@ -1,13 +1,3 @@
-# SWAG post-start patches (conf.d / dbip includes, iframe proxy.conf, dashboard conf cleanup).
-# One attempt of the swag-patcher setup unit (default.nix), which runs it
-# again every few seconds until it succeeds.
-#
-# Env (set by default.nix):
-#   APPDATA              SWAG's appdata
-#   NEO_UID / NEO_GID    owner of proxy.conf
-#   NEO_SUPPORT          true: let apps be shown in frames (iframe support)
-#   DASHBOARD_SUBDOMAIN  SWAG's own subdomain
-
 NGINX_CONF="$APPDATA/nginx/nginx.conf"
 echo "=== Patching nginx.conf ==="
 

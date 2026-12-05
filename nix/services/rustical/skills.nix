@@ -1,4 +1,3 @@
-# Hermes skill for rustical.
 {...}: {
   flake.modules.nixos.rustical-skills = {
     config,

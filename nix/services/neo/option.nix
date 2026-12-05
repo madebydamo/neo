@@ -1,6 +1,3 @@
-# Neo web UI service options.
-# Exposes the `neo web` config editor at the `neo.*` subdomain.
-# Auth enabled by default via mkReverseProxyOptions.
 {...}: {
   flake.modules.nixos.neo-option = {
     config,
@@ -47,12 +44,6 @@
                 description = "Internal port for the Neo web UI (binds 127.0.0.1 on host; SWAG via host.docker.internal + DNAT)";
               };
 
-              # Lets neo.* embed sub.domain pages in iframes:
-              # - writes a SWAG conf.d snippet with relaxed cookies so auth works across
-              #   subdomains (requires the include added to nginx.conf)
-              # - ensures (one script in swag preStart) that proxy.conf has proxy_hide_header
-              #   for X-Frame-Options and Content-Security-Policy.
-              # This fixes cross-origin frame blocking centrally, without per-service swag.nix edits.
               iframeCookieSupport = mkOption {
                 type = types.bool;
                 default = true;
@@ -78,9 +69,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "neo";
-              # Browsers fetch the web app manifest *without* credentials by default.
-              # If tinyauth 302s that request to HTML login, install/standalone never works.
-              # Icons are fetched the same way for home-screen / splash. Keep the UI itself gated.
+              # Browsers fetch the manifest and icons without credentials: a tinyauth 302 would break installing the app.
               auth.publicPaths = [
                 "^/site\\.webmanifest$"
                 "^/static/manifest\\.json$"

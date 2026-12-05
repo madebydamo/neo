@@ -1,4 +1,3 @@
-# Hermes skill for paperless.
 {...}: {
   flake.modules.nixos.paperless-skills = {
     config,

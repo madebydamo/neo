@@ -1,5 +1,3 @@
-# ISO 27001 dashboard (folder "ISO 27001"). Not a module: imported by
-# _iso27001.nix with the panel helpers (`g`).
 {g}: let
   inherit (g) bargauge bars iso logs loki lq lqLegend orange pos pq red stateTimeline switchLines text thresholdsGreenRed timerAgeHours;
 in

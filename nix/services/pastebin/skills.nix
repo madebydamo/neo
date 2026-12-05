@@ -1,4 +1,3 @@
-# Hermes skill for pastebin.
 {...}: {
   flake.modules.nixos.pastebin-skills = {
     config,

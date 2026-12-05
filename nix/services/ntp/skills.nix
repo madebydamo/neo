@@ -1,4 +1,3 @@
-# Hermes skill for ntp.
 {...}: {
   flake.modules.nixos.ntp-skills = {
     config,

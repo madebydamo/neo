@@ -1,17 +1,4 @@
-# neo-auto-update (default.nix): one scheduled `neo update` + `neo activate`,
-# its run history, and the restart the new system needs.
-#
-# Env (set by default.nix):
-#   NEO_HISTORY_DIR             run history (<run>.json, <run>.log, last.json)
-#   NEO_ACTIVATION_MODE         switch | boot
-#   NEO_REBOOT_WHEN_REQUIRED    true: restart when a switch needs one
-#   NEO_REBOOT_AFTER_BOOT       true: restart after a boot activation
-#   NEO_GC_OLDER_THAN           nix-collect-garbage age first, "" = no GC
-#   NEO_CLI                     the neo CLI
-#   NEO_RESTART_CHECK           neo-restart-check (restart-check.sh)
-
-# Start of the run (the same in docker-updater/update.sh): run_id, history file and log,
-# all further output also to the log. The web UI reads <run_id>.json/.log.
+# Start of the run (the same in docker-updater/update.sh); the web UI reads <run_id>.json/.log.
 run_id=$(date -u +%Y%m%dT%H%M%SZ)-$$
 started_at=$(date -Iseconds)
 mkdir -p "$NEO_HISTORY_DIR"

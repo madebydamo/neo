@@ -1,4 +1,3 @@
-# SWAG reverse proxy service options.
 {...}: {
   flake.modules.nixos.swag-option = {
     config,
@@ -222,8 +221,6 @@
                 rank = 60;
                 ui = lib.neo.ui.mkUi {group = autoBanGroup;};
               };
-              # CrowdSec engine container (local API on the internal network) reading
-              # SWAG's nginx logs + the swag-crowdsec bouncer mod in SWAG (crowdsec.nix).
               crowdsec = mkOption {
                 type = types.submodule {
                   options = {
@@ -237,8 +234,7 @@
                         summary = true;
                       };
                     };
-                    # DISABLE_ONLINE_API when false: no signals pushed to and no
-                    # community blocklist pulled from the CrowdSec Central API.
+                    # DISABLE_ONLINE_API when false.
                     community = mkOption {
                       type = types.bool;
                       default = true;
@@ -269,13 +265,11 @@
                 ui = lib.neo.ui.mkUi {group = crowdsecGroup;};
               };
             }
-            # Dashboard UI at https://swag.<domain>/ (docker-mod + GoAccess).
             // lib.neo.mkReverseProxyOptions {
               subdomain = "swag";
             }
             // lib.neo.mkContainerDefinitions {
               swag = "lscr.io/linuxserver/swag:latest";
-              # Image option always declared; the container only runs with crowdsec.enabled.
               crowdsec = "crowdsecurity/crowdsec:latest";
             }
             // {

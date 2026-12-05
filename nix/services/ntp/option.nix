@@ -1,4 +1,3 @@
-# NTP server options using chrony.
 {...}: {
   flake.modules.nixos.ntp-option = {
     config,
@@ -28,7 +27,6 @@
                 };
               };
             }
-            # NixOS services.chrony runs as chronyd.service.
             // lib.neo.mkSystemdUnits ["chronyd"]
             // lib.neo.mkServiceMeta {
               category = "Network";

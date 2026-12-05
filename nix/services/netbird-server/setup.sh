@@ -1,20 +1,4 @@
-# netbird-server-setup (default.nix): one attempt of the first-run setup.
-# Owner and API token over the service network, network range and IPv6 off,
-# this server joins, the DNS zone for its app names, token deleted. Runs once
-# (marker in appdata); later changes are made in the dashboard.
-#
-# Env (set by default.nix):
-#   NEO_APPDATA        appdata of the service
-#   NEO_NETWORK        Docker network of the netbird-server container
-#   NEO_OWNER_FILE     JSON body of the administrator (POST /api/setup)
-#   NEO_OWNER_EMAIL    administrator e-mail (log only)
-#   NEO_RANGE          network range
-#   NEO_ENROL          true: this server joins the network
-#   NEO_ZONE           true: DNS zone NEO_DOMAIN → this server's address
-#   NEO_DOMAIN         SWAG domain (NEO_ZONE)
-#   NEO_URL            public URL of the management server (NEO_ENROL)
-#   NEO_HOSTNAME       NetBird name of this server, "" = its hostname (NEO_ENROL)
-#   NEO_NETBIRD        the NetBird client CLI (NEO_ENROL)
+# One attempt of the first-run setup; it runs once (marker in appdata), later changes are made in the dashboard.
 
 state=$NEO_APPDATA/bootstrap
 done_marker=$NEO_APPDATA/bootstrap-done

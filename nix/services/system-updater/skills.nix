@@ -1,4 +1,3 @@
-# Hermes skill for system-updater.
 {...}: {
   flake.modules.nixos.system-updater-skills = {
     config,

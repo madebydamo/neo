@@ -1,10 +1,3 @@
-# NetBird control plane: netbirdio/netbird-server (management, signal, relay,
-# STUN and the built-in login in one process) and the dashboard, behind SWAG
-# at one host name (swag.nix). UDP STUN is published directly.
-#
-# netbird-server-setup runs once (marker in appdata): owner and API token over
-# the internal network, network range and IPv6 off, this server joins, the DNS
-# zone for its app names, token deleted. Later changes are made in the dashboard.
 {...}: {
   flake.modules.nixos.netbird-server = {
     config,

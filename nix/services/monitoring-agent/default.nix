@@ -1,16 +1,4 @@
-# Monitoring agent: Grafana Alloy on the host network, root, read-only views of
-# the journal, /proc, /sys, / (as /rootfs), Docker and SWAG's logs.
-#
-# It sends to Loki and Prometheus of the Monitoring server: over loopback when
-# that runs here, else through <serverUrl>/ingest/… with the ingest token.
-# Config: _alloy.nix. Labels and metric names are what monitoring/_grafana.nix
-# expects; change both together.
-#
-# Logs: the journal minus dockerd's journald-driver copy of container output
-# (each docker-<c>.service already has it on stdout), SWAG's JSON access log
-# (neo-access.log, written while the agent runs), tinyauth audit and sshd
-# sign-ins as events. Numbers: node exporter (+ systemd, + a textfile that maps
-# units to Neo services), cAdvisor, blackbox checks of this server's apps.
+# Labels and metric names (_alloy.nix) are what monitoring/_grafana.nix expects: change both together.
 {...}: {
   flake.modules.nixos.monitoring-agent = {
     config,
@@ -36,7 +24,6 @@
 
       proxied = lib.neo.getProxiedServices config;
 
-      # Host name → service, for the `service` label of access logs.
       vhosts =
         concatLists (mapAttrsToList (name: svc:
           optional haveDomain {
@@ -53,10 +40,7 @@
           service = "proxy";
         }) (attrNames (swag.proxyPass or {}));
 
-      # Where an app is checked: / of its web address, or its uptimePath.
-      # Behind the login, / answers with the redirect to the login page even
-      # when the app is down (issue #31): an app with an uptimePath (a path it
-      # answers itself, in auth.publicPaths) is checked there, 2xx only.
+      # Behind the login / answers with the redirect even when the app is down: an app with an uptimePath is checked there.
       appPath = name: config.neo.monitoring.apps.${name}.uptimePath or null;
       appUrl = name: svc: "https://${svc.subdomain}.${domain}${lib.defaultTo "/" (appPath name)}";
       appModule = name:
@@ -65,8 +49,6 @@
         else "http_health";
       haveDomain = lib.neo.isSet domain;
 
-      # Apps reachable from the Internet, checked at their public address: the
-      # check takes the same path as a visitor.
       appTargets = optionals haveDomain (mapAttrsToList (name: svc: {
           inherit name;
           address = appUrl name svc;
@@ -74,20 +56,11 @@
         })
         (filterAttrs (_: svc: elem "web" (svc.ingress or [])) proxied));
 
-      # Apps that are not published to the Internet: their public address
-      # cannot be checked reliably from here, because without private DNS the
-      # request arrives with the server's own public address and counts as
-      # ingress class `web`, which the vhost denies (SWAG answers with the Neo 404 page). They are checked at
-      # SWAG's own TLS listener instead, with the app's host name as SNI and
-      # Host header, which makes the request class `local`. An app that is not
-      # open to the home network either (NetBird or Tailscale only) is not
-      # checked: nothing on this machine may open it.
+      # Apps not open to the web: checked at SWAG's TLS listener with their host name as SNI and Host (class local); NetBird/Tailscale-only apps are not checked.
       selfTargets = optionals (haveDomain && swag.enabled) (mapAttrsToList (name: svc: {
           inherit name;
           address = "https://127.0.0.1:${toString swag.localHttpsPort}${lib.defaultTo "/" (appPath name)}";
           module = appModule name;
-          # The blackbox module gets Host and SNI from it, and the `target`
-          # label of the series stays the app's real address.
           vhost = "${svc.subdomain}.${domain}";
           url = appUrl name svc;
         })
@@ -100,7 +73,6 @@
         cfg.extraUptimeTargets;
       uptimeTargets = optionals cfg.uptimeChecks (appTargets ++ selfTargets ++ extraTargets);
 
-      # neo_service_unit{service, name, kind}: which units make up which app.
       unitName = u:
         if hasInfix "." u
         then u
@@ -125,13 +97,7 @@
         '')
         serviceUnits);
 
-      # What this agent reports about itself to the Monitoring server
-      # (agents/<source>.json there, file_sd format): its host label, and the
-      # public addresses of its apps, which the Monitoring server checks as
-      # well (probe_from = that server), so the apps of a machine that is
-      # down still alert. Not extraUptimeTargets: those may be LAN addresses
-      # (a router) that only this machine reaches. The first entry names the
-      # machine even without checks.
+      # Host label and public app addresses for the Monitoring server, which checks them too (not extraUptimeTargets: may be LAN-only).
       textfileDir = config.neo.monitoring.textfileDir;
       agentFile = pkgs.writeText "neo-agent.json" (builtins.toJSON ([
           {
@@ -142,7 +108,6 @@
         ++ map (t: {
           targets = [t.address];
           labels = {
-            # Unique on the server.
             name = targetName "${source}_${t.name}";
             app = t.name;
             module = t.module or "http_app";
@@ -150,18 +115,13 @@
           };
         })
         (optionals cfg.uptimeChecks appTargets)));
-      # The Monitoring server runs here: check the other machines' addresses too.
       central = server.enabled && cfg.uptimeChecks;
 
-      # Checked at build time: a syntax error (e.g. from an app's strings)
-      # would otherwise stop the whole agent. Argument errors still only show
-      # when Alloy starts.
+      # Validated at build time: a syntax error (e.g. from an app's strings) would stop the whole agent.
       alloyConfig = pkgs.runCommand "config.alloy" {nativeBuildInputs = [pkgs.grafana-alloy];} ''
         alloy validate ${alloyConfigRaw}
         cp ${alloyConfigRaw} $out
       '';
-      # Scrape credentials (neo.monitoring.apps.*.metrics.*.token) are secret
-      # placeholders: only the rendered env file of the container holds them.
       authTargets = filter (t: t.auth != "none") config.neo.monitoring.scrapeTargets;
       scrapeEnv = t: "NEO_SCRAPE_${toUpper (ident t.service)}_${toUpper (ident t.scrape)}";
       # Target names end up in the job label: letters, digits and _ only.
@@ -186,10 +146,6 @@
       };
       alloyConfigRaw = pkgs.writeText "config.alloy" alloyText;
 
-      # App dashboards (neo.monitoring.dashboards) go to the server's
-      # apps/<source>/ directory: copied when Monitoring runs here, else PUT to
-      # <serverUrl>/ingest/dashboards/<source>/<uid>.json (monitoring/swag.nix).
-      # Files this source published before and no longer has are deleted.
       source = let
         s = toLower (replaceStrings [" " "_" "."] ["-" "-" "-"] hostName);
       in
@@ -203,8 +159,7 @@
             cp ${pkgs.writeText "${uid}.json" (builtins.toJSON d)} $out/${uid}.json
           '')
           config.neo.monitoring.dashboards));
-      # App alert rules (neo.monitoring.alertGroups): one file per source,
-      # always sent (an empty one removes this source's rules on the server).
+      # Always sent: an empty file removes this source's rules on the server.
       alertsFile = pkgs.writeText "neo-app-alerts.json" (builtins.toJSON config.neo.monitoring.alertGroups);
       tokenFile = config.neo.core.secrets.templates."monitoring-agent-token".path;
       publishOnce = getExe (pkgs.writeShellApplication {
@@ -270,7 +225,6 @@
               [
                 "${cfg.appdata}:/var/lib/alloy/data"
                 "${alloyConfig}:/etc/alloy/config.alloy:ro"
-                # neo.prom (copied in preStart) and what other units write there.
                 "${textfileDir}:/etc/neo-textfile:ro"
                 "/var/log/journal:/var/log/journal:ro"
                 "/run/log/journal:/run/log/journal:ro"
@@ -280,20 +234,16 @@
                 "/var/lib/docker:/var/lib/docker:ro"
                 "/dev/disk:/dev/disk:ro"
                 "/var/run/docker.sock:/var/run/docker.sock:ro"
-                # cAdvisor reads containers through Docker's containerd.
                 "/run/docker/containerd/containerd.sock:/run/containerd/containerd.sock:ro"
                 "/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro"
               ]
               ++ optional swagLogsOn "${swagLogs}:/var/log/swag:ro"
-              # Other machines' agent files: their addresses are checked from here too.
               ++ optional central "${server.appdata}/agents:/etc/neo-agents:ro";
             environment.TZ = config.neo.core.timeZone;
             networks = ["host"];
             extraOptions = ["--pid=host" "--cgroupns=host"];
           };
 
-          # neo.prom changes with the configuration: this script changes with it,
-          # so a switch restarts the agent as before.
           systemd.services.docker-alloy.preStart = mkAfter (''
               mkdir -p ${textfileDir}
               install -m 0644 ${textfile}/neo.prom ${textfileDir}/neo.prom.tmp
@@ -306,8 +256,6 @@
             mode = "0400";
           };
 
-          # Long-running: publishes now (new dashboards or alerts restart it) and
-          # every hour, so the server heals after a reset or a missed upload.
           systemd.services.monitoring-agent-publish = {
             description = "Send this server's app dashboards and alert rules to Monitoring";
             wantedBy = ["multi-user.target"];
@@ -342,9 +290,7 @@
             mkIf (env != {}) env;
         })
 
-        # Sign-in events: tinyauth's audit stream, as JSON the agent parses.
-        # Guarded here: containers.tinyauth.* would create the container even
-        # with tinyauth off.
+        # Guarded here: containers.tinyauth.* would create the container even with tinyauth off.
         (mkIf (cfg.enabled && tinyauth.enabled) {
           virtualisation.oci-containers.containers.tinyauth.environment = {
             TINYAUTH_LOG_JSON = "true";
@@ -352,7 +298,6 @@
           };
         })
 
-        # SWAG keeps conf.d across restarts: write or remove the access log conf.
         (mkIf swag.enabled {
           systemd.services.docker-swag.preStart = mkAfter (
             if cfg.enabled

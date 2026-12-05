@@ -1,4 +1,3 @@
-# Hermes skill for syncthing.
 {...}: {
   flake.modules.nixos.syncthing-skills = {
     config,

@@ -1,4 +1,3 @@
-# Tinyauth forward authentication service options.
 {...}: {
   flake.modules.nixos.tinyauth-option = {
     config,
@@ -40,8 +39,6 @@
           options =
             {
               enabled = mkEnableOption "the shared login page that protects your apps" {rank = 0;};
-              # Entries are username:bcrypt_hash. Generate one by hand with:
-              # docker run -i -t --rm ghcr.io/tinyauthapp/tinyauth:v5.2.0 user create --interactive
               users = mkOption {
                 type = types.listOf types.str;
                 default = [];
@@ -49,14 +46,9 @@
                 rank = 10;
                 helper = lib.neo.helpers.bcryptUser;
               };
-              # Per-user app ACLs. Keys = usernames (before ":" in users).
-              # allow/block list service names; UI multi-select via ui.choices = "authApps".
-              # Presentation: exclusiveListPair widget (mode + single grid), keysFrom users.
               access = mkOption {
                 type = aclEntries "Apps this user may open. When set, the user can open only these." "Apps this user may not open. Only used when no allowed apps are set.";
                 default = {};
-                # Keys are usernames (before ":" in users). Orphan keys for deleted users are
-                # ignored at evaluation and dropped on save.
                 description = "Which apps each user may open. A user without a rule can open every app.";
                 rank = 15;
                 ui = lib.neo.ui.mkUi {
@@ -117,7 +109,6 @@
                     type = mkOption {
                       type = types.enum ["generic" "entra"];
                       default = "generic";
-                      # entra: URLs come from the tenant, groups from Microsoft Graph.
                       description = "Generic works with any OAuth / OIDC login server (Authentik, Keycloak, Google, …). Microsoft Entra ID only needs your tenant ID.";
                       rank = 5;
                       ui = lib.neo.ui.mkUi {
@@ -229,11 +220,9 @@
                   group = oauthGroup;
                 };
               };
-              # Groups admitted to apps. Keys of groupAccess follow this list.
               oauthGroups = mkOption {
                 type = types.listOf types.str;
                 default = [];
-                # Matched against each provider's groups claim.
                 description = "Groups at your provider whose members may use apps (for Entra: name or ID). Provider users in none of them are turned away.";
                 rank = 55;
                 ui = lib.neo.ui.mkUi {
@@ -308,10 +297,6 @@
                 internal = true;
                 description = "Port on which tinyauth listens";
               };
-              # Apps that sign in through tinyauth's OIDC server (e.g. Vaultwarden SSO).
-              # A service registers itself here inside its own mkIf; the client ID is
-              # the attribute name and the secret is derived from a key generated on
-              # this machine, so nobody has to set one.
               oidcClients = mkOption {
                 type = types.attrsOf (types.submodule ({name, ...}: {
                   options = {
@@ -347,7 +332,6 @@
                 type = types.nullOr types.str;
                 readOnly = true;
                 internal = true;
-                # tinyauth's issuer is scheme://host of its app URL, no trailing slash.
                 default = lib.neo.publicUrl config config.neo.services.tinyauth;
                 defaultText = "https://<tinyauth subdomain>.<domain>";
                 description = "OIDC issuer (discovery base URL) of tinyauth; null without a domain.";
@@ -359,16 +343,10 @@
             }
             // lib.neo.mkContainerDefinitions {
               tinyauth = "ghcr.io/tinyauthapp/tinyauth:v5.2.0";
-              # Image option always declared (UI override). The bridge unit is only
-              # created and listed in systemdUnits while an Entra provider is enabled.
-              # docker-updater uses systemdUnits ∩ containers, so this image is not
-              # pulled or restarted when the sidecar is disabled.
+              # Declared always (UI override); the bridge unit exists only while an Entra provider is on, so docker-updater skips it otherwise.
               tinyauth-entra = "python:3.13-alpine";
             }
             // {
-              # Gate the Entra userinfo bridge unit (and thus docker-updater
-              # consumers via systemdUnits ∩ containers) the same way
-              # oci-containers does: only while an Entra provider is enabled.
               systemdUnits = mkOption {
                 type = types.listOf types.str;
                 default =

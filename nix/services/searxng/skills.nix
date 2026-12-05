@@ -1,4 +1,3 @@
-# Hermes skill for searxng.
 {...}: {
   flake.modules.nixos.searxng-skills = {
     config,

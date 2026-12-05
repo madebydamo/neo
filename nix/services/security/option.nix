@@ -1,10 +1,3 @@
-# Security scan options.
-# Scanners: vulnxscan (vulnix + grype + OSV, sbomnix) for the NixOS system,
-# Trivy for the Docker images. An AI reviews what is left after the
-# deterministic filters (`neo security`, cli/src/commands/security/).
-# The report has its own subdomain behind tinyauth, not a page in neo web.
-# Off by default: most findings are upstream work (nixpkgs, image
-# maintainers), not something a user can act on.
 {...}: {
   flake.modules.nixos.security-option = {
     config,

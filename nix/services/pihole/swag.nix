@@ -1,4 +1,3 @@
-# Pi-hole reverse proxy configuration for SWAG.
 {...}: {
   flake.modules.nixos.pihole-swag = {
     config,

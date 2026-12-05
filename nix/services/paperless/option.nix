@@ -1,4 +1,3 @@
-# Paperless service options.
 {...}: {
   flake.modules.nixos.paperless-option = {
     config,
@@ -29,9 +28,7 @@
                   label = "Database password";
                 };
               };
-              # Required since paperless-ngx 3.0.0 — refuses to start with unset or default 'change-me'.
-              # See https://docs.paperless-ngx.com/configuration/ (PAPERLESS_SECRET_KEY) and
-              # https://github.com/paperless-ngx/paperless-ngx/issues/13215
+              # paperless-ngx 3.0+ refuses to start with an unset or default secret key (paperless-ngx issue 13215).
               secretKey = lib.neo.mkSecretOption {
                 type = types.nullOr types.str;
                 default = null;

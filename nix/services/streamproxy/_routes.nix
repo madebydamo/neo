@@ -1,13 +1,6 @@
-# Routing tables of the streamproxy nginx (not a module: imported by default.nix
-# and check.nix; import-tree skips `_` files).
-#
-# nginx picks a name in the stream map (`hostnames;`) and in `server_name` in
-# this order: exact name, longest `*.` wildcard, then regexes. So every name is
-# exact or a `*.` wildcard, never a regex: a tunnel `*.dev1.example.com` then wins
-# over the local SWAG `*.example.com`, as it is longer. A name that both a tunnel
-# and the local SWAG claim goes to the tunnel (the local one is left out), and a
-# name written twice is kept once (first tunnel wins), so nginx never warns
-# "conflicting parameter" and picks one by file order.
+# nginx picks exact names, then the longest `*.` wildcard, then regexes: every name is exact or a wildcard, a name
+# both a tunnel and the local SWAG claim goes to the tunnel, and a name written twice is kept once (first tunnel wins).
+# Not a module: imported by default.nix and check.nix.
 {lib}: let
   inherit (lib) concatLists concatStringsSep elem foldl' optional sort;
 

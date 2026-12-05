@@ -1,4 +1,3 @@
-# Vaultwarden service options.
 {...}: {
   flake.modules.nixos.vaultwarden-option = {
     config,
@@ -27,7 +26,6 @@
                 ui = lib.neo.ui.mkUi {label = "Admin page password";};
                 helper = lib.neo.helpers.randomToken;
               };
-              # OIDC login through tinyauth's OIDC server (tinyauth.oidcClients.vaultwarden).
               sso = lib.neo.mkSsoOption {
                 description = "Sign in to Vaultwarden with your login page account, the same one as for your other apps. You still unlock your vault with your master password.";
               };

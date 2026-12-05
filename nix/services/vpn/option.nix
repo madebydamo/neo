@@ -1,4 +1,3 @@
-# VPN (gluetun) service options.
 {...}: {
   flake.modules.nixos.vpn-option = {
     config,

@@ -1,4 +1,3 @@
-# Tailscale service options.
 {...}: {
   flake.modules.nixos.tailscale-option = {
     config,
@@ -7,10 +6,7 @@
   }:
     with lib;
     with {inherit (lib.neo) mkOption mkEnableOption;}; let
-      # splitDns units are only defined under mkIf cfg.splitDns. Listing them
-      # unconditionally makes service-targets apply PartOf= and synthesize
-      # empty stubs (LoadState=bad-setting) when splitDns is off (default).
-      # Same pattern as ical-sync: only declare units that actually exist.
+      # splitDns units exist only with splitDns: listing them always makes stub units (LoadState=bad-setting).
       tailscaleUnits =
         ["tailscale-up" "tailscaled"]
         ++ optionals (config.neo.services.tailscale.splitDns or false) [

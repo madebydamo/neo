@@ -1,5 +1,3 @@
-# Nextcloud reverse proxy configuration for SWAG.
-# Protects the Nextcloud web UI with tinyauth forward authentication (additional auth for webui).
 {...}: {
   flake.modules.nixos.nextcloud-swag = {
     config,

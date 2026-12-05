@@ -1,6 +1,3 @@
-# Security report reverse proxy for SWAG (host neo-security-web on cfg.port).
-# Binds 127.0.0.1; host.docker.internal reaches it via mkDockerToLocalhostForward.
-# The whole page stays behind tinyauth.
 {...}: {
   flake.modules.nixos.security-swag = {
     config,

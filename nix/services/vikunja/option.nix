@@ -1,7 +1,3 @@
-# Vikunja service options.
-# Nix package (pkgs.vikunja / services.vikunja), not an OCI image.
-# First user to sign up is the admin. Registration is off after that.
-# UI stays behind tinyauth. Apps, CalDAV, feeds, and health bypass via publicPaths.
 {...}: {
   flake.modules.nixos.vikunja-option = {
     config,
@@ -31,19 +27,12 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "tasks";
-              # GET / stays behind tinyauth (302). Official apps use /api with
-              # Vikunja's own JWT or API tokens. CalDAV is /dav (not the site
-              # root) and uses HTTP Basic or a CalDAV token.
               auth.publicPaths = [
-                # Smoke tests and monitors (no session cookie).
                 "^/health$"
                 "^/api/v1/info$"
-                # Apps, CLI, websockets, and the SPA's API calls.
                 "^/api/"
-                # CalDAV clients and well-known discovery.
                 "^/dav"
                 "^/\\.well-known/caldav"
-                # Notification feeds authenticate with HTTP Basic.
                 "^/feeds"
               ];
             }

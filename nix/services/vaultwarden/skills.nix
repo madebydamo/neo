@@ -1,4 +1,3 @@
-# Hermes skill for vaultwarden.
 {...}: {
   flake.modules.nixos.vaultwarden-skills = {
     config,

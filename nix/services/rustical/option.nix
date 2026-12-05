@@ -1,6 +1,3 @@
-# RustiCal (CalDAV/CardDAV) service options.
-# Web UI protected with tinyauth; DAV/discovery/health bypass via publicPaths.
-# PROPFIND/OPTIONS/REPORT on / skip tinyauth in SWAG (308 to well-known CalDAV);
 {...}: {
   flake.modules.nixos.rustical-option = {
     config,
@@ -37,7 +34,6 @@
               auth = {
                 enabled = true;
                 publicPaths = [
-                  # Health probe for smoke tests and monitors (no session cookie).
                   "^/ping$"
                   # CalDAV / CardDAV clients use HTTP Basic + app tokens, not tinyauth cookies.
                   "^/caldav"

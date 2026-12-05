@@ -1,6 +1,4 @@
-# Stirling PDF reverse proxy for SWAG.
-# Large uploads via client_max_body_size 0. Do not re-set proxy_*_timeout or
-# Upgrade/Connection — already in proxy.conf (duplicates break nginx).
+# Do not re-set proxy_*_timeout or Upgrade/Connection: proxy.conf has them (duplicates break nginx).
 {...}: {
   flake.modules.nixos.stirling-pdf-swag = {
     config,

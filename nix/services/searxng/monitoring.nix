@@ -1,26 +1,5 @@
-# SearXNG metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
-# SearXNG serves /metrics only while `general.open_metrics` in settings.yml
-# holds a password (basic auth, the username is ignored). SearXNG has no
-# environment variable for it, and settings.yml belongs to the operator (the
-# image writes it from its template on first start, Neo does not render it).
-# So the setup unit searxng-metrics edits that one key with yq: the app's
-# scrapeToken while a monitoring agent runs here, empty otherwise. The token
-# comes from a rendered secrets file at run time, never from the store. When
-# the value changed it restarts searxng once (--no-block: the restart also
-# restarts this unit through Requires=, which then finds nothing to do).
-#
-# Metrics (searx/metrics/__init__.py openmetrics(), label engine_name). Only
-# searxng_engines_request_count_total is a real counter; the others are
-# medians or percentages over the process lifetime despite their names, and
-# engines with a value of 0 are left out:
-#   searxng_engines_request_count_total            searches sent to the engine
-#   searxng_engines_result_count_total             median results per search
-#   searxng_engines_reliability_total              reliability in percent (100 - errors)
-#   searxng_engines_response_time_{total,http,processing}_seconds   median times
-#
-# With vpn.enabled searxng lives in gluetun's network namespace: the agent
-# scrapes the `vpn` container on searxng's network, where gluetun answers.
+# /metrics answers only while settings.yml (the operator's file) holds general.open_metrics: searxng-metrics sets that one key.
+# Only searxng_engines_request_count_total is a counter; the others are lifetime medians or percentages despite their names.
 {...}: {
   flake.modules.nixos.searxng-monitoring = {
     config,
@@ -35,7 +14,6 @@
     settingsFile = "${cfg.appdata}/searxng/settings.yml";
     tokenTemplate = "searxng-open-metrics";
 
-    # Engines that answered at all (the value is left out at 0).
     eng = metric: ''${metric}{${sel}}'';
   in {
     config = lib.mkIf cfg.enabled {

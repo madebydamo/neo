@@ -1,4 +1,3 @@
-# Vaultwarden service implementation.
 {...}: {
   flake.modules.nixos.vaultwarden = {
     config,
@@ -17,7 +16,6 @@
       client = tinyauth.oidcClients.vaultwarden;
     in {
       config = mkIf cfg.enabled {
-        # Uptime check: a path the app answers itself without a login (auth.publicPaths).
         neo.monitoring.apps.vaultwarden.uptimePath = "/api/alive";
         assertions = [
           {
@@ -30,7 +28,6 @@
           }
         ];
 
-        # tinyauth's OIDC server knows Vaultwarden as client "vaultwarden".
         neo.services.tinyauth.oidcClients = mkIf sso {
           vaultwarden = {
             name = "Vaultwarden";
@@ -42,7 +39,6 @@
           cfg.appdata
         ];
 
-        # The admin token reaches the container through an env file rendered at activation.
         neo.core.secrets.containerEnv.vaultwarden = mkMerge [
           (mkIf (cfg.adminToken != null) {ADMIN_TOKEN = cfg.adminToken;})
           (mkIf sso {SSO_CLIENT_SECRET = client.clientSecret;})

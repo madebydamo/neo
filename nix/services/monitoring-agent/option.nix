@@ -1,5 +1,3 @@
-# Monitoring agent options: Grafana Alloy sends this machine's logs, numbers
-# and uptime checks to a Monitoring server (this one or another).
 {...}: {
   flake.modules.nixos.monitoring-agent-option = {
     config,

@@ -1,5 +1,3 @@
-# Neo dashboard "Logs" (folder Neo). Not a module: imported by
-# _grafana.nix with the panel helpers (`g`).
 {g}: let
   inherit (g) bars dashboard logs loki lq lqLegend pos queryVar text;
 in

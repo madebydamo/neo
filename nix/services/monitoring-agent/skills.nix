@@ -1,4 +1,3 @@
-# Hermes skill for monitoring-agent.
 {...}: {
   flake.modules.nixos.monitoring-agent-skills = {
     config,

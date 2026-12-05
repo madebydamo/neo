@@ -1,4 +1,3 @@
-# Tailscale service implementation.
 {...}: {
   flake.modules.nixos.tailscale = {
     config,
@@ -20,9 +19,6 @@
             };
           };
 
-          # Blocking setup (lib.neo.mkSetupService): neo-host-dns and
-          # tailscale-split-dns order After= it and need the tailnet up.
-          # systemd restarts it on failure (no in-script retry loop).
           systemd.services.tailscale-up =
             lib.neo.mkSetupService {
               inherit pkgs;
@@ -114,17 +110,12 @@
             tailscale-dns-udp = dns "udp";
           };
 
-          # Wants, not Requires: stopping tailscale-split-dns (it BindsTo
-          # tailscaled, and the Tailscale target stops tailscaled) must not
-          # take dnsmasq down with it. dnsmasq is host DNS; its zone is under
-          # /run and its leases are under /var/lib/dnsmasq, not Neo appdata.
+          # Wants, not Requires: stopping tailscale-split-dns (it BindsTo tailscaled) must not take host DNS down.
           systemd.services.dnsmasq = {
             after = ["tailscale-split-dns.service"];
             wants = ["tailscale-split-dns.service"];
           };
 
-          # Blocking setup (lib.neo.mkSetupService): Before=dnsmasq so boot
-          # writes the zone first. systemd restarts it until tailscale has an IP.
           systemd.services.tailscale-split-dns = lib.neo.mkSetupService {
             inherit pkgs;
             name = "tailscale-split-dns";
@@ -146,8 +137,7 @@
             serviceConfig = {
               RestartSec = 5;
               StartLimitIntervalSec = 0;
-              # Oneshot default is infinity. A stuck start holds
-              # neo-tailscale.target in its activating job.
+              # Oneshot default is infinity; a stuck start holds neo-tailscale.target.
               TimeoutStartSec = "1min";
             };
             script = getExe (pkgs.writeShellApplication {

@@ -1,6 +1,3 @@
-# NetBird control plane behind SWAG. One host name carries four kinds of
-# traffic: the relay and management WebSockets, gRPC (signal, management),
-# the HTTP API with the login pages, and the dashboard.
 {...}: {
   flake.modules.nixos.netbird-server-swag = {
     config,
@@ -9,8 +6,7 @@
   }: let
     cfg = config.neo.services.netbird-server;
     server = "netbird-server";
-    # proxy.conf limits a silent connection to 240 s and its timeouts cannot be
-    # set twice, so the long-lived WebSockets carry their own headers.
+    # proxy.conf limits a silent connection to 240 s and its timeouts cannot be set twice: the WebSockets carry their own.
     webSocket = lib.neo.swagUpstream {
       app = server;
       port = 80;
@@ -20,9 +16,7 @@
   in {
     config.neo.services.netbird-server.proxyConf = lib.mkDefault (lib.neo.mkSwagServer {
       inherit cfg;
-      # The country filter applies to people (dashboard, login, API), not to
-      # devices: a phone abroad would lose the whole network. Device traffic
-      # authenticates with keys.
+      # Countries filter people (dashboard, login, API), not devices: a phone abroad would lose the whole network.
       geo = false;
       extra = ''
         # gRPC streams stay open for as long as a device is connected.

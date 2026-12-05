@@ -1,8 +1,3 @@
-# RustiCal service implementation (single SQLite-backed container).
-# Web UI behind tinyauth via SWAG; /ping and DAV paths on publicPaths.
-# Root PROPFIND/OPTIONS/REPORT skip tinyauth in SWAG (not via publicPaths).
-# When ssoPassword is set, provision principals for tinyauth users so SWAG can
-# complete RustiCal frontend login without a second password form.
 {...}: {
   flake.modules.nixos.rustical = {
     config,
@@ -31,7 +26,6 @@
       passwordFile = config.neo.core.secrets.templates."rustical-sso-password".path;
     in {
       config = mkIf cfg.enabled {
-        # Uptime check: a path the app answers itself without a login (auth.publicPaths).
         neo.monitoring.apps.rustical.uptimePath = "/ping";
         neo.core.containerDirs.rustical = [appdata];
 
@@ -48,16 +42,11 @@
           ];
         };
 
-        # The password is a secret: provisioning reads it from a rendered file
-        # (one line, as the CLI prompt expects).
         neo.core.secrets.templates."rustical-sso-password" = mkIf ssoEnabled {
           content = "${cfg.ssoPassword}\n";
           restartUnits = ["rustical-provision.service"];
         };
 
-        # Setup unit (lib.neo.mkSetupService). Always defined because the
-        # option lists it in systemdUnits; without SSO it has nothing to do
-        # and finishes at once. Retries every 10s until rustical is healthy.
         systemd.services.rustical-provision = lib.neo.mkSetupService {
           inherit pkgs;
           name = "rustical-provision";

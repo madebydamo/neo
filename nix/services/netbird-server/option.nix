@@ -1,4 +1,3 @@
-# NetBird control plane options (netbirdio/netbird-server + dashboard).
 {...}: {
   flake.modules.nixos.netbird-server-option = {
     config,

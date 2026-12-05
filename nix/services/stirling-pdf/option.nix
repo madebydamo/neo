@@ -1,6 +1,3 @@
-# Stirling PDF service options.
-# Deployment volumes/env from https://docs.stirlingpdf.com/Production-Deployment-Guide
-# Edge auth: tinyauth on by default; Stirling's own login is off by default.
 {...}: {
   flake.modules.nixos.stirling-pdf-option = {
     config,
@@ -78,7 +75,6 @@
               subdomain = "stirling";
               auth = {
                 enabled = true;
-                # Health check is unauthenticated upstream; keep it public for probes.
                 publicPaths = ["^/api/v1/info/status$"];
               };
             }

@@ -1,15 +1,10 @@
-# Neo dashboard "Server" (folder Neo). Not a module: imported by
-# _grafana.nix with the panel helpers (`g`).
 {g}: let
   inherit (g) bargauge dashboard diskUsed fixedColor fsFilter hostVar logs lq pos pq pqInstant stat table thresholdsGreenRed timeseries;
 
-  # Memory breakdown. sum() drops the labels so that the ARC term can fall
-  # back to vector(0) on a host without ZFS. The ARC is not in Cached and not
-  # in MemAvailable, so "used" alone counted it as app memory.
+  # sum() drops the labels so the ARC term can fall back to vector(0) without ZFS; the ARC is in neither Cached nor MemAvailable.
   mem = field: ''sum(node_memory_${field}_bytes{host="$host"})'';
   arc = ''(sum(node_zfs_arc_size{host="$host"}) or vector(0))'';
-  # Page cache plus reclaimable kernel caches; Shmem (tmpfs, shared memory)
-  # sits in Cached but cannot be dropped, so it counts as apps.
+  # Shmem (tmpfs, shared memory) sits in Cached but cannot be dropped, so it counts as apps.
   memCache = "(${mem "Buffers"} + ${mem "Cached"} + ${mem "SReclaimable"} - ${mem "Shmem"})";
   memColor = name:
     fixedColor {

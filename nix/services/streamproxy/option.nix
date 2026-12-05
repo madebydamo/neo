@@ -38,7 +38,6 @@
                         };
                         token = lib.neo.mkSecretOption {
                           type = types.str;
-                          # rathole server token for this entry
                           description = "Shared password the remote homeserver uses for its tunnel. Use the same value on both sides.";
                           ui = lib.neo.ui.mkUi {label = "Tunnel password";};
                           helper = lib.neo.helpers.randomToken;
@@ -85,7 +84,6 @@
                         };
                         serviceSuffix = mkOption {
                           type = types.str;
-                          # rathole service name is <entry>_<serviceSuffix>; the client must match.
                           description = "Short name for this port, e.g. gitea_ssh. The remote homeserver must use the same name.";
                           ui = lib.neo.ui.mkUi {label = "Port name";};
                           example = "gitea_ssh";
@@ -123,7 +121,6 @@
                   "streamproxy-local443"
                   "container@streamproxy"
                 ]
-                # Only exists next to a local SWAG.
                 ++ lib.optional swagEnabled "streamproxy-swag-pp")
               // lib.neo.mkServiceMeta {
                 category = "Core";

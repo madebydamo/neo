@@ -1,4 +1,3 @@
-# Neo web UI reverse proxy for SWAG (host neo-web on cfg.port).
 {...}: {
   flake.modules.nixos.neo-swag = {
     config,

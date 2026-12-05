@@ -1,4 +1,3 @@
-# Hermes skill for rathole.
 {...}: {
   flake.modules.nixos.rathole-skills = {
     config,

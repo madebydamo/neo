@@ -1,4 +1,3 @@
-# SWAG Dashboard vhost (linuxserver/mods:swag-dashboard + GoAccess).
 {...}: {
   flake.modules.nixos.swag-swag = {
     config,

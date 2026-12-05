@@ -1,9 +1,4 @@
-# Regression: a tunnel below the local SWAG domain gets its own names.
-# The tunnel's wildcard was a regex in the stream map, and nginx tries regexes
-# only after wildcards, so the local `*.example.com` took every
-# `<x>.dev1.example.com` (meilen, 2026-11-23: wrong certificate for
-# backup.dev1.syntelis.ch). Checks the rendered names, then runs nginx with them
-# and sends real TLS ClientHellos (port 443 path) and Host headers (port 80).
+# Regression: nginx tries regexes after wildcards, so a tunnel below the local SWAG domain needs `*.` names of its own.
 {...}: {
   perSystem = {
     pkgs,

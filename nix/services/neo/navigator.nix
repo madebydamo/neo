@@ -1,14 +1,4 @@
-# Navigator dashboard data (neo.<domain> sidebar), written at build time.
-#
-# The sidebar only shows the running generation's proxied services, so it is a
-# pure function of this config. neo-web reads the file instead of evaluating
-# the flake: the dashboard loads without a nix eval, even right after a restart
-# (a full eval takes minutes on slow machines). Same data and order as
-# cli/src/commands/web/nix/extract_proxied_services.nix, which stays the
-# fallback when the file is absent (`neo web` in development).
-#
-# Served from a stable /etc path so a changed service list does not change the
-# neo-web unit (no restart, the warm nix repl survives activation).
+# Sidebar data built with the system at a stable /etc path: neo-web needs no nix eval, and a changed list does not restart it.
 {...}: {
   flake.modules.nixos.neo-navigator = {
     config,
@@ -31,15 +21,12 @@
         units = svc.systemdUnits or [];
         timers = svc.systemdTimers or [];
         subdomain = svc.subdomain;
-        # A path icon becomes a store path reference of the JSON file
-        # (neo-web publishes it at /service-icons/…). URL strings stay as-is.
         icon = meta.icon or null;
         rank = meta.rank or null;
         iframeCompatible = meta.iframeCompatible or true;
       })
       proxiedNames;
 
-    # Ranked first (asc), then unranked by name — matches extract_lib.nix sortByRank.
     ranked = builtins.filter (s: s.rank != null) entries;
     unranked = builtins.filter (s: s.rank == null) entries;
     sorted =

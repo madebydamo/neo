@@ -1,5 +1,3 @@
-# Neo dashboard "Logins and access" (folder Neo). Not a module: imported by
-# _grafana.nix with the panel helpers (`g`).
 {g}: let
   inherit (g) bargauge bars dashboard instantLoki logs loki lq pos pq signIns thresholdsGreenRed;
 in
@@ -12,7 +10,6 @@ in
         title = "Sign-ins";
         gridPos = pos 0 0 24 7;
         description = "Sign-ins by server, method and result. scan: SSH attempts with a user name that does not exist on a server that accepts keys only (Internet scanners); they cannot succeed and raise no alert.";
-        # attempt="scan" (monitoring-agent/_alloy.nix) shown as its own result.
         targets = [(pq (signIns "result, provider, host") "{{host}} {{provider}} {{result}}")];
       })
       (bargauge {

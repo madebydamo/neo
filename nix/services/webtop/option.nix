@@ -1,5 +1,3 @@
-# LinuxServer Webtop (browser-accessible full desktop) service options.
-# Default image is Ubuntu XFCE; switch distro/DE via containers.webtop tag.
 {...}: {
   flake.modules.nixos.webtop-option = {
     config,
@@ -43,13 +41,6 @@
               ports = [3050 3051 8082];
             }
             // lib.neo.mkContainerDefinitions {
-              # Lightweight Ubuntu + XFCE. Other distros/DEs: change the tag only
-              # (see service description and neo-webtop skill). Examples:
-              #   lscr.io/linuxserver/webtop:ubuntu-i3
-              #   lscr.io/linuxserver/webtop:alpine-xfce (tag: latest)
-              #   lscr.io/linuxserver/webtop:debian-kde
-              #   lscr.io/linuxserver/webtop:fedora-mate
-              #   lscr.io/linuxserver/webtop:arch-xfce
               webtop = "lscr.io/linuxserver/webtop:ubuntu-xfce";
             }
             // lib.neo.mkAppdata "${config.neo.core.volumes.appdata}/webtop"

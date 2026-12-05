@@ -1,4 +1,3 @@
-# Hermes skill for the Docker registry.
 {...}: {
   flake.modules.nixos.registry-skills = {
     config,

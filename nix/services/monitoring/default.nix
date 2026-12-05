@@ -1,14 +1,3 @@
-# Monitoring server: Grafana + Prometheus + Loki on their own Docker network
-# (`app-monitoring`, shared with SWAG only).
-#
-# Agents (monitoring-agent) write logs to Loki's push API and numbers to
-# Prometheus' remote-write receiver: the one on this machine over loopback
-# ports, others through SWAG at /ingest/… with the ingest token (swag.nix).
-# Provided (read-only, updated by Neo): datasources, the Hermes contact point,
-# Neo's dashboards and alert rules (store) and app dashboards the agents send
-# (apps/). Everything people or Hermes create is theirs. Everyone tinyauth
-# lets through signs in via the auth proxy header as admin; Hermes and
-# grafana-seed use `docker exec grafana curl -H 'Remote-User: …' http://127.0.0.1:3000`.
 {...}: {
   flake.modules.nixos.monitoring = {
     config,
@@ -24,21 +13,16 @@
       prometheusDir = "${cfg.appdata}/prometheus";
       lokiDir = "${cfg.appdata}/loki";
 
-      # Own network, shared with SWAG only: Loki and Prometheus have no
-      # authentication and Grafana trusts the Remote-User header, so no other
-      # container may reach them. SWAG joins it because the service has a site.
+      # Shared only with SWAG: Loki and Prometheus have no authentication and Grafana trusts Remote-User.
       network = lib.neo.docker.serviceNetwork "monitoring";
 
       alertsOn = cfg.assistantAlerts && hermes.enabled;
       hermesSecretPath = "/etc/grafana/neo/hermes-webhook.secret";
       telegramTokenPath = "/etc/grafana/neo/telegram-bot.token";
-      # Hermes delivers to Telegram when a bot is set up, else only logs.
       deliver =
         if lib.neo.isSet hermes.telegramBotToken && hermes.telegramAllowedUserId != []
         then "telegram"
         else "log";
-      # Critical alerts go to Grafana's own Telegram contact point as well
-      # (contactPoints below): needs the same bot the assistant delivers with.
       criticalOn = alertsOn && cfg.criticalAlertsDirect && deliver == "telegram";
       criticalReceiver = "Assistant and Telegram";
 
@@ -71,27 +55,9 @@
         ];
       };
 
-      # Provided dashboards and alert rules are file-provisioned: read-only in
-      # Grafana (people can "Save as" a copy), replaced whenever the files
-      # change. Neo's own come from the store (folders Neo, ISO 27001); app
-      # dashboards from apps/<source>/, written by the monitoring agents
-      # (monitoring-agent/default.nix, via swag.nix for other machines).
-      # Everything else (dashboards and rules people or Hermes make, the
-      # notification policy) belongs to the users; grafana-seed only sets the
-      # policy and the home dashboard while they are still Grafana's defaults.
       appsDir = "${cfg.appdata}/apps";
 
-      # App alert rules (neo.monitoring.alertGroups of every machine): one JSON
-      # file per source in alerts/, written by the agents (here directly, other
-      # machines via swag.nix). Grafana reads file-provisioned alert rules only
-      # when it starts, and keeps rules a file no longer has, so
-      # grafana-app-alerts puts them in through the provisioning API instead:
-      # one rule group per app in the Apps folder, provenance "api" (read-only
-      # in Grafana). Rules it made that no file has any more are deleted; rules
-      # people make in that folder are left alone. Two machines that run the
-      # same app send the same group name and uids: merge per rule uid
-      # (alert-sync-merge.jq), union journal units, first source in C-locale
-      # name order wins the rest of the rule.
+      # Grafana reads alert rule files only at start and keeps rules a file dropped: app rules go in through the API.
       alertsDir = "${cfg.appdata}/alerts";
       appsFolder = "neo-apps";
       alertSyncScript = getExe (pkgs.writeShellApplication {
@@ -106,11 +72,6 @@
         text = builtins.readFile ./grafana-api.sh + builtins.readFile ./alert-sync.sh;
       });
 
-      # What every monitoring agent sends about itself (monitoring-agent/default.nix):
-      # agents/<source>.json, file_sd format, its host label and the addresses it
-      # checks. The local agent probes those addresses too (central uptime
-      # checks), and monitoring-expected-hosts turns the files into
-      # neo_monitoring_expected_host for "Server stopped reporting".
       agentsDir = "${cfg.appdata}/agents";
       expectedHostsScript = getExe (pkgs.writeShellApplication {
         name = "monitoring-expected-hosts";
@@ -148,7 +109,6 @@
           ++ [(provider "apps" "Apps" "neo-apps" 30 "/var/lib/neo-apps")];
       };
 
-      # rule {folderUID, ruleGroup} → Grafana's file format (groups by folder).
       alertRules = let
         groups = groupBy (r: "${r.folderUID}/${r.ruleGroup}") grafanaLib.alertRules;
       in
@@ -173,8 +133,6 @@
         group_wait = "30s";
         group_interval = "5m";
         repeat_interval = "12h";
-        # Critical alerts take the contact point that also writes to Telegram
-        # itself, so one dead path does not swallow them.
         routes = optional criticalOn {
           receiver = criticalReceiver;
           object_matchers = [["severity" "=" "critical"]];
@@ -193,7 +151,6 @@
         text = builtins.readFile ./grafana-api.sh + builtins.readFile ./grafana-seed.sh;
       });
 
-      # Runs the script again whenever a file in the directory changes, and every hour.
       watchLoop = dir: script: ''
         while true; do
           if ${script}; then wait=3600; else wait=60; fi
@@ -202,10 +159,7 @@
         done
       '';
 
-      # Signed like Hermes' generic V1 webhook: hex HMAC-SHA256 of the body.
-      # title/message are what Hermes forwards to Telegram (route prompt): the
-      # alert name and one line per alert, no link (Telegram would show a
-      # preview of Grafana's home page under every alert).
+      # Signed like Hermes' generic V1 webhook. No link: Telegram would preview Grafana's home page under every alert.
       alertTitle = ''{{ if eq .Status "firing" }}🔴 {{ .CommonLabels.alertname }}{{ else }}✅ Resolved: {{ .CommonLabels.alertname }}{{ end }}'';
       alertBody = ''{{ range .Alerts }}{{ if eq .Status "resolved" }}(resolved) {{ end }}{{ or .Annotations.summary .Labels.alertname }}{{ "\n" }}{{ end }}'';
       hermesReceiver = uid: {
@@ -223,12 +177,7 @@
           message = alertBody;
         };
       };
-      # Second path for critical alerts: Grafana writes to the Telegram bot
-      # API itself, so a critical alert still arrives when the assistant's
-      # webhook does not answer (it, or the machine, being the problem). Same
-      # bot and same chat as the assistant uses, so there is nothing new to
-      # set up. Plain text: a summary may contain < or &, which Telegram
-      # rejects in HTML mode.
+      # Plain text: a summary may contain < or &, which Telegram rejects in HTML mode.
       telegramReceiver = {
         uid = "neo-telegram";
         type = "telegram";
@@ -334,8 +283,6 @@
         neo.core.containerDirs.prometheus = [cfg.appdata prometheusDir];
         neo.core.containerDirs.loki = [cfg.appdata lokiDir];
 
-        # Grafana reads the bot token from the file ($__file{…} in the contact
-        # point), so it never enters the store or the provisioning YAML.
         neo.core.secrets.templates."grafana-telegram-token" = mkIf criticalOn {
           content = hermes.telegramBotToken;
           owner = "homeserver";
@@ -362,8 +309,7 @@
               GF_SERVER_ROOT_URL = lib.neo.publicUrl config cfg;
               GF_PATHS_DATA = "/var/lib/grafana";
               GF_PATHS_PROVISIONING = "/etc/grafana/provisioning";
-              # Sign-in through tinyauth: SWAG sets Remote-User after the auth
-              # subrequest and clears it when login is off (swag.nix).
+              # SWAG sets Remote-User after the tinyauth subrequest and clears it when login is off (swag.nix).
               GF_AUTH_PROXY_ENABLED = "true";
               GF_AUTH_PROXY_HEADER_NAME = "Remote-User";
               GF_AUTH_PROXY_HEADER_PROPERTY = "username";
@@ -381,7 +327,6 @@
               GF_NEWS_NEWS_FEED_ENABLED = "false";
               GF_UNIFIED_ALERTING_ENABLED = "true";
             };
-            # Alerts go to Hermes' webhook on the host.
             networks = [network] ++ optional alertsOn lib.neo.docker.hostNetwork;
             extraOptions = optional alertsOn "--add-host=host.docker.internal:${lib.neo.docker.hostGateway}";
           };
@@ -401,7 +346,6 @@
               "${prometheusDir}:/prometheus"
               "${prometheusConfig}:/etc/prometheus/prometheus.yml:ro"
             ];
-            # Loopback only: the agent on this machine writes here.
             ports = ["127.0.0.1:${toString cfg.prometheusPort}:9090"];
           };
 
@@ -426,8 +370,6 @@
           script = seedScript;
         };
 
-        # App alert rules → Grafana (see alertSyncScript). Runs again whenever a
-        # file in alerts/ changes, and every hour.
         systemd.services.grafana-app-alerts = {
           description = "Put the apps' alert rules into Grafana";
           wantedBy = ["multi-user.target"];
@@ -444,8 +386,6 @@
           script = watchLoop alertsDir alertSyncScript;
         };
 
-        # Machines that must keep reporting (see expectedHostsScript): again
-        # whenever a file in agents/ changes, and every hour.
         systemd.services.monitoring-expected-hosts = {
           description = "List the machines Monitoring expects to hear from";
           wantedBy = ["multi-user.target"];
@@ -462,7 +402,6 @@
           '';
         };
 
-        # Grafana alerts → Hermes (hermes/webhook.nix).
         neo.services.hermes.webhook.routes = mkIf alertsOn {
           grafana =
             {inherit deliver;}
@@ -470,8 +409,7 @@
               if cfg.assistantInvestigates && deliver != "log"
               then {
                 skills = ["neo-monitoring"];
-                # Webhook turns get only web tools by default; looking into an
-                # alert needs journalctl, systemctl, docker and curl.
+                # Webhook turns get only web tools by default; looking into an alert needs the terminal.
                 toolsets = ["terminal"];
                 prompt = ''
                   Grafana alert ({status}). Find out what is broken on this homeserver: check the unit, target or

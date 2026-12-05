@@ -1,4 +1,3 @@
-# Webtop (LinuxServer browser desktop) service implementation.
 {...}: {
   flake.modules.nixos.webtop = {
     config,

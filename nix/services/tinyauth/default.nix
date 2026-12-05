@@ -1,4 +1,3 @@
-# Tinyauth forward authentication service implementation.
 {...}: {
   flake.modules.nixos.tinyauth = {
     config,
@@ -9,22 +8,15 @@
       cfg = config.neo.services.tinyauth;
       domain = config.neo.services.swag.domain;
 
-      # Collect all services that have auth enabled.
       authServices = filterAttrs (n: v: v.enabled && (v.auth.enabled or false)) config.neo.services;
 
-      # Usernames from "username:bcrypt_hash" entries (orphans in access are ignored).
       knownUsernames = map (u: head (splitString ":" u)) cfg.users;
 
-      # Per-user ACL entries that match a configured user (safe if user deleted but access key remains).
       activeAccess =
         filterAttrs (username: _: elem username knownUsernames) cfg.access;
 
-      # Service names that exist under neo.services (enabled or not) — for typo checks.
       knownServiceNames = attrNames config.neo.services;
 
-      # Users who may not access app `appName` under allow-by-default + USERS_BLOCK:
-      # - blacklist mode: app is in block
-      # - whitelist mode: allow is non-empty and app is not listed
       usersBlockedFromApp = appName: filter (username: !(grants activeAccess.${username} appName)) (attrNames activeAccess);
 
       # An allow/block entry grants an app: allow lists the only apps, else block the excluded ones.
@@ -43,8 +35,6 @@
       entraEnabled = any (p: p.type == "entra") (attrValues providers);
       entraBridgePort = 8080;
 
-      # OAuth groups that grant app `appName` (deny-by-default for OAuth users):
-      # a listed group grants every app unless groupAccess narrows it.
       groupsGrantingApp = appName: filter (group: grants (cfg.groupAccess.${group} or {}) appName) cfg.oauthGroups;
 
       # Tinyauth treats an empty OAUTH_GROUPS as "no restriction", so an app no
@@ -82,11 +72,9 @@
         ) {}
         authServices;
 
-      # groupAccess entries for listed groups (orphan keys are ignored).
       activeGroupAccess =
         filterAttrs (group: _: elem group cfg.oauthGroups) cfg.groupAccess;
 
-      # Flat list of service names referenced in allow/block (for assertions).
       referencedServiceNames = lib.unique (
         concatLists (
           mapAttrsToList (
@@ -108,7 +96,6 @@
 
       providerPrefix = id: "TINYAUTH_OAUTH_PROVIDERS_${toUpper id}";
 
-      # TINYAUTH_OAUTH_PROVIDERS_<ID>_* for one provider (the client secret is in oauthSecretEnv).
       providerEnv = id: p: let
         prefix = providerPrefix id;
         login = "https://login.microsoftonline.com/${p.tenantId}/oauth2/v2.0";
@@ -117,7 +104,6 @@
           then {
             AUTHURL = "${login}/authorize";
             TOKENURL = "${login}/token";
-            # Graph user + groups as flat claims (entra_userinfo.py).
             USERINFOURL = "http://tinyauth-entra:${toString entraBridgePort}/userinfo";
           }
           else {
@@ -149,11 +135,9 @@
           TINYAUTH_OAUTH_AUTOREDIRECT = cfg.oauthAutoRedirect;
         };
 
-      # Client secrets: rendered env file (neo.core.secrets).
       oauthSecretEnv =
         mapAttrs' (id: p: nameValuePair "${providerPrefix id}_CLIENTSECRET" p.clientSecret) providers;
 
-      # Provider IDs become env var segments and callback paths.
       badProviderIds = filter (id: builtins.match "[a-z0-9]+" id == null) (attrNames cfg.oauth);
       incompleteProviders = filter (
         id: let
@@ -172,7 +156,6 @@
       unknownServiceRefs =
         filter (n: !(elem n knownServiceNames)) referencedServiceNames;
 
-      # OIDC server: clients other services registered (oidcClients).
       inherit (cfg) oidcClients;
       oidcEnabled = oidcClients != {};
       oidcPrefix = id: "TINYAUTH_OIDC_CLIENTS_${envId id}";
@@ -245,7 +228,6 @@
         ];
 
         neo.core.secrets.containerEnv.tinyauth = mkIf (oauthSecretEnv != {} || oidcEnabled) (oauthSecretEnv // oidcSecretEnv);
-        # Key the OIDC client secrets are derived from (option.nix, oidcClients).
         neo.core.secrets.generated.tinyauth-oidc = mkIf oidcEnabled {};
 
         virtualisation.oci-containers.containers.tinyauth = {
@@ -256,7 +238,6 @@
               TINYAUTH_AUTH_USERS = concatStringsSep "," cfg.users;
               TINYAUTH_SERVER_PORT = toString cfg.port;
               TINYAUTH_AUTH_SESSIONEXPIRY = toString cfg.sessionExpiry;
-              # Default ACL policy is allow-by-default (auth.acls.policy defaults to "allow").
               TINYAUTH_ANALYTICS_ENABLED = "false";
               TINYAUTH_DATABASE_PATH = "/data/tinyauth.db";
             }

@@ -1,4 +1,3 @@
-# Nextcloud service options. Web UI protected with tinyauth forward auth.
 {...}: {
   flake.modules.nixos.nextcloud-option = {
     config,
@@ -63,7 +62,6 @@
                 "^/.well-known/"
                 "^/remote.php/"
 
-                # === Collabora / Nextcloud Office (required for editor to work) ===
                 "^/apps/richdocuments/"
                 "^/index.php/apps/richdocuments/"
                 "^/hosting/(discovery|capabilities)"
@@ -71,7 +69,6 @@
                 "^/index.php/apps/richdocuments/wopi/"
                 "^/apps/richdocuments/wopi/"
 
-                # === Other essential public paths ===
                 # Desktop / mobile sync apps: login flow v1 + v2 (/login/v2, /login/v2/poll,
                 # /login/flow) are requested both with and without /index.php.
                 "^/login"

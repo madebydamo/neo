@@ -1,4 +1,3 @@
-# Syncthing service implementation.
 {...}: {
   flake.modules.nixos.syncthing = {
     config,
@@ -41,8 +40,7 @@
             "${cfg.appdata}:/config"
             "${config.neo.core.volumes.data}:/DATA"
           ];
-          # GUI (8384) is NOT published on the host — only reachable on the
-          # Docker `internal` network via SWAG + tinyauth. Sync/discovery ports stay public.
+          # The GUI (8384) is not published: only SWAG reaches it, on app-syncthing.
           ports = [
             "22000:22000"
             "22000:22000/udp"
@@ -50,10 +48,6 @@
           ];
         };
 
-        # insecureAdminAccess lets SWAG (which strips Authorization) proxy the GUI
-        # while tinyauth is the only user-facing gate on the public subdomain.
-        # Setup unit (lib.neo.mkSetupService): retries every 10s until syncthing
-        # has written config.xml.
         systemd.services."syncthing-config" = lib.neo.mkSetupService {
           inherit pkgs;
           name = "syncthing-config";

@@ -1,17 +1,3 @@
-# Monitoring vhost: Grafana behind tinyauth, plus the ingest endpoints other
-# machines' agents write to. Those skip tinyauth and need
-# `Authorization: Bearer <ingestToken>` (a rendered snippet: the token is a
-# secret). Without a token they answer 403.
-#
-#   /ingest/loki/api/v1/push        → loki:3100/loki/api/v1/push
-#   /ingest/prometheus/api/v1/write → prometheus:9090/api/v1/write
-#   /ingest/dashboards/<source>/<uid>.json (PUT, DELETE) → apps/<source>/ (Grafana "Apps")
-#   /ingest/alerts/<source>.json (PUT, DELETE) → alerts/ (grafana-app-alerts puts them into Grafana)
-#   /ingest/agents/<source>.json (PUT, DELETE) → agents/ (expected machines, central uptime checks)
-#
-# The check is an `if … return` in the rewrite phase of each exact location;
-# no tinyauth include there, so nothing else runs before it. The path rewrite
-# comes after swagUpstream's `set`s: `rewrite … break` stops the directives after it.
 # proxy.conf already sets Upgrade/Connection and proxy timeouts — do not re-set them.
 {...}: {
   flake.modules.nixos.monitoring-swag = {
@@ -55,9 +41,7 @@
   in {
     config.neo.core.secrets.templates = lib.mkIf (cfg.enabled && tokenSet) check.templates;
 
-    # SWAG writes the uploaded app dashboards and alert rules (as PUID, like
-    # appdata). Guard on both: a definition under containers.swag would create
-    # the container even with SWAG off.
+    # Guarded on SWAG too: a definition under containers.swag would create the container with SWAG off.
     config.systemd.services = lib.mkIf (cfg.enabled && config.neo.services.swag.enabled) {
       docker-swag.preStart = lib.mkAfter (lib.neo.mkEnsureDirs config [cfg.appdata "${cfg.appdata}/apps" "${cfg.appdata}/alerts" "${cfg.appdata}/agents"]);
     };
@@ -91,8 +75,7 @@
           ${lib.neo.swagUpstream {
           app = "grafana";
           port = 3000;
-          # Grafana trusts Remote-User (auth proxy). Without the login in front,
-          # never pass on a header the visitor sent.
+          # Grafana trusts Remote-User: without the login in front, never pass on a header the visitor sent.
           extra = lib.optionalString (!authOn) ''
             proxy_set_header Remote-User "";
             proxy_set_header Remote-Email "";

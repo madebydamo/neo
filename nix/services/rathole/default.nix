@@ -1,4 +1,3 @@
-# Rathole client service implementation.
 {...}: {
   flake.modules.nixos.rathole = {
     config,
@@ -34,8 +33,6 @@
             message = "neo.services.rathole.isWeb cannot be enabled together with services.streamproxy on the same machine: both share SWAG's PROXY-protocol port.";
           }
         ];
-        # The token is a secret: rendered at activation, handed to the
-        # DynamicUser service as a credential.
         neo.core.secrets.templates."rathole-client.toml" = {
           content = configText;
           restartUnits = ["rathole.service"];

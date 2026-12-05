@@ -1,4 +1,3 @@
-# Searxng service implementation (redis + main app). Web UI is behind optional tinyauth via swag proxy.
 {...}: {
   flake.modules.nixos.searxng = {
     config,
@@ -10,9 +9,7 @@
       appdata = cfg.appdata;
     in {
       config = mkIf cfg.enabled (mkMerge [
-        # Before the sidecar's own "${appdata}/redis", so appdata gets the neo owner.
         {neo.core.containerDirs.searxng-redis = [appdata];}
-        # Valkey (Redis-compatible), saved to appdata/redis every 30 s after a change.
         (lib.neo.mkRedisSidecar config {
           name = "searxng-redis";
           image = cfg.containers."searxng-redis";

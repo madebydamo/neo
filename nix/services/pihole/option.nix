@@ -1,4 +1,3 @@
-# Pi-hole service options.
 {...}: {
   flake.modules.nixos.pihole-option = {
     config,
@@ -23,10 +22,8 @@
                   group = lib.neo.ui.groups.advanced;
                 };
               };
-              # Answers every local DNS name (services.swag.domain and subdomains) with this
-              # address via FTLCONF_misc_dnsmasq_lines. Required with Tailscale split DNS or
-              # NetBird DNS, so Pi-hole binds only this address and leaves the Tailscale IP
-              # for dnsmasq and loopback port 53 for NetBird's resolver.
+              # FTLCONF_misc_dnsmasq_lines. With Tailscale split DNS or NetBird DNS Pi-hole binds only this address,
+              # leaving the Tailscale IP to dnsmasq and loopback port 53 to NetBird's resolver.
               localIP = mkOption {
                 type = types.nullOr types.str;
                 default = null;
@@ -54,7 +51,6 @@
             }
             // lib.neo.mkAppdata "${config.neo.core.volumes.appdata}/pihole"
             // lib.neo.mkServiceMeta {
-              # Access page: the app's own login, when its settings turn one on.
               ownLogin =
                 if (config.neo.services.pihole.webPassword or "") != ""
                 then "Pi-hole password"
