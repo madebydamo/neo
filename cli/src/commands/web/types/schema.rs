@@ -40,28 +40,24 @@ pub struct OptionHelper {
     pub description: String,
     #[serde(default = "default_apply_set")]
     pub apply: String,
-    /// Absolute script path from extract. Trusted only after server-side schema resolve.
+    /// Trusted only after server-side schema resolve.
     #[serde(default)]
     pub script: String,
     #[serde(default)]
     pub inputs: Vec<HelperInput>,
 }
 
-/// attrsOf keys derived from another option (e.g. usernames from users list).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct OptionUiKeysFrom {
     pub option: String,
-    /// "identity" | "beforeColon"
     #[serde(default = "default_extract_identity")]
     pub extract: String,
 }
 
-/// One mode for exclusiveListPair (open / allow / block, etc.).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct OptionUiMode {
     pub id: String,
     pub label: String,
-    /// Submodule list field names active in this mode (empty = open / no lists).
     #[serde(default)]
     pub active: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "listLabel")]
@@ -86,7 +82,6 @@ pub struct OptionUiSave {
     pub omit_if_empty: bool,
 }
 
-/// Collapsible settings section (`lib.neo.ui.groups.*` / `mkGroup`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct OptionUiGroup {
     pub id: String,
@@ -100,26 +95,21 @@ pub struct OptionUiGroup {
     pub rank: i64,
 }
 
-/// Declarative UI presentation (widgets, choices, keysFrom, save). See nix/lib/ui.nix.
+/// nix/lib/ui.nix.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct OptionUi {
-    /// Settings section; inherited from the nearest ancestor at extract time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<OptionUiGroup>,
-    /// Human label; falls back to the humanized last path segment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    /// Show this option's value as a chip on its collapsed group header.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub summary: bool,
-    /// Display names for enum / choice values.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         rename = "choiceLabels"
     )]
     pub choice_labels: Option<std::collections::BTreeMap<String, String>>,
-    /// Sibling bool option (relative name) that must be true for this field to show.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -128,7 +118,6 @@ pub struct OptionUi {
     pub visible_when: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget: Option<String>,
-    /// Named choice provider or resolved list name (type.values holds the actual choices).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "keysFrom")]
@@ -151,13 +140,10 @@ pub struct OptionUi {
         rename = "choiceEmptyHint"
     )]
     pub choice_empty_hint: Option<String>,
-    /// Provider rows for providerAuth (id, label, hasApiKey, hasOauth, …).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog: Option<Vec<serde_json::Value>>,
-    /// OAuth helper script + optional runAs / env for providerAuth.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oauth: Option<OptionUiOauth>,
-    /// What an empty value does; the placeholder instead of "Not set".
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -166,22 +152,17 @@ pub struct OptionUi {
     pub empty_means: Option<String>,
 }
 
-/// The setting an inherited default follows (`lib.neo.mkInheritedOption`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct OptionInherits {
-    /// Settings path of the source (`core.hostname`, `access.defaultIngress`).
     pub path: String,
-    /// Source's display label; humanized from `path` in Rust when Nix has none.
     #[serde(default)]
     pub label: String,
-    /// A module sets the value from the source (the default is the source's value).
     #[serde(
         default,
         rename = "fromModule",
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub from_module: bool,
-    /// Web UI link to the source field. Filled in Rust.
     #[serde(default)]
     pub url: String,
 }
@@ -201,25 +182,21 @@ pub struct OptionType {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elem: Option<Box<OptionType>>,
-    /// Submodule field schemas (for attrsOf/listOf of submodule, or nested submodule types).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fields: Option<Vec<OptionSchema>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<i64>,
-    /// Enum members or resolved `ui.choices`. Nix enums are not always strings
-    /// (`types.enum [0 1 2]` on disko `folders.<name>.survive`).
+    /// Nix enums are not always strings (`types.enum [0 1 2]`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<Vec<serde_json::Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
-    /// `values` paired with display labels (filled in Rust from ui.choiceLabels).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<ChoiceItem>>,
 }
 
-/// One enum / multi-select choice: raw value (as saved) + display label.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ChoiceItem {
     pub value: serde_json::Value,
@@ -255,30 +232,23 @@ pub struct OptionSchema {
     pub rank: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub helper: Option<OptionHelper>,
-    /// lib.neo.mkSecretOption: the form masks the value.
     #[serde(default)]
     pub secret: bool,
-    /// Declarative presentation metadata from option.ui (widgets, keysFrom, …).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui: Option<OptionUi>,
-    /// attrsOf of submodules: field defaults per entry (`{<key>: {<field>: default}}`), from the
-    /// submodule evaluated with that entry's name. The form drops fields equal to these on save.
+    /// attrsOf of submodules: field defaults per entry; the form drops fields equal to them on save.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         rename = "entryDefaults"
     )]
     pub entry_defaults: Option<serde_json::Value>,
-    /// lib.neo.mkInheritedOption: the setting this default comes from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inherits: Option<OptionInherits>,
-    /// Display label (ui.label or humanized last path segment). Filled in Rust.
     #[serde(default)]
     pub label: String,
-    /// Humanized parent path ("Containers") when the label alone lacks context.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub crumb: String,
-    /// Absolute option name of ui.visibleWhen (resolved against this option's parent).
     #[serde(
         default,
         skip_serializing_if = "String::is_empty",
@@ -321,9 +291,6 @@ mod tests {
         );
     }
 
-    /// The disko pane is one widget-on-parent submodule. Nested
-    /// `folders.*.survive` is `types.enum [0 1 2]`; rejecting that integer
-    /// used to fail the whole section with "invalid type: integer `0`".
     #[test]
     fn disko_schema_deserializes_survive_int_enum() {
         let schema: OptionSchema = serde_json::from_value(serde_json::json!({

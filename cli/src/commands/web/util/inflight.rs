@@ -1,8 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Mutex;
 
-/// Thread-safe set of in-flight operation keys (container pulls, clear-appdata, …),
-/// for display only: operation locks are what refuse a second job.
+/// In-flight operation keys, display only: operation locks refuse a second job.
 #[derive(Debug, Default)]
 pub struct InFlightSet {
     set: Mutex<HashSet<String>>,

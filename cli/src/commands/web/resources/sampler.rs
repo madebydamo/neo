@@ -1,11 +1,5 @@
-//! Small in-process sampler behind `GET /resources/snapshot`.
-//!
-//! Percent/rate metrics (CPU%, per-process CPU%, network throughput) need a
-//! delta between two `/proc` reads, so this keeps the previous reading in
-//! server state instead of sleeping-then-reading per request (which would
-//! make every request take >=1s and wouldn't scale with concurrent viewers).
-//! Reads are also throttled to [`MIN_RESAMPLE`] so the compact strip and an
-//! open detail panel polling independently share one `/proc` walk.
+//! Sampler behind `GET /resources/snapshot`: keeps the previous `/proc` reading for
+//! rates instead of sleeping per request, and shares reads within [`MIN_RESAMPLE`].
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -31,13 +25,9 @@ const LOADAVG: &str = "/proc/loadavg";
 const UPTIME: &str = "/proc/uptime";
 const PROC_DIR: &str = "/proc";
 
-/// Share one fresh `/proc` read across requests arriving faster than this.
 const MIN_RESAMPLE: Duration = Duration::from_millis(900);
-/// First call has no previous sample to diff, so a throwaway read + short
-/// sleep before the real one gives the caller a meaningful delta immediately
-/// instead of an all-zero first frame.
+/// Between the first reading and the one diffed against it.
 const WARMUP_DELAY: Duration = Duration::from_millis(150);
-/// Rows kept per metric before union-ing cpu/mem top lists (see `build_proc_snapshots`).
 const TOP_N: usize = 15;
 
 fn parse_loadavg(input: &str) -> [f32; 3] {
@@ -61,7 +51,7 @@ fn clock_ticks_per_sec() -> u64 {
     if v > 0 {
         v as u64
     } else {
-        100 // conventional USER_HZ fallback
+        100
     }
 }
 
@@ -101,9 +91,6 @@ fn build_mem_snapshot(raw: &RawSample) -> MemSnapshot {
     let free = m.free_kb.saturating_mul(1024);
     let cache = (m.buffers_kb + m.cached_kb + m.sreclaimable_kb).saturating_mul(1024);
     let arc = raw.arc_bytes.unwrap_or(0);
-    // "Used" is everything not accounted for elsewhere — apps + kernel memory
-    // that isn't reclaimable cache and isn't the ARC (ARC gets its own
-    // segment on purpose; see the module doc).
     let used = total
         .saturating_sub(free)
         .saturating_sub(cache)
@@ -122,8 +109,6 @@ fn build_mem_snapshot(raw: &RawSample) -> MemSnapshot {
     }
 }
 
-/// Cap the disk list so a heavily-datasetted ZFS pool (many mounted
-/// datasets) doesn't turn the panel into a wall of rows.
 const MAX_DISKS: usize = 12;
 
 fn build_disk_snapshots(mounts: &[MountInfo]) -> Vec<DiskSnapshot> {
@@ -148,8 +133,7 @@ struct ProcPrev {
     starttime: u64,
 }
 
-/// CPU% + a cpu/mem top-N union for the process table. Keyed by pid+starttime
-/// so a reused pid never gets attributed the old process's ticks.
+/// Keyed by pid + starttime so a reused pid never gets the old process's ticks.
 fn build_proc_snapshots(
     current: &[ProcRaw],
     prev: &HashMap<u32, ProcPrev>,
@@ -216,15 +200,11 @@ struct SamplerState {
     cached: Option<(Instant, Snapshot)>,
 }
 
-/// Server-held state for the resources panel. One instance lives in
-/// `AppConfig` for the process lifetime.
 #[derive(Default)]
 pub struct ResourceSampler {
     state: Mutex<SamplerState>,
 }
 
-// Manual impl: the guarded state (previous /proc samples) isn't meaningful to
-// print and would otherwise require every nested type to derive Debug.
 impl std::fmt::Debug for ResourceSampler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("ResourceSampler")
@@ -236,7 +216,6 @@ impl ResourceSampler {
         Self::default()
     }
 
-    /// Current snapshot, computing a fresh one only if the cache is stale.
     pub async fn snapshot(&self) -> Snapshot {
         let mut st = self.state.lock().await;
         if let Some((at, snap)) = &st.cached {
@@ -463,9 +442,7 @@ mod tests {
 
     #[test]
     fn proc_pid_reuse_does_not_inherit_old_ticks() {
-        // Same pid, different starttime => a different process; must not
-        // diff against the old one's cpu_ticks (would show a bogus spike or
-        // negative-then-saturated delta).
+        // Same pid, different starttime: a different process.
         let current = vec![ProcRaw {
             pid: 7,
             name: "new-proc".into(),
@@ -490,10 +467,7 @@ mod tests {
         let sampler = ResourceSampler::new();
         let first = sampler.snapshot().await;
         let second = sampler.snapshot().await;
-        // Real /proc: total memory must be positive on any real machine.
-        // (Disk list is intentionally not asserted here: a sandboxed test
-        // runner's root filesystem may be overlayfs/none of REAL_FS_TYPES,
-        // which is exercised directly in disks.rs's own tests instead.)
+        // No disk assertion: a sandboxed runner's root may be overlayfs.
         assert!(first.mem.total_bytes > 0);
         assert!(second.mem.total_bytes > 0);
         assert!(second.cpu.overall_pct >= 0.0);

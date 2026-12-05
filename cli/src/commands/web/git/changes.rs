@@ -1,5 +1,4 @@
-//! Collect a structured [`ChangeSet`] from git for the changes preview:
-//! pending worktree changes (tracked + untracked) against `HEAD`, or rev → rev.
+//! [`ChangeSet`] for the changes preview: worktree against `HEAD`, or rev → rev.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -16,16 +15,13 @@ use super::plumbing::{git_output, git_stdout};
 use crate::utils::secrets_store;
 use crate::utils::secrets_yaml;
 
-/// Context lines requested from git; the renderer folds long unchanged runs.
+/// The renderer folds long unchanged runs.
 const CONTEXT_ARG: &str = "-U20";
-/// Untracked files larger than this are listed without content.
 const MAX_UNTRACKED_BYTES: u64 = 512 * 1024;
-/// At most this many untracked files get their content loaded.
 const MAX_UNTRACKED_FILES: usize = 200;
 const SETTINGS_FILE: &str = "settings.toml";
 const LOCK_FILE: &str = "flake.lock";
-/// Files whose content is never shown: secret values (plain) or ciphertext noise.
-/// Their changes appear masked in the settings summary instead.
+/// Secret values or ciphertext: changes appear masked in the settings summary.
 const HIDDEN_FILES: &[&str] = &[
     secrets_yaml::PLAIN_FILE,
     secrets_yaml::SOPS_FILE,
@@ -34,20 +30,20 @@ const HIDDEN_FILES: &[&str] = &[
 const HIDDEN_REASON: &str =
     "Secret values are not shown — changed secrets are listed (masked) in the settings summary.";
 
-/// Which changes to collect.
 #[derive(Debug, Clone, Copy)]
 pub enum DiffRange<'a> {
-    /// Working tree (staged + unstaged + untracked) against `HEAD`.
+    /// Staged, unstaged and untracked against `HEAD`.
     Worktree,
-    /// Committed changes between two revisions.
-    Revs { from: &'a str, to: &'a str },
+    Revs {
+        from: &'a str,
+        to: &'a str,
+    },
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String> {
     git_stdout(dir, args).map_err(|e| anyhow!(e))
 }
 
-/// `HEAD`, or the empty tree for a repository without commits.
 fn worktree_base(dir: &Path) -> Result<String> {
     let has_head = git_output(dir, &["rev-parse", "--verify", "-q", "HEAD^{commit}"])
         .map(|o| o.status.success())
@@ -68,8 +64,7 @@ fn diff_args<'a>(revs: &'a [String], extra: &[&'a str]) -> Vec<&'a str> {
         "--no-color",
         "--no-ext-diff",
         "--no-textconv",
-        // Explicit prefixes: user configs like diff.mnemonicPrefix / diff.noprefix
-        // would otherwise change the `a/` `b/` markers the patch parser strips.
+        // diff.mnemonicPrefix / diff.noprefix would change the a/ b/ markers the parser strips.
         "--src-prefix=a/",
         "--dst-prefix=b/",
         "-M",
@@ -92,14 +87,12 @@ fn count_lines(hunks: &[Hunk]) -> (u32, u32) {
     (a, d)
 }
 
-/// Top level of the work tree containing `dir` (`dir` itself if git cannot tell).
 fn toplevel(dir: &Path) -> PathBuf {
     git(dir, &["rev-parse", "--show-toplevel"])
         .map(|s| PathBuf::from(s.trim()))
         .unwrap_or_else(|_| dir.to_path_buf())
 }
 
-/// Untracked file entry without content.
 fn untracked_stub(path: &str) -> FileChange {
     FileChange {
         path: path.to_string(),
@@ -115,7 +108,6 @@ fn untracked_stub(path: &str) -> FileChange {
     }
 }
 
-/// Content of an untracked file as an all-added change.
 fn untracked_change(root: &Path, rel: &str) -> FileChange {
     let mut fc = untracked_stub(rel);
     let full: PathBuf = root.join(rel);
@@ -189,7 +181,6 @@ fn untracked_change(root: &Path, rel: &str) -> FileChange {
     fc
 }
 
-/// Collect all changed files with counts and parsed hunks.
 pub fn collect_changes(dir: &Path, range: DiffRange) -> Result<ChangeSet> {
     let revs: Vec<String> = match range {
         DiffRange::Worktree => vec![worktree_base(dir)?],
@@ -236,7 +227,6 @@ pub fn collect_changes(dir: &Path, range: DiffRange) -> Result<ChangeSet> {
             omitted: None,
         });
     }
-    // Sections git printed in the patch but not in --name-status (defensive).
     for (path, p) in patches {
         let (a, d) = count_lines(&p.hunks);
         files.push(FileChange {
@@ -297,7 +287,6 @@ pub fn collect_changes(dir: &Path, range: DiffRange) -> Result<ChangeSet> {
     Ok(ChangeSet { files })
 }
 
-/// A file at a rev (`""` when absent there).
 fn file_at(dir: &Path, rev: &str, file: &str) -> String {
     git(dir, &["show", &format!("{rev}:{file}")]).unwrap_or_default()
 }
@@ -308,7 +297,6 @@ fn touches(set: &ChangeSet, file: &str) -> bool {
         .any(|f| f.path == file || f.old_path.as_deref() == Some(file))
 }
 
-/// Updated flake inputs when `flake.lock` is part of `set`.
 pub fn lock_updates(dir: &Path, set: &ChangeSet, range: DiffRange) -> Vec<InputUpdate> {
     if !touches(set, LOCK_FILE) {
         return Vec::new();
@@ -327,7 +315,6 @@ pub fn lock_updates(dir: &Path, set: &ChangeSet, range: DiffRange) -> Vec<InputU
     input_updates(&old, &new)
 }
 
-/// `file` before and after `range` (`""` where absent).
 fn file_pair(dir: &Path, range: DiffRange, file: &str) -> Result<(String, String)> {
     match range {
         DiffRange::Worktree => {
@@ -345,8 +332,7 @@ fn file_pair(dir: &Path, range: DiffRange, file: &str) -> Result<(String, String
     }
 }
 
-/// Semantic settings summary when `settings.toml` or a secrets file is part of
-/// `set`; secrets show as masked option changes.
+/// Secrets show as masked option changes.
 pub fn settings_semantic(
     dir: &Path,
     set: &ChangeSet,
@@ -411,7 +397,7 @@ mod tests {
         assert!(ok, "git {:?} failed", args);
     }
 
-    /// End-to-end against a throwaway repo (skipped when git is unavailable).
+    /// Skipped when git is unavailable.
     #[test]
     fn collects_modified_deleted_renamed_and_untracked() {
         if Command::new("git").arg("--version").output().is_err() {

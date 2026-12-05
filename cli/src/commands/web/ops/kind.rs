@@ -1,11 +1,8 @@
-//! Background operation kinds (activation / update / store repair / generation switch):
-//! titles and the ordered progress steps the monitor shows. The kind itself is
-//! [`OperationKind`], shared with the CLI.
+//! Titles and progress steps of each [`OperationKind`].
 
 use crate::utils::ops::OperationKind;
 
-/// Ordered UI steps for activation / update. Last label is always "Finished" so the
-/// final working phase is never shown as complete while it still runs.
+/// The last step is "Finished" so the final working phase never shows as complete.
 const ACTIVATION_STEPS: &[&str] = &[
     "Start",
     "Write flake",
@@ -37,7 +34,7 @@ impl OperationKind {
         }
     }
 
-    /// Progress steps; empty for kinds that only report a free-form phase.
+    /// Empty for kinds that only report a free-form phase.
     pub(crate) fn steps(self) -> &'static [&'static str] {
         match self {
             OperationKind::Activation => ACTIVATION_STEPS,
@@ -47,8 +44,6 @@ impl OperationKind {
         }
     }
 
-    /// Map the JSON `phase` string written by activate/update onto a step index.
-    /// Terminal "complete*" phases land on the final "Finished" step.
     pub(crate) fn step_index(self, phase: &str) -> usize {
         match self {
             OperationKind::Activation => match phase {
@@ -83,7 +78,6 @@ impl OperationKind {
     }
 }
 
-/// Timestamp part of an op id (after the kind prefix), for the dialog subtitle.
 pub(crate) fn id_timestamp(id: &str) -> &str {
     id.split_once('_').map(|(_, ts)| ts).unwrap_or(id)
 }

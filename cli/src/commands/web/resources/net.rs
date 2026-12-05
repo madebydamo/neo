@@ -1,17 +1,12 @@
-//! `/proc/net/dev` parsing: total rx/tx bytes across real interfaces
-//! (loopback excluded — it isn't network throughput).
+//! `/proc/net/dev`: rx/tx bytes of every interface but loopback.
 
-/// Summed rx/tx byte counters across all non-loopback interfaces.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct NetCounters {
     pub rx_bytes: u64,
     pub tx_bytes: u64,
 }
 
-/// Parse `/proc/net/dev`. Format is a two-line header followed by
-/// `iface: rx_bytes rx_packets ... tx_bytes tx_packets ...` (rx has 8 fields,
-/// tx starts at field 9). `lo` is skipped; docker's `veth*`/`docker0`/`br-*`
-/// legitimately count (container traffic still crosses the host).
+/// tx bytes are field 9. Docker's veth/bridges count: container traffic crosses the host.
 pub fn parse_proc_net_dev(input: &str) -> NetCounters {
     let mut total = NetCounters::default();
     for line in input.lines() {
@@ -34,9 +29,6 @@ pub fn parse_proc_net_dev(input: &str) -> NetCounters {
     total
 }
 
-/// Bytes/sec for rx and tx given two samples and the elapsed wall time.
-/// Returns `(0.0, 0.0)` if `elapsed_secs <= 0` (first sample, or a clock
-/// hiccup) rather than dividing by zero.
 pub fn net_rate(prev: &NetCounters, cur: &NetCounters, elapsed_secs: f64) -> (f64, f64) {
     if elapsed_secs <= 0.0 {
         return (0.0, 0.0);

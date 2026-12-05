@@ -1,4 +1,3 @@
-/// Escape text for HTML body/content contexts (`&`, `<`, `>`, `"`, `'`).
 pub fn escape_html(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -14,10 +13,8 @@ pub fn escape_html(s: &str) -> String {
     out
 }
 
-/// Escape a string for embedding inside a double-quoted HTML attribute (same rules).
 pub use escape_html as escape_attr;
 
-/// Escape a value for embedding inside a double-quoted Nix string literal.
 pub fn escape_nix_string(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('"', "\\\"")

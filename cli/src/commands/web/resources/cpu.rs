@@ -1,11 +1,6 @@
-//! `/proc/stat` CPU jiffy parsing + percent-busy from two samples.
-//!
-//! Percentages need a delta between two readings (jiffy counters are
-//! monotonic since boot), so parsing alone never yields a percent — see
-//! [`cpu_percent`] and the sampler that keeps the previous reading.
+//! `/proc/stat` jiffies; busy percent needs two readings.
 
-/// One CPU line's jiffy counters (overall `cpu` or a single `cpuN`).
-/// Fields match `/proc/stat` column order; only the ones needed for busy% are kept.
+/// One `cpu` / `cpuN` line, in `/proc/stat` column order.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CpuTimes {
     pub user: u64,
@@ -35,7 +30,6 @@ impl CpuTimes {
         }
     }
 
-    /// Sum of every counted bucket (the jiffy total for this line).
     pub fn total(&self) -> u64 {
         self.user
             + self.nice
@@ -47,24 +41,18 @@ impl CpuTimes {
             + self.steal
     }
 
-    /// Idle time including iowait (both count as "not busy").
     pub fn idle_all(&self) -> u64 {
         self.idle + self.iowait
     }
 }
 
-/// Parsed `/proc/stat`: the aggregate `cpu` line plus one `cpuN` line per core,
-/// in core-index order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProcStat {
     pub overall: CpuTimes,
     pub per_core: Vec<CpuTimes>,
 }
 
-/// Parse the `cpu` / `cpuN` lines from `/proc/stat` contents. Unknown or
-/// malformed lines are ignored; missing counters default to 0 rather than
-/// failing the whole parse (matches the "never fails the page" style used by
-/// the rest of the status code — a stat-less sample just reads as 0% busy).
+/// Missing counters read as 0.
 pub fn parse_proc_stat(input: &str) -> ProcStat {
     let mut overall = CpuTimes::default();
     let mut per_core: Vec<(usize, CpuTimes)> = Vec::new();
@@ -75,9 +63,7 @@ pub fn parse_proc_stat(input: &str) -> ProcStat {
         let Some(first_ws) = line.find(char::is_whitespace) else {
             continue;
         };
-        // Data starts after the whole label ("cpu" or "cpuN"), not merely
-        // after the "cpu" substring — cpuN's digits sit before the first
-        // whitespace and must not be parsed as a data field.
+        // Data starts after the whole label: cpuN's digits are not a field.
         let label = &line[..first_ws];
         let rest = line[first_ws..].trim_start();
         if label == "cpu" {
@@ -95,8 +81,7 @@ pub fn parse_proc_stat(input: &str) -> ProcStat {
     }
 }
 
-/// Busy percent between two samples of the same CPU line (0.0 on first sample
-/// or if the counters didn't move, e.g. a core hot-added between reads).
+/// 0.0 when the counters did not move.
 pub fn cpu_percent(prev: &CpuTimes, cur: &CpuTimes) -> f32 {
     let total_delta = cur.total().saturating_sub(prev.total());
     if total_delta == 0 {
@@ -139,7 +124,6 @@ intr 22345
     #[test]
     fn ignores_non_cpu_lines() {
         let stat = parse_proc_stat(SAMPLE_1);
-        // intr/ctxt/btime must not be mistaken for cpuN lines.
         assert_eq!(stat.per_core.len(), 2);
     }
 

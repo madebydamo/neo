@@ -23,12 +23,10 @@ pub fn unit_name_valid(unit: &str) -> bool {
     ident(unit, 1, 256, |x| x != '-' && c(x), c)
 }
 
-/// Safe as a path segment.
 fn safe_id(id: &str) -> bool {
     ident(id, 1, 200, word_char, word_char)
 }
 
-/// Background op ids under the ops dir: `activation_*`, `update_*`, `genswitch_*`, `repair_*`.
 pub fn op_id_ok(id: &str) -> bool {
     safe_id(id) && OperationKind::from_id(id).is_some()
 }
@@ -46,7 +44,6 @@ pub fn generation_ok(n: u64) -> bool {
     n > 0 && n < 1_000_000
 }
 
-/// Local unix username for sudo -u (OAuth runAs).
 pub fn run_as_ok(name: &str) -> bool {
     ident(
         name,
@@ -57,7 +54,6 @@ pub fn run_as_ok(name: &str) -> bool {
     )
 }
 
-/// Provider / catalog ids (`xai`, `openai-codex`).
 pub fn provider_id_ok(id: &str) -> bool {
     ident(
         id,
@@ -78,7 +74,6 @@ pub fn option_name_ok(name: &str) -> bool {
     ident(name, 1, 128, c, c)
 }
 
-/// Env var names passed through ui.oauth.env.
 pub fn oauth_env_key_ok(name: &str) -> bool {
     ident(
         name,
@@ -89,14 +84,11 @@ pub fn oauth_env_key_ok(name: &str) -> bool {
     )
 }
 
-/// settings.toml `[services.<name>]` keys.
 pub fn service_name_ok(name: &str) -> bool {
     name != "service" && ident(name, 1, 128, word_char, word_char)
 }
 
-/// A path segment that passed [`service_name_ok`]. As a route parameter an
-/// invalid name never reaches the handler: Rocket answers 422 (the UI only
-/// ever sends names it got from the server, so nothing swaps on that).
+/// As a route parameter an invalid name never reaches the handler: Rocket answers 422.
 #[derive(Debug, Clone, Copy)]
 pub struct ServiceName<'r>(&'r str);
 
@@ -130,7 +122,6 @@ impl<'r> rocket::request::FromParam<'r> for ServiceName<'r> {
     }
 }
 
-/// Settings sections stored under `[core]`: the aggregate `core` pane and its keys.
 pub const CORE_NESTED_SECTIONS: &[&str] = &[
     "ssh",
     "volumes",
@@ -143,10 +134,8 @@ pub const CORE_NESTED_SECTIONS: &[&str] = &[
     "core",
 ];
 
-/// Top-level settings tables besides `services` and `core`, each with its own pane.
 pub const TOP_SECTIONS: &[&str] = &["neo-cli", "disko", "access"];
 
-/// Known core / top-level settings section names accepted by save-core.
 pub fn core_section_ok(section: &str) -> bool {
     CORE_NESTED_SECTIONS.contains(&section) || TOP_SECTIONS.contains(&section)
 }

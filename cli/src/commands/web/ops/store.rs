@@ -1,5 +1,4 @@
-//! Shared on-disk operation store (JSON state + log files under the ops dir).
-//! Used by activation, update, genswitch, and nix-store repair jobs.
+//! On-disk operation store (JSON state + log files under the ops dir).
 
 use std::fs;
 use std::time::SystemTime;
@@ -9,11 +8,9 @@ use crate::utils::locks::{Holder, LockManager};
 pub use crate::utils::ops::{append_log, log_path, state_path};
 use crate::utils::ops::{operations_dir, OpState, OpStatus, OperationKind};
 
-/// How long a web-triggered op may stay in phase `triggered` before the child
-/// process has taken its lock (systemd-run handoff + short lock wait).
+/// How long a web-triggered op may stay `triggered` before its child takes the lock.
 const TRIGGER_GRACE_SECS: u64 = 120;
 
-/// Write op state (no branch / start time / extra fields).
 pub fn write_state(id: &str, status: OpStatus, phase: &str, err: Option<&str>) {
     OpState {
         error: err,
@@ -22,7 +19,6 @@ pub fn write_state(id: &str, status: OpStatus, phase: &str, err: Option<&str>) {
     .write();
 }
 
-/// True when a live lock holder still owns this op (or the web trigger grace applies).
 fn op_still_running(
     id: &str,
     kind: OperationKind,
@@ -50,7 +46,6 @@ fn op_still_running(
     false
 }
 
-/// Mark an in-progress op finished as failed when its process is gone.
 fn mark_op_aborted(id: &str, last_phase: &str) {
     let existing = fs::read_to_string(state_path(id))
         .ok()
@@ -84,7 +79,6 @@ fn mark_op_aborted(id: &str, last_phase: &str) {
     );
 }
 
-/// An op whose state file says `in_progress`.
 struct RunningOp {
     id: String,
     kind: OperationKind,
@@ -92,7 +86,6 @@ struct RunningOp {
     mtime: u64,
 }
 
-/// Every op with `status = in_progress`, whatever its process is doing.
 fn in_progress_ops() -> Vec<RunningOp> {
     let Ok(rd) = fs::read_dir(operations_dir()) else {
         return Vec::new();

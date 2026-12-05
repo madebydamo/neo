@@ -1,7 +1,4 @@
-//! JSON shape sent to the browser by `GET /resources/snapshot`. Kept as raw
-//! numbers (bytes, percents, ticks) rather than pre-formatted strings —
-//! formatting (units, thresholds, colors) is the client's job so it can
-//! re-render without a round trip on things like a sort-column change.
+//! `GET /resources/snapshot` JSON: raw numbers, the client formats them.
 
 use serde::Serialize;
 
@@ -14,14 +11,10 @@ pub struct CpuSnapshot {
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct MemSnapshot {
     pub total_bytes: u64,
-    /// Everything else: total - free - cache/buffers - arc (floored at 0).
+    /// total - free - cache - arc.
     pub used_bytes: u64,
-    /// Reclaimable page cache + buffers (not ARC — ARC is its own segment
-    /// below, that's the whole point of splitting this out for ZFS hosts).
     pub cache_bytes: u64,
-    /// `None` when `/proc/spl/kstat/zfs/arcstats` isn't present (no ZFS / ARC
-    /// stats not exposed) — the client hides the segment entirely rather
-    /// than showing a misleading 0.
+    /// `None` without ZFS: the client hides the segment instead of showing 0.
     pub arc_bytes: Option<u64>,
     pub free_bytes: u64,
     pub swap_total_bytes: u64,
@@ -53,14 +46,11 @@ pub struct ProcSnapshot {
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Snapshot {
     pub uptime_secs: u64,
-    /// 1/5/15-minute load averages, straight from `/proc/loadavg`.
     pub load: [f32; 3],
     pub cpu: CpuSnapshot,
     pub mem: MemSnapshot,
     pub disks: Vec<DiskSnapshot>,
     pub net: NetSnapshot,
-    /// Union of the top-N by CPU and top-N by memory (see the sampler); the
-    /// client sorts/truncates this client-side so switching the sort column
-    /// doesn't need another request.
+    /// Top N by CPU and by memory; the client sorts.
     pub procs: Vec<ProcSnapshot>,
 }

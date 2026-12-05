@@ -1,16 +1,11 @@
-//! Live operation monitor (activation / update / store repair / generation switch).
-//!
-//! The server only renders a mount point ([`monitor_fragment`]); `static/op_monitor.js`
-//! builds the dialog body once and keeps it in place, fed by `/ws/op/<id>`:
-//!
+//! Live operation monitor; protocol with `static/op_monitor.js` over `/ws/op/<id>`:
 //! - `{"t":"state", status, phase, steps, step, …}` whenever the op JSON changes
 //! - `{"t":"log", from, to, data, truncated?}` appended log bytes (whole lines only
 //!   until the op ends), so the client appends text instead of re-rendering it
 //! - `{"t":"reset"}` when the log file shrank (client clears and starts over)
 //! - `{"t":"end"}` once the op is terminal and the log is drained
 //!
-//! The client reconnects with `?offset=<to>` after a drop (e.g. neo-web restarting
-//! during a switch) and continues exactly where it left off.
+//! The client reconnects with `?offset=<to>` and continues where it left off.
 use crate::utils::ops::OpStatus;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -23,13 +18,11 @@ use super::store::state_path;
 use crate::commands::web::util::{alert_html, escape_attr, op_id_ok, AlertKind};
 use crate::utils::ops::OperationKind;
 
-/// Most bytes sent per log message.
 const MAX_CHUNK: usize = 256 * 1024;
-/// On a fresh connect (offset 0) only the last part of a huge log is sent.
+/// A fresh connect gets only this much of a huge log.
 const INITIAL_TAIL: u64 = 512 * 1024;
 
-/// Mount point for the live monitor. `note` is an optional notice shown above the
-/// progress (e.g. "the web UI may restart").
+/// `note`: a notice above the progress.
 pub fn monitor_fragment(id: &str, note: Option<&str>) -> String {
     let Some(kind) = OperationKind::from_id(id).filter(|_| op_id_ok(id)) else {
         return alert_html(AlertKind::Error, &format!("invalid operation id: {id}"));
@@ -49,8 +42,7 @@ fn str_field<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(|s| s.as_str()).unwrap_or("")
 }
 
-/// Raw op JSON (for change detection) plus the client `state` message.
-/// `None` when the op has no state file (garbage-collected or never started).
+/// Raw op JSON (change detection) and the `state` message; `None` without a state file.
 pub fn read_state_message(id: &str) -> Option<(String, Value)> {
     let kind = OperationKind::from_id(id)?;
     let raw = fs::read_to_string(state_path(id)).ok()?;
@@ -84,11 +76,9 @@ fn state_message(kind: OperationKind, id: &str, v: &Value) -> Value {
     })
 }
 
-/// Read position in an op log; yields `log` / `reset` messages.
 pub struct LogCursor {
     offset: u64,
     fresh: bool,
-    /// Next `log` message starts mid-file (older output was skipped).
     truncated: bool,
 }
 
@@ -101,8 +91,7 @@ impl LogCursor {
         }
     }
 
-    /// New log bytes since the last call. Only whole lines unless `flush` (op ended),
-    /// so a line is never split across messages while it is still being written.
+    /// Whole lines only unless `flush` (op ended): a line still being written is never split.
     pub fn read(&mut self, path: &Path, flush: bool) -> Vec<Value> {
         let mut out = Vec::new();
         let Ok(mut f) = fs::File::open(path) else {
@@ -110,7 +99,6 @@ impl LogCursor {
         };
         let len = f.metadata().map(|m| m.len()).unwrap_or(0);
         if len < self.offset {
-            // Truncated / replaced: start over.
             self.offset = 0;
             self.fresh = true;
             out.push(json!({ "t": "reset" }));
@@ -118,7 +106,6 @@ impl LogCursor {
         if self.fresh {
             self.fresh = false;
             if len > INITIAL_TAIL {
-                // Skip ahead to the first full line of the tail.
                 let mut pos = len - INITIAL_TAIL;
                 if f.seek(SeekFrom::Start(pos)).is_ok() {
                     let mut probe = vec![0u8; 64 * 1024];
@@ -147,7 +134,6 @@ impl LogCursor {
             if !flush || n == MAX_CHUNK {
                 match buf.iter().rposition(|&b| b == b'\n') {
                     Some(i) => end = i + 1,
-                    // No complete line yet: wait (unless a single line fills a chunk).
                     None if n < MAX_CHUNK => break,
                     None => {}
                 }

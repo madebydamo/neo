@@ -1,29 +1,19 @@
-//! Per-process sampling: `/proc/<pid>/stat` (cpu ticks), `/status` (RSS),
-//! `/cmdline` (display name). CPU% needs a delta between two samples of the
-//! same process (keyed by pid *and* starttime, since pids get reused), which
-//! the sampler owns; this module only does parsing + the one-shot `/proc`
-//! walk.
+//! Per-process `/proc/<pid>/{stat,status,cmdline}`.
 
 use std::fs;
 use std::path::Path;
 
-/// Fields pulled from `/proc/<pid>/stat` needed for CPU% and display.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PidStat {
     pub pid: u32,
-    /// Command name from the parenthesized field (kernel-truncated to 15 chars).
     pub comm: String,
-    /// Ticks (user+sys) attributed to this process since boot.
+    /// user + sys ticks since boot.
     pub cpu_ticks: u64,
-    /// Start time in ticks since boot — combined with `pid`, uniquely
-    /// identifies a process across pid reuse.
+    /// With `pid`, identifies a process across pid reuse.
     pub starttime: u64,
 }
 
-/// Parse one `/proc/<pid>/stat` file's contents. The `comm` field is
-/// parenthesized and may itself contain spaces or parentheses (process names
-/// are attacker/user controlled), so this looks for the *last* `)` rather
-/// than splitting naively on whitespace.
+/// `comm` may contain spaces and parentheses (user controlled): split at the last `)`.
 pub fn parse_pid_stat(input: &str) -> Option<PidStat> {
     let line = input.lines().next()?;
     let open = line.find('(')?;
@@ -35,8 +25,7 @@ pub fn parse_pid_stat(input: &str) -> Option<PidStat> {
     let comm = line[open + 1..close].to_string();
     let rest = line[close + 1..].trim_start();
     let fields: Vec<&str> = rest.split_whitespace().collect();
-    // field indices below are 0-based into `fields`, which starts at stat
-    // field 3 (state) — see the `proc(5)` man page's `stat` table.
+    // `fields` starts at stat field 3 (state), see proc(5).
     let utime: u64 = fields.get(11)?.parse().ok()?;
     let stime: u64 = fields.get(12)?.parse().ok()?;
     let starttime: u64 = fields.get(19)?.parse().ok()?;
@@ -48,8 +37,6 @@ pub fn parse_pid_stat(input: &str) -> Option<PidStat> {
     })
 }
 
-/// Parse `VmRSS` (kB) out of `/proc/<pid>/status`; `None` if absent (process
-/// exited between listing and reading, or a kernel without the field).
 pub fn parse_status_vmrss_kb(input: &str) -> Option<u64> {
     for line in input.lines() {
         if let Some(rest) = line.strip_prefix("VmRSS:") {
@@ -59,9 +46,7 @@ pub fn parse_status_vmrss_kb(input: &str) -> Option<u64> {
     None
 }
 
-/// Build a display name from `/proc/<pid>/cmdline` bytes (NUL-separated
-/// argv), falling back to `[comm]` for kernel threads / zombies with no
-/// cmdline (matches `ps`'s bracket convention).
+/// argv, or `[comm]` for kernel threads like `ps`.
 pub fn display_name(cmdline_raw: &str, comm: &str) -> String {
     let joined = cmdline_raw
         .split('\0')
@@ -75,8 +60,6 @@ pub fn display_name(cmdline_raw: &str, comm: &str) -> String {
     }
 }
 
-/// One process, freshly read from `/proc` (cpu%/mem not yet computed —
-/// that's the sampler's job once it has a previous sample to diff against).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProcRaw {
     pub pid: u32,
@@ -86,11 +69,7 @@ pub struct ProcRaw {
     pub rss_bytes: u64,
 }
 
-/// List every readable process under `proc_dir` (normally `/proc`). Processes
-/// that vanish mid-read (exited between `read_dir` and the per-pid reads) are
-/// silently skipped — this always returns "whatever was readable just now",
-/// never an error, matching the rest of the status code's "never fails the
-/// page" convention.
+/// Processes that exit mid-read are skipped.
 pub fn read_all_processes(proc_dir: &Path) -> Vec<ProcRaw> {
     let Ok(entries) = fs::read_dir(proc_dir) else {
         return Vec::new();

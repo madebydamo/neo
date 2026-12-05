@@ -1,4 +1,3 @@
-//! Activation-branch lookups and settings.toml-at-rev helpers.
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -7,7 +6,6 @@ use toml_edit::DocumentMut;
 use super::super::types::ServicesAtRev;
 use super::plumbing::git_stdout;
 
-/// Commit id → `activation_*` branch names pointing at it.
 pub fn activation_tips(dir: &Path) -> HashMap<String, Vec<String>> {
     let mut tips: HashMap<String, Vec<String>> = HashMap::new();
     if let Ok(raw) = git_stdout(
@@ -29,7 +27,6 @@ pub fn activation_tips(dir: &Path) -> HashMap<String, Vec<String>> {
     tips
 }
 
-/// Resolve a safe-looking rev to a full commit id via shell git.
 pub fn resolve_rev(dir: &Path, rev: &str) -> Result<String, String> {
     let out = git_stdout(
         dir,
@@ -42,7 +39,6 @@ pub fn resolve_rev(dir: &Path, rev: &str) -> Result<String, String> {
     Ok(id)
 }
 
-/// Parse enabled/disabled services from `settings.toml` at `rev`.
 pub fn enabled_services_at_rev(dir: &Path, rev: &str) -> Result<ServicesAtRev, String> {
     resolve_rev(dir, rev)?;
     let raw = git_stdout(dir, &["show", &format!("{}:settings.toml", rev)])?;
@@ -74,7 +70,6 @@ pub fn enabled_services_at_rev(dir: &Path, rev: &str) -> Result<ServicesAtRev, S
     })
 }
 
-/// Prefer an activation branch name that points at `rev` (full or short sha).
 pub fn activation_branch_for_rev(dir: &Path, rev: &str) -> Result<Option<String>, String> {
     let full = resolve_rev(dir, rev)?;
     Ok(activation_tips(dir)

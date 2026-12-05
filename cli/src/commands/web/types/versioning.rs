@@ -1,6 +1,5 @@
 use serde::Serialize;
 
-/// Enabled / disabled services in `settings.toml` at one revision.
 #[derive(Serialize, Clone, Debug)]
 pub struct ServicesAtRev {
     pub rev: String,

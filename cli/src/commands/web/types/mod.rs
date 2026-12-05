@@ -1,4 +1,3 @@
-//! Domain types for the web UI (config, schema, services grid, versioning, option panes).
 mod app_config;
 mod eval_error;
 mod pane;

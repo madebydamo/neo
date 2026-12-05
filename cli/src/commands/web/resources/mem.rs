@@ -1,12 +1,6 @@
-//! `/proc/meminfo` + ZFS ARC (`/proc/spl/kstat/zfs/arcstats`) parsing.
-//!
-//! ARC is parsed separately from meminfo because it is the whole reason this
-//! panel breaks memory into segments: ZFS happily grows the ARC to use most
-//! of "free" RAM, so a naive `total - free` reads as almost-full even when
-//! the ARC would shrink instantly under pressure. Showing it as its own
-//! segment (not lumped into "used") is the point.
+//! `/proc/meminfo` + ZFS ARC. The ARC grows into "free" RAM and shrinks under
+//! pressure, so it is its own segment instead of reading as used.
 
-/// Kilobyte fields from `/proc/meminfo` needed for a used/cache/free breakdown.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MemInfo {
     pub total_kb: u64,
@@ -18,9 +12,7 @@ pub struct MemInfo {
     pub swap_free_kb: u64,
 }
 
-/// Parse `/proc/meminfo` contents. Unknown/missing fields default to 0 so a
-/// kernel without some optional counter still renders (just with that bucket
-/// at zero) rather than failing the panel.
+/// Missing fields stay 0.
 pub fn parse_meminfo(input: &str) -> MemInfo {
     let mut m = MemInfo::default();
     for line in input.lines() {
@@ -49,10 +41,7 @@ pub fn parse_meminfo(input: &str) -> MemInfo {
     m
 }
 
-/// Parse the ARC "current size" (bytes) out of `arcstats`. Format is
-/// `<name> <type> <value>` per line, e.g. `size 4 17179869184`. Returns
-/// `None` when the file is absent/unreadable/unparsable (no ZFS, or ARC
-/// stats not exposed) — callers treat that as "no ARC to show", not an error.
+/// `size 4 17179869184` line of `arcstats`; `None` without ZFS.
 pub fn parse_arcstats(input: &str) -> Option<u64> {
     for line in input.lines() {
         let mut it = line.split_whitespace();

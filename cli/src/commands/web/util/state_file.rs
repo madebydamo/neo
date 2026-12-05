@@ -1,4 +1,3 @@
-//! JSON state files under neo-web's state directory (proposals, version notes).
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -10,7 +9,6 @@ pub fn load_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_str(&text).ok()
 }
 
-/// Replace `path` with `body` in one step (temp file + rename).
 pub fn write_atomic(path: &Path, body: &str, mode: u32) -> Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
