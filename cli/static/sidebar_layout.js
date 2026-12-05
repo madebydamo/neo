@@ -25,6 +25,7 @@
 })(typeof window !== 'undefined' ? window : null, function (NeoUtil) {
   'use strict';
 
+  var h = NeoUtil.h;
   var STORAGE_KEY = 'neo-sidebar-layout-v1';
   var GROUP_PREFIX = 'group:';
 
@@ -288,22 +289,14 @@
     return { map: map, order: order };
   }
 
-  function el(tag, cls, attrs) {
-    var e = doc.createElement(tag);
-    if (cls) e.className = cls;
-    if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
-    return e;
-  }
-
   /** Small preview of a service for the folder tile: its icon, else its initials. */
   function miniIcon(svc) {
-    var cell = el('span', 'neo-group-mini');
+    var cell = h('span', { class: 'neo-group-mini' });
     var img = svc.querySelector('img');
     if (img && img.getAttribute('src') && img.style.display !== 'none') {
-      var m = el('img', '', { src: img.getAttribute('src'), alt: '', draggable: 'false' });
-      cell.appendChild(m);
+      cell.appendChild(h('img', { attrs: { src: img.getAttribute('src'), alt: '', draggable: 'false' } }));
     } else {
-      var badge = svc.querySelector('.font-mono');
+      var badge = svc.querySelector('.svc-initials');
       cell.textContent = badge ? badge.textContent.trim().slice(0, 2) : '•';
     }
     return cell;
@@ -311,31 +304,32 @@
 
   function groupEl(group, svcs) {
     var present = group.items.filter(function (n) { return svcs[n]; });
-    var wrap = el('div', 'neo-group', { 'data-group-id': group.id, 'data-open': group.open ? 'true' : 'false' });
-    var tile = el('button', 'nav-btn neo-group-tile w-12 h-11 rounded-xl flex-shrink-0 flex items-center justify-center', {
-      type: 'button',
-      'data-node-id': group.id,
-      title: group.name + ' (' + present.length + '). Right-click to rename or ungroup.',
-      'aria-expanded': group.open ? 'true' : 'false',
-      'aria-label': group.name,
+    var wrap = h('div', { class: 'neo-group', attrs: { 'data-group-id': group.id, 'data-open': group.open ? 'true' : 'false' } });
+    var tile = h('button', {
+      class: 'nav-btn neo-group-tile w-12 h-11 rounded-xl flex-shrink-0 flex items-center justify-center',
+      attrs: {
+        type: 'button',
+        'data-node-id': group.id,
+        title: group.name + ' (' + present.length + '). Right-click to rename or ungroup.',
+        'aria-expanded': group.open ? 'true' : 'false',
+        'aria-label': group.name,
+      },
     });
-    var grid = el('span', 'neo-group-grid');
+    var grid = h('span', { class: 'neo-group-grid' });
     present.slice(0, 4).forEach(function (n) { grid.appendChild(miniIcon(svcs[n])); });
     tile.appendChild(grid);
     // Wide sidebar only (sidebar_size.js): name, count and an open/closed chevron.
-    var name = el('span', 'neo-group-name');
-    name.textContent = group.name;
-    tile.appendChild(name);
-    var count = el('span', 'neo-group-count');
-    count.textContent = String(present.length);
-    tile.appendChild(count);
-    tile.appendChild(el('span', 'neo-group-chevron', { 'aria-hidden': 'true' }));
+    tile.appendChild(h('span', { class: 'neo-group-name', text: group.name }));
+    tile.appendChild(h('span', { class: 'neo-group-count', text: String(present.length) }));
+    tile.appendChild(h('span', { class: 'neo-group-chevron', attrs: { 'aria-hidden': 'true' } }));
     wrap.appendChild(tile);
 
-    var items = el('div', 'neo-group-items');
-    var label = el('button', 'neo-group-label', { type: 'button', title: 'Rename or ungroup "' + group.name + '"' });
-    label.textContent = group.name;
-    items.appendChild(label);
+    var items = h('div', { class: 'neo-group-items' });
+    items.appendChild(h('button', {
+      class: 'neo-group-label',
+      text: group.name,
+      attrs: { type: 'button', title: 'Rename or ungroup "' + group.name + '"' },
+    }));
     present.forEach(function (n) { items.appendChild(svcs[n]); });
     wrap.appendChild(items);
     return wrap;
@@ -476,7 +470,7 @@
 
   function showLine(rect, edge) {
     if (!indicator) {
-      indicator = el('div', 'neo-drop-line');
+      indicator = h('div', { class: 'neo-drop-line' });
       doc.body.appendChild(indicator);
     }
     indicator.style.display = 'block';

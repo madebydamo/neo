@@ -441,28 +441,17 @@
     var probe = data.storeUrl && win.fetch ? data.storeUrl.replace(/\/*$/, '/') : '';
     if (probe && !data.tunnelDown) {
       var done = false;
-      var timer = win.setTimeout(function () {
-        if (!done) {
-          done = true;
-          auto.browser = false;
-          render();
-        }
-      }, 8000);
+      var settle = function (ok) {
+        if (done) return;
+        done = true;
+        win.clearTimeout(timer);
+        auto.browser = ok;
+        render();
+      };
+      var timer = win.setTimeout(function () { settle(false); }, 8000);
       win.fetch(probe, { mode: 'no-cors', cache: 'no-store', credentials: 'omit' }).then(
-        function () {
-          if (done) return;
-          done = true;
-          win.clearTimeout(timer);
-          auto.browser = true;
-          render();
-        },
-        function () {
-          if (done) return;
-          done = true;
-          win.clearTimeout(timer);
-          auto.browser = false;
-          render();
-        },
+        function () { settle(true); },
+        function () { settle(false); },
       );
     } else {
       auto.browser = !data.tunnelDown;

@@ -4,9 +4,8 @@
 // source + target). Runs under `just test-widgets` with a tiny fake DOM.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('path');
 
-const NeoNavProgress = require(path.join(__dirname, '../../../../static/nav_progress.js'));
+const NeoNavProgress = require('./nav_progress.js');
 
 function fakeEl(id, attrs) {
   const a = Object.assign({}, attrs || {});

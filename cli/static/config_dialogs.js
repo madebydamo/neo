@@ -3,108 +3,108 @@
 // upload, the changes modal from the action bar, live unit logs, the option helper
 // form. Runs after their markup is parsed.
 
-/**
- * Download working-tree settings.toml without navigating this document.
- * A plain <a href="/settings/download"> would replace the page when this UI
- * is embedded in the navigator iframe (or when the attachment is blocked).
- */
-function neoDownloadSettingsToml() {
-  var status = document.getElementById('settings-toml-status');
-  fetch('/settings/download')
-    .then(function (res) {
-      if (!res.ok) {
-        throw new Error(res.status === 404 ? 'settings.toml not found' : 'Download failed');
-      }
-      return res.blob();
-    })
-    .then(function (blob) {
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = 'settings.toml';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function () {
-        URL.revokeObjectURL(url);
-      }, 1000);
-    })
-    .catch(function (err) {
-      neoToast('Download failed: ' + err, 'error');
-      if (status) {
-        status.innerHTML = '<div class="alert alert-error text-sm">Download failed</div>';
-      }
-    });
-}
-
-/**
- * Replace working-tree settings.toml from a file input (Settings tab).
- * @param {HTMLInputElement} input
- */
-function neoUploadSettingsToml(input) {
-  var file = input.files && input.files[0];
-  input.value = '';
-  if (!file) return;
-  NeoUtil.confirm(
-    'Replace working-tree settings.toml with "' +
-      file.name +
-      '"? Review pending changes and apply to activate.',
-    { okLabel: 'Replace' }
-  ).then(function (ok) {
-    if (ok) uploadSettingsToml(file);
-  });
-}
-
-function uploadSettingsToml(file) {
-  var status = document.getElementById('settings-toml-status');
-  file
-    .text()
-    .then(function (text) {
-      return fetch('/settings/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        body: text,
-      });
-    })
-    .then(function (res) {
-      // 409: refused by an operation lock (toast, nothing to show in the card).
-      if (res.status === 409 && window.NeoLocks) {
-        return window.NeoLocks.handleFetch(res).then(function () {
-          return null;
-        });
-      }
-      return res.text();
-    })
-    .then(function (html) {
-      if (html != null && status) status.innerHTML = html;
-    })
-    .catch(function (err) {
-      neoToast('Upload failed: ' + err, 'error');
-      if (status) {
-        status.innerHTML = '<div class="alert alert-error text-sm">Upload failed</div>';
-      }
-    });
-}
-
-// The settings.toml card is swapped in with the Settings tab: delegate.
-document.addEventListener('click', function (e) {
-  if (e.target.closest && e.target.closest('[data-neo-settings-download]')) neoDownloadSettingsToml();
-});
-document.addEventListener('change', function (e) {
-  if (e.target.matches && e.target.matches('input[data-neo-settings-upload]')) neoUploadSettingsToml(e.target);
-});
-
-// Action bar (pushed over the WS): [data-neo-changes-open="<url>"] opens the
-// changes modal titled data-neo-changes-title (plus data-neo-changes-time, faint)
-// and loads the URL into it.
-document.addEventListener('click', function (e) {
-  var b = e.target.closest && e.target.closest('[data-neo-changes-open]');
-  if (!b || !document.getElementById('changes-modal')) return;
-  NeoOpMonitor.openChanges(b.getAttribute('data-neo-changes-title') || '', undefined, b.getAttribute('data-neo-changes-time'));
-  htmx.ajax('GET', b.getAttribute('data-neo-changes-open'), { target: '#changes-body', swap: 'innerHTML' });
-});
-
 (function () {
+  function showFailure(msg) {
+    var status = document.getElementById('settings-toml-status');
+    if (status) status.innerHTML = '<div class="alert alert-error text-sm">' + msg + '</div>';
+  }
+
+  /**
+   * Download working-tree settings.toml without navigating this document.
+   * A plain <a href="/settings/download"> would replace the page when this UI
+   * is embedded in the navigator iframe (or when the attachment is blocked).
+   */
+  function downloadSettingsToml() {
+    fetch('/settings/download')
+      .then(function (res) {
+        if (!res.ok) {
+          throw new Error(res.status === 404 ? 'settings.toml not found' : 'Download failed');
+        }
+        return res.blob();
+      })
+      .then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'settings.toml';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 1000);
+      })
+      .catch(function (err) {
+        neoToast('Download failed: ' + err, 'error');
+        showFailure('Download failed');
+      });
+  }
+
+  /**
+   * Replace working-tree settings.toml from a file input (Settings tab).
+   * @param {HTMLInputElement} input
+   */
+  function confirmUpload(input) {
+    var file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    NeoUtil.confirm(
+      'Replace working-tree settings.toml with "' +
+        file.name +
+        '"? Review pending changes and apply to activate.',
+      { okLabel: 'Replace' }
+    ).then(function (ok) {
+      if (ok) uploadSettingsToml(file);
+    });
+  }
+
+  function uploadSettingsToml(file) {
+    var status = document.getElementById('settings-toml-status');
+    file
+      .text()
+      .then(function (text) {
+        return fetch('/settings/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          body: text,
+        });
+      })
+      .then(function (res) {
+        // 409: refused by an operation lock (toast, nothing to show in the card).
+        if (res.status === 409 && window.NeoLocks) {
+          return window.NeoLocks.handleFetch(res).then(function () {
+            return null;
+          });
+        }
+        return res.text();
+      })
+      .then(function (html) {
+        if (html != null && status) status.innerHTML = html;
+      })
+      .catch(function (err) {
+        neoToast('Upload failed: ' + err, 'error');
+        showFailure('Upload failed');
+      });
+  }
+
+  // The settings.toml card is swapped in with the Settings tab: delegate.
+  document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-neo-settings-download]')) downloadSettingsToml();
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target.matches && e.target.matches('input[data-neo-settings-upload]')) confirmUpload(e.target);
+  });
+
+  // Action bar (pushed over the WS): [data-neo-changes-open="<url>"] opens the
+  // changes modal titled data-neo-changes-title (plus data-neo-changes-time, faint)
+  // and loads the URL into it.
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-neo-changes-open]');
+    if (!b || !document.getElementById('changes-modal')) return;
+    NeoOpMonitor.openChanges(b.getAttribute('data-neo-changes-title') || '', undefined, b.getAttribute('data-neo-changes-time'));
+    htmx.ajax('GET', b.getAttribute('data-neo-changes-open'), { target: '#changes-body', swap: 'innerHTML' });
+  });
+
   // Live unit logs (SSE from /sse/logs/<unit>). The output panel is the same
   // logPane activation and update use, including Latest when follow is paused.
   var currentLogSource = null;
@@ -127,7 +127,7 @@ document.addEventListener('click', function (e) {
     return unitLogsPane;
   }
 
-  window.openUnitLogs = function (unit) {
+  function openUnitLogs(unit) {
     var dlg = document.getElementById('logs-dialog');
     var nameEl = document.getElementById('log-unit');
     var pane = ensureUnitLogsPane();
@@ -149,7 +149,7 @@ document.addEventListener('click', function (e) {
       pane.append('[live connection hiccup; may resume]\n');
     };
     dlg.dataset.unit = unit;
-  };
+  }
   function stopUnitLogs() {
     if (!currentLogSource) return;
     var prev = currentLogSource;
@@ -166,7 +166,7 @@ document.addEventListener('click', function (e) {
   // Unit controls (swapped in and pushed over the WS): [data-neo-unit-logs="<unit>"].
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-neo-unit-logs]');
-    if (b) window.openUnitLogs(b.getAttribute('data-neo-unit-logs'));
+    if (b) openUnitLogs(b.getAttribute('data-neo-unit-logs'));
   });
 
   // Option helper form dialog (password/hash generators etc.)
@@ -232,7 +232,7 @@ document.addEventListener('click', function (e) {
         }
       }
       var cb = helperDialogOnApply;
-      closeHelperDialog();
+      dlg.close();
       if (typeof cb === 'function') cb(inputs);
       return false;
     };
@@ -240,17 +240,10 @@ document.addEventListener('click', function (e) {
     var first = fields.querySelector('input, select');
     if (first) setTimeout(function () { first.focus(); }, 50);
   };
-  function closeHelperDialog() {
-    var dlg = document.getElementById('helper-dialog');
-    var fields = document.getElementById('helper-dialog-fields');
-    helperDialogOnApply = null;
-    if (fields) fields.innerHTML = '';
-    if (dlg) dlg.close();
-  }
   var hd = document.getElementById('helper-dialog');
   if (hd) {
     var cancel = hd.querySelector('[data-neo-helper-cancel]');
-    if (cancel) cancel.addEventListener('click', closeHelperDialog);
+    if (cancel) cancel.addEventListener('click', function () { hd.close(); });
     // openHelperDialog sets the real handler; never navigate before that.
     var hform = document.getElementById('helper-dialog-form');
     if (hform) hform.addEventListener('submit', function (ev) { ev.preventDefault(); });
