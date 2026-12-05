@@ -20,7 +20,7 @@
     ...
   }: let
     cfg = config.neo.services.monitoring;
-    tokenSet = cfg.ingestToken != null && cfg.ingestToken != "";
+    tokenSet = lib.neo.isSet cfg.ingestToken;
     authOn = cfg.auth.enabled && config.neo.services.tinyauth.enabled;
     check = lib.neo.secrets.swagSnippet config "monitoring-ingest" ''
       if ($http_authorization != "Bearer ${cfg.ingestToken}") {
@@ -41,6 +41,17 @@
       }}
       }
     '';
+    davLocation = regex: alias: maxBody: createPath: ''
+      location ~ "${regex}" {
+        ${guard}
+        limit_except PUT DELETE {
+          deny all;
+        }
+        client_max_body_size ${maxBody};
+        alias ${alias};
+        dav_methods PUT DELETE;${lib.optionalString createPath "\n  create_full_put_path on;"}
+        dav_access user:rw group:r all:r;
+      }'';
   in {
     config.neo.core.secrets.templates = lib.mkIf (cfg.enabled && tokenSet) check.templates;
 
@@ -66,40 +77,12 @@
         # App dashboards from other machines' agents: PUT/DELETE
         # <source>/<uid>.json into apps/ (WebDAV), which Grafana provisions.
         # Quoted: an unquoted `{` in the regex would end the location.
-        location ~ "^/ingest/dashboards/(?<neo_src>[a-z0-9][a-z0-9-]{0,62})/(?<neo_dash>app-[a-z0-9-]{1,36}\.json)$" {
-          ${guard}
-          limit_except PUT DELETE {
-            deny all;
-          }
-          client_max_body_size 8m;
-          alias /neo-app-dashboards/$neo_src/$neo_dash;
-          dav_methods PUT DELETE;
-          create_full_put_path on;
-          dav_access user:rw group:r all:r;
-        }
+        ${davLocation ''^/ingest/dashboards/(?<neo_src>[a-z0-9][a-z0-9-]{0,62})/(?<neo_dash>app-[a-z0-9-]{1,36}\.json)$'' "/neo-app-dashboards/$neo_src/$neo_dash" "8m" true}
         # App alert rules from other machines' agents: one JSON file per source.
-        location ~ "^/ingest/alerts/(?<neo_alert_src>[a-z0-9][a-z0-9-]{0,62})\.json$" {
-          ${guard}
-          limit_except PUT DELETE {
-            deny all;
-          }
-          client_max_body_size 4m;
-          alias /neo-app-alerts/$neo_alert_src.json;
-          dav_methods PUT DELETE;
-          dav_access user:rw group:r all:r;
-        }
+        ${davLocation ''^/ingest/alerts/(?<neo_alert_src>[a-z0-9][a-z0-9-]{0,62})\.json$'' "/neo-app-alerts/$neo_alert_src.json" "4m" false}
         # What each agent reports about itself: its host label and the
         # addresses it checks (agents/<source>.json, monitoring/default.nix).
-        location ~ "^/ingest/agents/(?<neo_agent_src>[a-z0-9][a-z0-9-]{0,62})\.json$" {
-          ${guard}
-          limit_except PUT DELETE {
-            deny all;
-          }
-          client_max_body_size 1m;
-          alias /neo-agents/$neo_agent_src.json;
-          dav_methods PUT DELETE;
-          dav_access user:rw group:r all:r;
-        }
+        ${davLocation ''^/ingest/agents/(?<neo_agent_src>[a-z0-9][a-z0-9-]{0,62})\.json$'' "/neo-agents/$neo_agent_src.json" "1m" false}
         location /ingest/ {
           return 404;
         }
