@@ -285,7 +285,7 @@ fn sanitize_units<'a>(units: impl IntoIterator<Item = &'a String>) -> Vec<String
     let mut seen = HashSet::new();
     units
         .into_iter()
-        .filter(|u| unit_name_valid(u) && !u.starts_with('-'))
+        .filter(|u| unit_name_valid(u))
         .filter(|u| seen.insert(u.as_str()))
         .take(MAX_UNITS)
         .cloned()

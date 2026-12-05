@@ -1,9 +1,10 @@
 use crate::utils::ops::OperationKind;
 
-/// Safe identifier for systemd units, docker names, and similar path segments.
-/// ASCII alnum plus `-@._`, non-empty, max 256 chars.
+/// Systemd units, docker names and similar path segments: ASCII alnum plus `-@._`, at
+/// most 256 chars, no leading `-` (it would reach `sudo systemctl` as an option).
 pub fn unit_name_valid(unit: &str) -> bool {
     !unit.is_empty()
+        && !unit.starts_with('-')
         && unit.len() <= 256
         && unit
             .chars()
@@ -183,6 +184,15 @@ mod tests {
         assert!(op_id_ok("repair_20240101-120000"));
         assert!(!op_id_ok("genswitch_/../x"));
         assert!(!op_id_ok("nope_1"));
+    }
+
+    #[test]
+    fn unit_names_never_look_like_options() {
+        assert!(unit_name_valid("docker-immich-server.service"));
+        assert!(unit_name_valid("neo-backup@nightly.timer"));
+        assert!(!unit_name_valid("-H"));
+        assert!(!unit_name_valid("--host=x"));
+        assert!(!unit_name_valid("a b"));
     }
 
     #[test]
