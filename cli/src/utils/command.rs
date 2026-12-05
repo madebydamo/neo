@@ -278,6 +278,27 @@ pub fn git_cmd(config_path: &str, args: &[&str]) -> Result<()> {
     execute_command(Command::new("git").current_dir(config_path).args(args))
 }
 
+/// Stage `add` (files that exist) and drop `removed` from the index.
+pub fn git_stage(config_path: &str, add: &[&str], removed: &[&str]) -> Result<()> {
+    let dir = std::path::Path::new(config_path);
+    let add: Vec<&str> = add
+        .iter()
+        .copied()
+        .filter(|p| dir.join(p).exists())
+        .collect();
+    if !add.is_empty() {
+        git_cmd(
+            config_path,
+            &[&["add", "-A", "--"], add.as_slice()].concat(),
+        )?;
+    }
+    if !removed.is_empty() {
+        let rm = ["rm", "-q", "--cached", "--ignore-unmatch", "--"];
+        git_cmd(config_path, &[&rm[..], removed].concat())?;
+    }
+    Ok(())
+}
+
 /// `epoch` broken down in the host's local time zone.
 pub fn local_time(epoch: i64) -> Option<libc::tm> {
     let t = epoch as libc::time_t;

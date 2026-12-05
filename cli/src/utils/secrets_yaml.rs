@@ -332,9 +332,9 @@ pub fn parse(text: &str) -> Result<Tree> {
     Ok(tree)
 }
 
-pub fn lookup<'a>(tree: &'a Tree, path: &[String]) -> Option<&'a Node> {
+pub fn lookup<'a, S: AsRef<str>>(tree: &'a Tree, path: &[S]) -> Option<&'a Node> {
     let (first, rest) = path.split_first()?;
-    let node = tree.get(first)?;
+    let node = tree.get(first.as_ref())?;
     if rest.is_empty() {
         return Some(node);
     }
@@ -393,18 +393,19 @@ fn emit_tree(tree: &Tree, depth: usize, out: &mut String) {
 /// Canonical text for secrets.yaml.
 pub fn emit(tree: &Tree) -> String {
     let mut out = String::from(HEADER);
-    emit_tree(&prune(tree.clone()), 0, &mut out);
+    emit_tree(&prune(tree), 0, &mut out);
     out
 }
 
-fn prune(tree: Tree) -> Tree {
-    tree.into_iter()
+/// Without empty maps (what emit and sops round-trip to).
+pub fn prune(tree: &Tree) -> Tree {
+    tree.iter()
         .filter_map(|(k, n)| match n {
             Node::Map(m) => {
                 let m = prune(m);
-                (!m.is_empty()).then_some((k, Node::Map(m)))
+                (!m.is_empty()).then(|| (k.clone(), Node::Map(m)))
             }
-            leaf => Some((k, leaf)),
+            leaf => Some((k.clone(), leaf.clone())),
         })
         .collect()
 }
@@ -484,7 +485,7 @@ fn as_table_like(item: &Item) -> Option<Table> {
     }
 }
 
-fn remove_path(table: &mut Table, path: &[String]) -> Option<Item> {
+pub fn remove_path(table: &mut Table, path: &[String]) -> Option<Item> {
     let (head, rest) = path.split_first()?;
     if rest.is_empty() {
         return table.remove(head);
@@ -510,8 +511,10 @@ fn remove_path(table: &mut Table, path: &[String]) -> Option<Item> {
     removed
 }
 
-fn set_node(tree: &mut Tree, path: &[String], node: Node) {
-    let (last, parents) = path.split_last().expect("non-empty path");
+pub fn set_node(tree: &mut Tree, path: &[String], node: Node) {
+    let Some((last, parents)) = path.split_last() else {
+        return;
+    };
     let mut cur = tree;
     for k in parents {
         let entry = cur
@@ -602,7 +605,7 @@ pub fn split_into(
     out
 }
 
-fn collect_paths(tree: &Tree, prefix: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+pub fn collect_paths(tree: &Tree, prefix: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
     for (k, n) in tree {
         prefix.push(k.clone());
         match n {

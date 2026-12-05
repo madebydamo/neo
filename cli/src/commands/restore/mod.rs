@@ -18,8 +18,8 @@ use toml_edit::DocumentMut;
 
 use crate::utils::fsutil::write_private;
 use crate::utils::secrets_store::{decrypt_with_key, IDENTITY_FILE};
-use crate::utils::secrets_yaml::{self, Node, Tree};
-use crate::utils::settings::{item_at, recorded_host_key};
+use crate::utils::secrets_yaml::{self, Backend, Node};
+use crate::utils::settings::{self, item_at, recorded_host_key};
 
 pub(crate) mod local;
 pub(crate) mod remote;
@@ -154,18 +154,6 @@ pub fn restore(args: &RestoreArgs, dry_run: bool) -> Result<()> {
     }
 }
 
-pub(crate) fn leaf<'a>(tree: &'a Tree, path: &[&str]) -> Option<&'a Node> {
-    let (first, rest) = path.split_first()?;
-    let node = tree.get(*first)?;
-    if rest.is_empty() {
-        return Some(node);
-    }
-    match node {
-        Node::Map(m) => leaf(m, rest),
-        Node::Leaf(_) => None,
-    }
-}
-
 /// Inside `target` (absolute path joined below it).
 pub(crate) fn under(target: &Path, abs: &str) -> PathBuf {
     target.join(abs.trim_start_matches('/'))
@@ -191,18 +179,14 @@ pub(crate) fn access_tokens(
             }
         }
     }
-    let tree = if repo.join(secrets_yaml::SOPS_FILE).exists() {
-        Some(decrypt_with_key(&repo.join(secrets_yaml::SOPS_FILE), key)?)
-    } else if repo.join(secrets_yaml::PLAIN_FILE).exists() {
-        Some(secrets_yaml::read_plain(
-            &repo.join(secrets_yaml::PLAIN_FILE),
-        )?)
-    } else {
-        None
+    let tree = match secrets_yaml::backend_for(&repo.join(settings::FILE)) {
+        Backend::Sops(p) => Some(decrypt_with_key(&p, key)?),
+        Backend::Plain(p) => Some(secrets_yaml::read_plain(&p)?),
+        Backend::Inline => None,
     };
     if let Some(Node::Map(m)) = tree
         .as_ref()
-        .and_then(|t| leaf(t, &["core", "git", "tokens"]))
+        .and_then(|t| secrets_yaml::lookup(t, &["core", "git", "tokens"]))
     {
         for (k, n) in m {
             if let Node::Leaf(v) = n {
@@ -238,8 +222,8 @@ pub(crate) fn restore_identity(
     }
     let tree = decrypt_with_key(&escrow, key)?;
     let (Some(Node::Leaf(private)), Some(Node::Leaf(public))) = (
-        leaf(&tree, &["ssh_host_ed25519_key"]),
-        leaf(&tree, &["ssh_host_ed25519_key_pub"]),
+        secrets_yaml::lookup(&tree, &["ssh_host_ed25519_key"]),
+        secrets_yaml::lookup(&tree, &["ssh_host_ed25519_key_pub"]),
     ) else {
         bail!("{IDENTITY_FILE} does not hold ssh_host_ed25519_key(_pub)");
     };

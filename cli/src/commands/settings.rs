@@ -3,7 +3,7 @@
 //! values routed into the secrets file when the config keeps one. `neo
 //! bootstrap` uses `patch` to add a tunnel to the streamproxy edge.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use std::io::Read;
 use std::path::Path;
 use toml_edit::DocumentMut;
@@ -12,7 +12,7 @@ use super::secrets::secret_paths;
 use super::web::settings::edit::{apply_ops, PatchOp};
 use super::web::settings::toml_item_to_json;
 use crate::utils::secrets_store::Store;
-use crate::utils::secrets_yaml::{self, Backend};
+use crate::utils::secrets_yaml::Backend;
 use crate::utils::settings::{self, item_at};
 
 #[derive(clap::Subcommand, Debug)]
@@ -82,40 +82,16 @@ pub fn patch(config_path: &str, ops: &[PatchOp], nix_cmd: &str) -> Result<()> {
     };
     apply_ops(&mut doc, ops).map_err(anyhow::Error::msg)?;
     let store = Store::new(config_path);
-    match secrets_yaml::backend_for(&path) {
-        Backend::Inline => {}
-        backend => {
-            if !store.loads_secret_files() {
-                bail!(
-                    "modules/settings.nix does not load the secrets files: refresh the config first (neo update)"
-                );
-            }
-            // Set values, then the cleared ones (scope = that path), as the web UI does.
-            let patterns = secret_paths(config_path, nix_cmd)?;
-            let cleared: Vec<&Vec<String>> = ops
-                .iter()
-                .filter_map(|op| match op {
-                    PatchOp::Unset { path, secret: true } => Some(path),
-                    _ => None,
-                })
-                .collect();
-            let scopes =
-                std::iter::once(None).chain(cleared.into_iter().map(|p| Some(p.as_slice())));
-            for scope in scopes {
-                match &backend {
-                    Backend::Plain(file) => {
-                        let mut tree = secrets_yaml::read_plain(file)?;
-                        secrets_yaml::split_into(&mut doc, &mut tree, &patterns, scope);
-                        secrets_yaml::write_plain(file, &tree)?;
-                    }
-                    Backend::Sops(_) => {
-                        store
-                            .save_encrypted(&mut doc, &patterns, scope)
-                            .context("encrypted secrets")?;
-                    }
-                    Backend::Inline => {}
-                }
-            }
+    if store.backend() != Backend::Inline {
+        store.require_secret_files()?;
+        // Set values, then the cleared ones (scope = that path), as the web UI does.
+        let patterns = secret_paths(config_path, nix_cmd)?;
+        let cleared = ops.iter().filter_map(|op| match op {
+            PatchOp::Unset { path, secret: true } => Some(path.as_slice()),
+            _ => None,
+        });
+        for scope in std::iter::once(None).chain(cleared.map(Some)) {
+            store.route_secrets(&mut doc, &patterns, scope)?;
         }
     }
     settings::save(&path, &mut doc)?;

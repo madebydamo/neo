@@ -19,7 +19,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::command::{git_cmd, run_nix};
+use super::command::{git_stage, run_nix};
 use super::fsutil::TempDir;
 
 /// Verbatim copy of the files the last template provided (git-ignored).
@@ -65,25 +65,14 @@ impl Report {
 /// merged files; removed files leave the index. Side files of conflicts stay
 /// untracked for the operator.
 pub fn stage(config_path: &str, report: &Report) -> Result<()> {
-    let dir = Path::new(config_path);
     let add: Vec<&str> = report
         .written
         .iter()
         .chain(&report.merged)
         .map(String::as_str)
-        .filter(|p| dir.join(p).exists())
         .collect();
-    if !add.is_empty() {
-        let mut args = vec!["add", "-A", "--"];
-        args.extend(add);
-        git_cmd(config_path, &args)?;
-    }
-    if !report.removed.is_empty() {
-        let mut args = vec!["rm", "-q", "--cached", "--ignore-unmatch", "--"];
-        args.extend(report.removed.iter().map(String::as_str));
-        git_cmd(config_path, &args)?;
-    }
-    Ok(())
+    let removed: Vec<&str> = report.removed.iter().map(String::as_str).collect();
+    git_stage(config_path, &add, &removed)
 }
 
 /// Instantiate `template` into a scratch directory and apply it to `config_path`.

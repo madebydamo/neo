@@ -50,7 +50,7 @@ fn table<'a>(doc: &'a mut DocumentMut, path: &[&str]) -> &'a mut Table {
     let mut t = doc.as_table_mut();
     for (i, p) in path.iter().enumerate() {
         let new = !t.contains_key(p);
-        t = ensure_table(t, p).expect("ensure_table always yields a table");
+        t = ensure_table(t, p);
         if new && i + 1 < path.len() {
             t.set_implicit(true);
         }

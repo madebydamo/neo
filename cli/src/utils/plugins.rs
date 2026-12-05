@@ -171,9 +171,7 @@ pub fn plugins_are_tables(doc: &DocumentMut) -> bool {
 /// Write `core.plugins` as `[core.plugins.<id>]` tables (empty prefix left out).
 /// Entries already present keep their table, so an edited URL is a one-line change.
 pub fn write_plugins(doc: &mut DocumentMut, entries: &[PluginEntry]) {
-    let Some(core) = super::settings::ensure_table(doc.as_table_mut(), "core") else {
-        return;
-    };
+    let core = super::settings::ensure_table(doc.as_table_mut(), "core");
     if entries.is_empty() {
         core.remove("plugins");
         return;

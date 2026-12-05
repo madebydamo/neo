@@ -69,12 +69,15 @@ pub fn bool_at(doc: &DocumentMut, path: &[&str]) -> Option<bool> {
 }
 
 /// The table at `key`, created (or replacing a value that is no table) if needed.
-pub fn ensure_table<'a>(parent: &'a mut Table, key: &str) -> Option<&'a mut Table> {
+pub fn ensure_table<'a>(parent: &'a mut Table, key: &str) -> &'a mut Table {
     let item = parent.entry(key).or_insert(Item::None);
     if !item.is_table() {
         *item = Item::Table(Table::new());
     }
-    item.as_table_mut()
+    match item {
+        Item::Table(t) => t,
+        _ => unreachable!("replaced by a table above"),
+    }
 }
 
 /// `[disko] enabled`: Neo partitions the disks (instead of a layout made by hand).
@@ -175,11 +178,11 @@ mod tests {
     #[test]
     fn ensure_table_creates_and_replaces() {
         let mut doc: DocumentMut = "a = 1\n[b]\nkeep = 2\n".parse().unwrap();
-        ensure_table(doc.as_table_mut(), "a").unwrap();
+        ensure_table(doc.as_table_mut(), "a");
         assert!(doc["a"].is_table());
-        ensure_table(doc.as_table_mut(), "b").unwrap();
+        ensure_table(doc.as_table_mut(), "b");
         assert_eq!(doc["b"]["keep"].as_integer(), Some(2));
-        ensure_table(doc.as_table_mut(), "c").unwrap();
+        ensure_table(doc.as_table_mut(), "c");
         assert!(doc["c"].is_table());
     }
 
