@@ -71,7 +71,9 @@
 
     unit = eval.config.systemd.services.tailscale-split-dns;
     dnsmasq = eval.config.systemd.services.dnsmasq;
-    script = unit.script or "";
+    # The unit runs split-dns.sh (writeShellApplication); its dnsmasq calls are checked there.
+    runsScript = lib.hasInfix "-tailscale-split-dns/bin/tailscale-split-dns" (unit.script or "");
+    script = builtins.readFile ./split-dns.sh;
     systemctlLines = lib.filter (line: line != "") (map (line: let
       trimmed = lib.trim line;
     in
@@ -85,7 +87,7 @@
       "if systemctl is-active --quiet dnsmasq.service; then"
       "systemctl --no-block try-restart dnsmasq.service"
     ];
-    systemctlOk = systemctlLines == allowed;
+    systemctlOk = runsScript && systemctlLines == allowed;
     beforeOk = lib.elem "dnsmasq.service" (unit.before or []);
     dnsmasqAfterOk = lib.elem "tailscale-split-dns.service" (dnsmasq.after or []);
     timeout = toString (unit.serviceConfig.TimeoutStartSec or "");

@@ -8,8 +8,6 @@
   }:
     with lib; let
       cfg = config.neo.services.tailscale;
-      # Rendered at activation (secret template); absent without an authKey.
-      authKeyFile = "${lib.neo.secretsDir}/rendered/tailscale-auth-key";
     in {
       config = mkIf cfg.enabled (mkMerge [
         {
@@ -22,90 +20,48 @@
             };
           };
 
-          system.activationScripts.create-tailscale-files = let
-            flags =
-              []
-              ++ (
-                if !cfg.acceptDns
-                then ["--accept-dns=false"]
-                else []
-              )
-              ++ (
-                if cfg.acceptRoutes
-                then ["--accept-routes"]
-                else []
-              )
-              ++ (
-                if cfg.advertiseExitNode
-                then ["--advertise-exit-node"]
-                else []
-              )
-              ++ (
-                if cfg.advertiseRoutes != []
-                then ["--advertise-routes=${concatStringsSep "," cfg.advertiseRoutes}"]
-                else []
-              )
-              ++ (
-                if cfg.exitNode != null
-                then ["--exit-node=${cfg.exitNode}"]
-                else []
-              )
-              ++ (
-                if cfg.exitNodeAllowLanAccess
-                then ["--exit-node-allow-lan-access"]
-                else []
-              )
-              ++ ["--hostname=${cfg.hostname}"]
-              ++ (
-                if cfg.loginServer != "https://controlplane.tailscale.com"
-                then ["--login-server=${cfg.loginServer}"]
-                else []
-              )
-              ++ (
-                if cfg.ssh
-                then ["--ssh"]
-                else []
-              );
-            flagStr = concatStringsSep " " flags;
-
-            checkLoggedIn = "/run/current-system/sw/bin/tailscale status --json 2>/dev/null | /run/current-system/sw/bin/grep -q 'BackendState.*Running'";
-          in {
-            text = ''
-              mkdir -p /etc/tailscale
-              # The key used to be written here; it is a secret template now.
-              rm -f /etc/tailscale/auth-key
-              echo 'if [ -f ${authKeyFile} ] && ! ${checkLoggedIn}; then' > /etc/tailscale/up.sh
-              echo '  /run/current-system/sw/bin/tailscale up --auth-key=file:${authKeyFile} ${flagStr}' >> /etc/tailscale/up.sh
-              echo 'else' >> /etc/tailscale/up.sh
-              echo '  /run/current-system/sw/bin/tailscale up ${flagStr}' >> /etc/tailscale/up.sh
-              echo 'fi' >> /etc/tailscale/up.sh
-              chmod +x /etc/tailscale/up.sh
-            '';
-          };
-
           # Blocking setup (lib.neo.mkSetupService): neo-host-dns and
           # tailscale-split-dns order After= it and need the tailnet up.
           # systemd restarts it on failure (no in-script retry loop).
-          systemd.services.tailscale-up = lib.neo.mkSetupService {
-            inherit pkgs;
-            name = "tailscale-up";
-            description = "Configure Tailscale with user settings";
-            blocking = true;
-            retryInterval = null;
-            after = [
-              "tailscaled.service"
-              "network.target"
-            ];
-            wantedBy = ["tailscaled.service"];
-            script = ''
-              /run/current-system/sw/bin/bash /etc/tailscale/up.sh
-            '';
-            serviceConfig = {
-              RestartSec = 5;
-              StartLimitBurst = 3;
-              StartLimitIntervalSec = 300;
-            };
-          };
+          systemd.services.tailscale-up =
+            lib.neo.mkSetupService {
+              inherit pkgs;
+              name = "tailscale-up";
+              description = "Configure Tailscale with user settings";
+              blocking = true;
+              retryInterval = null;
+              after = [
+                "tailscaled.service"
+                "network.target"
+              ];
+              wantedBy = ["tailscaled.service"];
+              script = getExe (pkgs.writeShellApplication {
+                name = "tailscale-up";
+                runtimeInputs = [config.services.tailscale.package pkgs.gnugrep];
+                runtimeEnv = {
+                  NEO_AUTH_KEY_FILE = optionalString (cfg.authKey != null) config.neo.core.secrets.templates."tailscale-auth-key".path;
+                  NEO_FLAGS = concatStringsSep "\n" (
+                    optional (!cfg.acceptDns) "--accept-dns=false"
+                    ++ optional cfg.acceptRoutes "--accept-routes"
+                    ++ optional cfg.advertiseExitNode "--advertise-exit-node"
+                    ++ optional (cfg.advertiseRoutes != []) "--advertise-routes=${concatStringsSep "," cfg.advertiseRoutes}"
+                    ++ optional (cfg.exitNode != null) "--exit-node=${cfg.exitNode}"
+                    ++ optional cfg.exitNodeAllowLanAccess "--exit-node-allow-lan-access"
+                    ++ ["--hostname=${cfg.hostname}"]
+                    ++ optional (cfg.loginServer != "https://controlplane.tailscale.com") "--login-server=${cfg.loginServer}"
+                    ++ optional cfg.ssh "--ssh"
+                  );
+                };
+                text = builtins.readFile ./up.sh;
+              });
+              serviceConfig = {
+                RestartSec = 5;
+                StartLimitBurst = 3;
+                StartLimitIntervalSec = 300;
+              };
+            }
+            # Settings changes apply at the next start (boot), as when up.sh lived in /etc.
+            // {restartIfChanged = false;};
         }
         (mkIf cfg.splitDns (let
           names = lib.neo.localDnsNamesFromConfig config;
@@ -186,11 +142,6 @@
               "multi-user.target"
               "tailscaled.service"
             ];
-            path = [
-              config.services.tailscale.package
-              pkgs.coreutils
-              pkgs.systemd
-            ];
             unitConfig.StartLimitIntervalSec = 0;
             serviceConfig = {
               RestartSec = 5;
@@ -199,36 +150,12 @@
               # neo-tailscale.target in its activating job.
               TimeoutStartSec = "1min";
             };
-            script = ''
-              set -euo pipefail
-              conf_dir=/run/tailscale-split-dns
-              mkdir -p "$conf_dir"
-              ipv4="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
-              ipv6="$(tailscale ip -6 2>/dev/null | head -n1 || true)"
-              if [ -z "$ipv4" ]; then
-                echo "tailscale-split-dns: no Tailscale IPv4 yet" >&2
-                exit 1
-              fi
-              {
-                echo "listen-address=$ipv4"
-                if [ -n "$ipv6" ]; then
-                  echo "listen-address=$ipv6"
-                fi
-                while IFS= read -r name || [ -n "$name" ]; do
-                  [ -z "$name" ] && continue
-                  echo "address=/$name/$ipv4"
-                  if [ -n "$ipv6" ]; then
-                    echo "address=/$name/$ipv6"
-                  fi
-                done < ${namesFile}
-              } > "$conf_dir/zone.conf.tmp"
-              mv "$conf_dir/zone.conf.tmp" "$conf_dir/zone.conf"
-              # Never block this unit on dnsmasq: we are ordered Before=dnsmasq.
-              # listen-address= changes need a full restart; reload does not rebind.
-              if systemctl is-active --quiet dnsmasq.service; then
-                systemctl --no-block try-restart dnsmasq.service
-              fi
-            '';
+            script = getExe (pkgs.writeShellApplication {
+              name = "tailscale-split-dns";
+              runtimeInputs = [config.services.tailscale.package pkgs.coreutils pkgs.systemd];
+              runtimeEnv.NEO_NAMES_FILE = namesFile;
+              text = builtins.readFile ./split-dns.sh;
+            });
           };
         }))
       ]);
