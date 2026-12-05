@@ -4,8 +4,8 @@
 <div id="privacy-map" class="space-y-5 sm:space-y-6"
      data-neo-eval-keys="privacy" data-neo-eval-gen="{{eval.gen}}" data-neo-eval-provisional="{{eval.provisional}}" data-neo-eval-url="/configuration/privacy"
      x-data="{ sel: (location.hash || '').slice(1) || null,
-               look: (() => { try { return new URLSearchParams(location.search).get('look') || localStorage.getItem('neo-privacy-look') || 'lights'; } catch (e) { return 'lights'; } })(),
-               setLook(v) { this.look = v; try { localStorage.setItem('neo-privacy-look', v); } catch (e) {} },
+               look: new URLSearchParams(location.search).get('look') || NeoUtil.store('local').get('neo-privacy-look') || 'lights',
+               setLook(v) { this.look = v; NeoUtil.store('local').set('neo-privacy-look', v); },
                pick(id) { this.sel = this.sel === id ? null : id; history.replaceState(history.state, '', this.sel ? '#' + this.sel : location.pathname);
                           if (this.sel) this.$nextTick(() => { const d = document.getElementById('privacy-detail'); if (d && window.innerWidth < 1024) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); } }">
   {{#if error}}

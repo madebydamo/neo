@@ -209,14 +209,8 @@
       sub = text(el, '.svc-tagline');
     }
     tip.textContent = '';
-    var strong = doc.createElement('strong');
-    strong.textContent = name;
-    tip.appendChild(strong);
-    if (sub) {
-      var span = doc.createElement('span');
-      span.textContent = sub;
-      tip.appendChild(span);
-    }
+    tip.appendChild(NeoUtil.h('strong', { text: name }));
+    if (sub) tip.appendChild(NeoUtil.h('span', { text: sub }));
     var r = el.getBoundingClientRect();
     var sb = sidebar().getBoundingClientRect();
     tip.style.left = sb.right + 8 + 'px';

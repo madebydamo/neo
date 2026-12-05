@@ -202,20 +202,16 @@ document.addEventListener('click', function (e) {
             inp.required !== false && h('span', { class: 'text-error', text: ' *' }))));
       var el;
       if (inp.type === 'bool') {
-        el = document.createElement('input');
-        el.type = 'checkbox';
-        el.className = 'toggle toggle-primary toggle-sm';
-        el.checked = !!inp.default;
+        el = h('input', { type: 'checkbox', class: 'toggle toggle-primary toggle-sm', checked: !!inp.default });
       } else if (inp.type === 'enum' && inp.values && inp.values.length) {
-        el = document.createElement('select');
-        el.className = 'select select-sm w-full font-mono';
-        inp.values.forEach(function (v) {
-          el.appendChild(h('option', { value: v, text: v }));
-        });
+        el = h('select', { class: 'select select-sm w-full font-mono' }, ...inp.values.map(function (v) {
+          return h('option', { value: v, text: v });
+        }));
       } else {
-        el = document.createElement('input');
-        el.type = inp.type === 'password' ? 'password' : (inp.type === 'int' ? 'number' : 'text');
-        el.className = 'input input-sm w-full font-mono';
+        el = h('input', {
+          type: inp.type === 'password' ? 'password' : (inp.type === 'int' ? 'number' : 'text'),
+          class: 'input input-sm w-full font-mono',
+        });
         if (inp.placeholder) el.placeholder = inp.placeholder;
         if (inp.type === 'password') el.autocomplete = 'new-password';
         if (inp.default != null) el.value = String(inp.default);

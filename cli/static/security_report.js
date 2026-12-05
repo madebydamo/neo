@@ -1,9 +1,5 @@
-// security_report.js — the security report page (neo security serve,
-// templates/security/report.html.hbs): live check state, Check now, the
-// decisions on a finding, and opening the finding a #f-<id> link points at.
-//
-// Buttons: [data-security-check] starts a check, [data-security-reload]
-// reloads. Alpine handlers call NeoSecurityReport.decide(id, action, reason).
+// Security report page (neo security serve): live check state, Check now
+// ([data-security-check]), finding decisions (NeoSecurityReport.decide from Alpine).
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -136,7 +132,6 @@
       if (!t || !t.closest) return;
       var check = t.closest('[data-security-check]');
       if (check) return requestCheck(check);
-      if (t.closest('[data-security-reload]')) w.location.reload();
     });
     NeoUtil.onReady(doc, function () {
       var el = stateEl();

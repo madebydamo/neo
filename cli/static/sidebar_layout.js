@@ -405,7 +405,7 @@
     var resetBtn = doc.getElementById('sidebar-reset');
     if (resetBtn) {
       resetBtn.addEventListener('click', function () {
-        win.NeoUtil.confirm(
+        NeoUtil.confirm(
           'Reset the sidebar?\n\nYour order and groups are removed on every device you use and the default order comes back.',
           { okLabel: 'Reset' }
         ).then(function (ok) {

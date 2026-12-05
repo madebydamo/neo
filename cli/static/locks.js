@@ -113,10 +113,6 @@
     return text || 'Blocked: another operation is running';
   }
 
-  function toast(win, msg) {
-    if (typeof win.neoToast === 'function') win.neoToast(msg, 'error');
-  }
-
   return {
     parseNeeds: parseNeeds,
     blocker: blocker,
@@ -130,7 +126,7 @@
     handleFetch: function (res) {
       if (!res || res.status !== 409) return Promise.resolve(false);
       return res.text().then(function (t) {
-        toast(root(), conflictMessage(409, t));
+        NeoUtil.toast(conflictMessage(409, t), 'error');
         return true;
       });
     },
@@ -148,7 +144,7 @@
       doc.addEventListener('htmx:responseError', function (evt) {
         var xhr = evt && evt.detail && evt.detail.xhr;
         var msg = xhr && conflictMessage(xhr.status, xhr.responseText);
-        if (msg) toast(win, msg);
+        if (msg) NeoUtil.toast(msg, 'error');
       });
       ['htmx:afterSettle', 'htmx:oobAfterSwap', 'htmx:afterSwap'].forEach(function (ev) {
         doc.addEventListener(ev, schedule);
@@ -176,8 +172,4 @@
       }
     },
   };
-
-  function root() {
-    return typeof window !== 'undefined' ? window : {};
-  }
 });

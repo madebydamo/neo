@@ -15,6 +15,8 @@
 (function (root) {
   'use strict';
 
+  var NeoUtil = (root && root.NeoUtil) || require('./neo_util.js');
+
   var NEO_FLAKE = 'github:madebydamo/neo';
   var NIX = "nix --extra-experimental-features 'nix-command flakes'";
   var DEFAULT_KEY = '~/.ssh/id_ed25519';
@@ -281,26 +283,19 @@
     var data = JSON.parse(dataEl.textContent || '{}');
     var storeKey = 'neo-wizard-' + data.client;
     var state = initialState(data);
-    try {
-      var saved = JSON.parse(win.sessionStorage.getItem(storeKey) || 'null');
-      if (saved && typeof saved === 'object') {
-        Object.keys(state).forEach(function (k) {
-          if (k in saved) state[k] = saved[k];
-        });
-      }
-    } catch (e) {
-      /* no storage: start fresh */
+    var store = NeoUtil.store('session', win);
+    var saved = store.getJson(storeKey, null);
+    if (saved && typeof saved === 'object') {
+      Object.keys(state).forEach(function (k) {
+        if (k in saved) state[k] = saved[k];
+      });
     }
     // Server: the tunnel unit. Browser: filled in by the probe below (null = checking).
     var auto = { server: !data.tunnelDown, browser: null };
     var keyFp = { text: null, verdict: '', fingerprint: '' };
 
     function save() {
-      try {
-        win.sessionStorage.setItem(storeKey, JSON.stringify(state));
-      } catch (e) {
-        /* fine */
-      }
+      store.setJson(storeKey, state);
     }
 
     function view() {
@@ -500,11 +495,9 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root && root.document) {
     root.NeoRestoreWizard = api;
-    var start = function () {
+    NeoUtil.onReady(root.document, function () {
       var el = root.document.querySelector('[data-neo-wiz]');
       if (el) mount(el, root.document, root);
-    };
-    if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', start);
-    else start();
+    });
   }
 })(typeof window !== 'undefined' ? window : null);
