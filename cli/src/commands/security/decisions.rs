@@ -35,11 +35,18 @@ pub type Decisions = BTreeMap<String, Decision>;
 
 const FILE: &str = "decisions.json";
 
-pub fn load(dir: &Path) -> Decisions {
-    std::fs::read_to_string(dir.join(FILE))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+/// Empty when the file is missing; an unreadable file is an error, so `decide`
+/// never writes an empty map over the operator's accepts.
+pub fn load(dir: &Path) -> Result<Decisions> {
+    crate::utils::fsutil::read_json_or_default(&dir.join(FILE))
+}
+
+/// Empty when unreadable, for the scan, which only reads them (the error is printed).
+pub fn load_or_empty(dir: &Path) -> Decisions {
+    load(dir).unwrap_or_else(|e| {
+        eprintln!("security: {e:#}");
+        Decisions::new()
+    })
 }
 
 pub fn save(dir: &Path, d: &Decisions) -> Result<()> {
@@ -117,7 +124,7 @@ pub fn decide(dir: &Path, id: &str, reason: Option<&str>) -> Result<String> {
         .iter()
         .find(|g| g.id == id)
         .ok_or_else(|| anyhow!("no finding {id} in the last report"))?;
-    let mut d = load(dir);
+    let mut d = load(dir)?;
     let line = match reason {
         Some(reason) => {
             d.insert(
@@ -211,6 +218,30 @@ mod tests {
         );
         let b = r.groups[1].verdict.as_ref().unwrap();
         assert!(b.note.as_deref().unwrap().contains("version 1.0"));
+    }
+
+    #[test]
+    fn corrupt_file_is_an_error_and_decide_keeps_it() {
+        let dir = crate::utils::fsutil::TempDir::new("neo-decisions-test").unwrap();
+        let dir = dir.path();
+        assert!(load(dir).unwrap().is_empty());
+        let report = Report {
+            groups: vec![group("1.0", None)],
+            ..Default::default()
+        };
+        std::fs::write(
+            dir.join("report.json"),
+            serde_json::to_string(&report).unwrap(),
+        )
+        .unwrap();
+        let corrupt = r#"{"a": {"kind": "#;
+        std::fs::write(dir.join(FILE), corrupt).unwrap();
+        assert!(load(dir).is_err());
+        assert!(decide(dir, "x", Some("why")).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join(FILE)).unwrap(), corrupt);
+        std::fs::remove_file(dir.join(FILE)).unwrap();
+        decide(dir, "x", Some("why")).unwrap();
+        assert_eq!(load(dir).unwrap().len(), 1);
     }
 
     #[test]

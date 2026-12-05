@@ -266,7 +266,7 @@ fn scan_all(
     report.groups = groups;
 
     let mut verdicts = load_verdicts(dir)?;
-    let decisions = decisions::load(dir);
+    let decisions = decisions::load_or_empty(dir);
     let result = triage::review(
         &cfg,
         &mut report,
@@ -293,7 +293,7 @@ fn run_triage(dir: &Path, all: bool) -> Result<()> {
     let cfg = Config::load()?;
     let mut report = load_raw_report(dir)?;
     let mut verdicts = load_verdicts(dir)?;
-    let decisions = decisions::load(dir);
+    let decisions = decisions::load_or_empty(dir);
     report.errors.retain(|e| !e.starts_with("AI review"));
     let work = work_dir(dir)?;
     triage::review(
@@ -319,7 +319,10 @@ fn load_raw_report(dir: &Path) -> Result<Report> {
 /// the chat and `show` see).
 pub fn load_report(dir: &Path) -> Result<Report> {
     let mut r = load_raw_report(dir)?;
-    decisions::apply(&mut r, &decisions::load(dir));
+    match decisions::load(dir) {
+        Ok(d) => decisions::apply(&mut r, &d),
+        Err(e) => r.errors.push(format!("{e:#}")),
+    }
     Ok(r)
 }
 
