@@ -1,6 +1,3 @@
-//! The config repo on the installer: staged from what was given (URL,
-//! checkout, bare repo or plain copy) and the remote of the installed copy.
-
 use anyhow::{bail, Result};
 use std::fs;
 use std::path::Path;

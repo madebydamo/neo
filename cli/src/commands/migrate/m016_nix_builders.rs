@@ -2,15 +2,7 @@ use toml_edit::{Array, DocumentMut, Item, Table, Value};
 
 use super::{insert_dotted, remove_dotted};
 
-/// Remote Nix builders went from one `core.nix.remoteBuild` table to
-/// `core.nix.builders.<name>` (multi-machine with priority weights):
-/// - If `remoteBuild` has a `host`, move it to `core.nix.builders.main`
-///   (preserving `enabled`, defaulting to `false` if omitted since the old
-///   default was `false` while the new per-builder default is `true`).
-/// - Convert `system = "..."` to `systems = ["..."]`.
-/// - Convert legacy SSH CLI `extraOptions` flags (`-p`, `-o`, `-i`, `-J`, `-4`,
-///   `-6`, `-C`) into `port` and `sshOptions` (`ssh_config` key/value pairs).
-/// - If `remoteBuild` had no `host`, drop the table cleanly.
+/// Move `core.nix.remoteBuild` to `core.nix.builders.main` (an omitted `enabled` stays false), ssh flags to options.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     let Some(old) = remove_dotted(doc, "core.nix.remoteBuild") else {
         return;

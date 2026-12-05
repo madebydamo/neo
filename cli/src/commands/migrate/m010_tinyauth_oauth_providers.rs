@@ -2,9 +2,7 @@ use toml_edit::DocumentMut;
 
 use super::{insert_dotted, move_dotted, remove_dotted};
 
-/// Move the single tinyauth Entra block into the multi-provider `oauth` attrset:
-/// `entra.*` → `oauth.entra.*` (+ `type = "entra"`), `entra.autoRedirect` →
-/// `oauthAutoRedirect = "entra"`, and `entraGroups` → `oauthGroups`.
+/// Move the single tinyauth Entra block into the multi-provider `oauth` table as `oauth.entra`.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     move_dotted(
         doc,
@@ -21,7 +19,7 @@ pub(super) fn migrate(doc: &mut DocumentMut) {
         .remove("autoRedirect")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    // `enabled` used to default to false; providers now default to enabled.
+    // An unset `enabled` meant off; providers default to on.
     if table.get("enabled").is_none() {
         table.insert("enabled", toml_edit::value(false));
     }

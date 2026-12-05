@@ -2,8 +2,7 @@ use toml_edit::{DocumentMut, Item};
 
 use super::insert_dotted;
 
-/// The backup's default SSH key became the host key (escrowed, so it survives a
-/// restore). Configured backups keep the homeserver key their remote trusts.
+/// Pin the homeserver key on configured backups: the default SSH key became the host key.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     let configured = doc
         .get("services")

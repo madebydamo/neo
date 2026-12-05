@@ -235,11 +235,7 @@ fn prepare_branches(config_path: &str, op: &OperationLog, suffix: &str) -> Resul
     Ok(branches)
 }
 
-/// Best-effort clear of a leftover nixos-rebuild transient unit. The unit is
-/// only loaded while a switch is in flight (or leftover failed); when it is
-/// not loaded, systemctl prints "Unit … not loaded" on stderr. Status is
-/// already ignored — also silence stdio so those lines do not pollute the
-/// activation log/UI on every successful activate.
+/// Best-effort clear of a leftover nixos-rebuild transient unit; stdio silenced so "Unit … not loaded" stays out of the activation log.
 fn clear_stale_rebuild_unit(config_path: &str, sudo_cmd: &str) {
     let rebuild_unit = "nixos-rebuild-switch-to-configuration.service";
     let unit_loaded = Command::new(sudo_cmd)
@@ -270,9 +266,7 @@ fn clear_stale_rebuild_unit(config_path: &str, sudo_cmd: &str) {
     }
 }
 
-/// Embed generation number in the activation commit message (no sidecar files).
-/// `has_activation_commit` is true when this run created/amended a real Activation commit
-/// (dirty tree); otherwise we add an empty commit so re-activates still get history + gen.
+/// Put the generation number in the activation commit message; with no activation commit (clean tree) add an empty one.
 fn record_gen_after_activate(
     config_path: &str,
     activation_branch: &str,

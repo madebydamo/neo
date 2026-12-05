@@ -1,6 +1,3 @@
-//! What the new server looks like before anything changes: reachable as root,
-//! its disks (by-id names) and whether it has a public address.
-
 use anyhow::{bail, Context, Result};
 use std::net::IpAddr;
 use std::process::Command;
@@ -40,7 +37,6 @@ pub fn kexec_with_sudo(login: &Login) -> Result<()> {
     Ok(())
 }
 
-/// Wait until `root@` logs in to a NixOS installer there.
 pub fn wait_for_installer(root: &Login, timeout: std::time::Duration) -> Result<()> {
     let start = std::time::Instant::now();
     std::thread::sleep(std::time::Duration::from_secs(15));

@@ -1,6 +1,3 @@
-//! `neo backup`: the encryption key of the backup service and reading a
-//! backup from elsewhere (docs/design/backup-restore.md §3).
-
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 use toml_edit::DocumentMut;
@@ -54,7 +51,6 @@ pub fn list(logins: &[String], key: Option<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-/// Where `extract-config` reads from.
 pub enum ConfigFrom {
     /// Any `--from-backup` form.
     Backup(String),
@@ -65,7 +61,6 @@ pub enum ConfigFrom {
     },
 }
 
-/// Copy the config repo out of a backup into `out`.
 pub fn extract_config(
     from: &ConfigFrom,
     out: &Path,

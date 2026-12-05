@@ -2,9 +2,7 @@ use toml_edit::DocumentMut;
 
 use super::{insert_dotted, remove_dotted};
 
-/// neo-cli.gitUserName/gitUserEmail → core.git.userName/userEmail (the machine
-/// git identity). Custom so it runs after 003, which still moves the keys into
-/// neo-cli. An existing core.git value wins.
+/// neo-cli.gitUserName/gitUserEmail → core.git; custom so it runs after 003. An existing core.git value wins.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     for (from, to) in [("gitUserName", "userName"), ("gitUserEmail", "userEmail")] {
         let Some(val) = remove_dotted(doc, &format!("neo-cli.{from}")) else {

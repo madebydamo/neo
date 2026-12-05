@@ -1,12 +1,5 @@
 //! `neo bootstrap DIR`: install Neo on a new server from this computer
 //! (docs/design/bootstrap.md).
-//!
-//! A wizard asks what a first install needs (server, name, domain, logins,
-//! disk, how the internet reaches it), writes a config repo into DIR with
-//! `neo init`, optionally opens `neo web` on it, adds the tunnel on the
-//! streamproxy edge when the server has no public address, and installs with
-//! `neo restore --data none` (nixos-anywhere). Rerunning it in the same DIR
-//! asks again with the earlier answers as defaults.
 
 pub mod answers;
 mod edge;
@@ -414,7 +407,6 @@ pub fn bootstrap(
     )
 }
 
-/// SSH keys, the web login and the Linux password.
 fn ask_logins(
     p: &Prompt,
     doc: &DocumentMut,

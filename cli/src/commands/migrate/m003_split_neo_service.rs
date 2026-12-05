@@ -2,10 +2,7 @@ use toml_edit::{DocumentMut, Item};
 
 use super::{insert_dotted, profile_has_key, remove_dotted};
 
-/// Delete retired [neo-service] and [nixos] tables.
-///
-/// Keys that still exist are moved to core.plugins, services.system-updater, and neo-cli.
-/// Anything else in those tables (enabled, bootstrapEnabled, …) is dropped.
+/// Move the live keys of the retired [neo-service] and [nixos] tables to core.plugins, system-updater and neo-cli.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     for key in ["neo-service", "nixos"] {
         if let Some(item) = remove_dotted(doc, key) {
@@ -23,7 +20,6 @@ fn absorb_retired_service_table(doc: &mut DocumentMut, svc_item: &Item) {
         insert_dotted(doc, "core.plugins", plugins.clone());
     }
 
-    // system-updater.enabled from autoUpdateEnabled, else bootstrapEnabled
     if let Some(v) = svc.get("autoUpdateEnabled") {
         insert_dotted(doc, "services.system-updater.enabled", v.clone());
     } else if let Some(v) = svc.get("bootstrapEnabled") {

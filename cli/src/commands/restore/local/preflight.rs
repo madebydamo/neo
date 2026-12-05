@@ -240,7 +240,6 @@ pub(super) fn preflight(
         .strip_prefix(&format!("{root}/"))
         .map(str::to_string);
 
-    // Every backup destination, in the order they are tried.
     let with_data = args.data == DataSource::Backup;
     // A store reached over SSH (--from-store) goes in front of its HTTPS way.
     let sources: Vec<Source> = match (from_backup, with_data) {

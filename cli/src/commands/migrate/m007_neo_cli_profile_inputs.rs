@@ -4,10 +4,7 @@ use crate::utils::profile::is_local_flake_ref;
 
 use super::{insert_dotted, profile_has_key, remove_dotted};
 
-/// Move shared neo-cli.neoInput / template onto the profiles.
-/// A local checkout path stays on the local profile. The server profile keeps
-/// the GitHub default instead of inheriting that path. A remote URL is copied
-/// to both profiles.
+/// Move neo-cli.neoInput / template onto the profiles; a local path stays local, the server keeps the GitHub default.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     for key in ["neoInput", "template"] {
         let Some(raw) = doc

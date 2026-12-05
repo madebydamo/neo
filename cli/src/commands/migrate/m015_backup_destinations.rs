@@ -2,8 +2,7 @@ use toml_edit::DocumentMut;
 
 use super::move_dotted;
 
-/// The backup went from one destination to `services.backup.destinations.<name>`
-/// (docs/design/backup-restore.md §2): the existing one becomes `main`.
+/// Move the single backup destination to `services.backup.destinations.main`.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     for key in [
         "target",

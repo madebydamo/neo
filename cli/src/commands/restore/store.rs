@@ -1,7 +1,3 @@
-//! `--from-store <login>`: a backup store read over its server's normal SSH
-//! (docs/design/backup-store-ssh.md §4). Shared by the local and the remote
-//! mode and by `neo backup`.
-
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 

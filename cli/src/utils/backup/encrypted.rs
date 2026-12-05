@@ -1,6 +1,3 @@
-//! The encrypted format: a restic repository and neo-backup.age, its data key
-//! encrypted with age to the host key and the admin keys (backup.sh).
-
 use anyhow::{bail, Context, Result};
 use std::fs;
 use std::path::Path;
@@ -16,7 +13,6 @@ use crate::utils::fsutil::write_private;
 /// with age to the host key and the admin keys (backup.sh).
 pub const HEADER: &str = "neo-backup.age";
 
-/// The decrypted neo-backup.age: which repository, and its password.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DataKey {
     pub repository: String,
@@ -46,7 +42,6 @@ impl DataKey {
     }
 }
 
-/// An encrypted backup: where it is and how to open it.
 pub struct Encrypted<'a> {
     access: &'a Access,
     source: Source,
@@ -111,7 +106,6 @@ impl<'a> Encrypted<'a> {
         &self.key.repository
     }
 
-    /// `restic -r <repository>` with the password and, over SSH, the keys.
     fn restic(&self) -> Result<Command> {
         let pw = self.access.work.join("restic-password");
         write_private(&pw, self.key.password.as_bytes())?;

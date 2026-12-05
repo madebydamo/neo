@@ -1,6 +1,3 @@
-//! How this machine reaches a backup destination: ssh, sftp and commands
-//! run where the backup is.
-
 use anyhow::{bail, Context, Result};
 use std::env;
 use std::fs;
@@ -11,8 +8,6 @@ use std::process::Command;
 use super::source::{Location, Source};
 use crate::utils::command::{output_with_stdin, shell_join, shell_words, stdout_checked};
 
-/// The admin key `neo restore` and `neo backup` use when none is given:
-/// `~/.ssh/id_ed25519`, when it exists.
 pub(crate) fn default_key() -> Option<PathBuf> {
     let k = PathBuf::from(env::var("HOME").ok()?).join(".ssh/id_ed25519");
     k.exists().then_some(k)
@@ -91,7 +86,6 @@ impl Access {
         )
     }
 
-    /// Whether `path` exists at the backup.
     pub fn exists(&self, source: &Source, path: &str) -> Result<bool> {
         match source.location {
             Location::Disk => Ok(Path::new(path).exists()),
@@ -121,7 +115,6 @@ impl Access {
         }
     }
 
-    /// Copy the file `path` at the backup to `out`.
     pub(super) fn fetch(&self, source: &Source, path: &str, out: &Path) -> Result<()> {
         match source.location {
             Location::Disk => {

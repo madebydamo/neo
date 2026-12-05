@@ -1,6 +1,3 @@
-//! Password hashes, the DNS check before the install and the wait for the
-//! installed server's web UI after it.
-
 use anyhow::{bail, Context, Result};
 use std::net::{IpAddr, ToSocketAddrs};
 use std::process::{Command, Stdio};
@@ -100,7 +97,6 @@ pub fn check_dns(names: &[String], expected: &[IpAddr], via: &str) -> bool {
     ok
 }
 
-/// Wait until `homeserver@` logs in on the installed system.
 pub fn wait_for_ssh(login: &Login, timeout: Duration) -> bool {
     poll_until(timeout, Duration::from_secs(10), || {
         login.ok("test -e /etc/neo/settings.toml")
@@ -149,7 +145,6 @@ pub fn wait_for_web(host: &str, ip: Option<IpAddr>, timeout: Duration) -> Result
     }))
 }
 
-/// The public key next to a private key (`<key>.pub`).
 pub fn public_key_of(key: &std::path::Path) -> Result<String> {
     let pub_path = std::path::PathBuf::from(format!("{}.pub", key.display()));
     let text = std::fs::read_to_string(&pub_path)

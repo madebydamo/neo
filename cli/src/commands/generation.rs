@@ -1,5 +1,3 @@
-//! CLI entry points for `neo generation list|switch|boot`.
-
 use anyhow::{bail, Context, Result};
 
 use crate::utils::generation::{list_system_generations, switch_system_generation, GenerationMode};

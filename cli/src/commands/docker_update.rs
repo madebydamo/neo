@@ -1,5 +1,4 @@
-// docker-update <container> : pulls the container's current image (via inspect) and restarts its docker-*.service.
-// Useful from shell / just exec; web UI uses direct handlers too.
+// docker-update <container>: pull the container's current image and restart its docker-*.service.
 use anyhow::Result;
 use std::process::Command;
 

@@ -69,7 +69,6 @@ impl Edge {
         self.login.output(&self.neo_cmd(args))
     }
 
-    /// The name SSH reaches the edge by.
     pub fn address(&self) -> &str {
         self.login.host()
     }

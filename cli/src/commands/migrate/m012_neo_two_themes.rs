@@ -1,7 +1,6 @@
 use toml_edit::DocumentMut;
 
-/// The web UI has only `light` and `dark` now: `lofi` became `light`,
-/// `halloween` (dark with orange) becomes `dark`.
+/// Map the removed themes onto the remaining two: `lofi` → `light`, `halloween` → `dark`.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     let Some(neo) = doc
         .get_mut("services")

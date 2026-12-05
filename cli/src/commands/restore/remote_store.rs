@@ -1,12 +1,6 @@
 //! `--host` with `--from-store`: how the new machine reaches the store's sshd
 //! (docs/design/backup-store-ssh.md §4.4). The new machine has none of your
 //! aliases, keys or known_hosts.
-//!
-//! - direct: your login's route resolved here (`ssh -G`), your known_hosts
-//!   lines for its hosts, and your agent over `ssh -A` for one master
-//!   connection per client, which the restore unit reuses.
-//! - relay: `-L` from this computer to the store over your login, `-R` from
-//!   the new machine to that port. Needs this computer until the data is copied.
 
 use anyhow::{bail, Context, Result};
 use std::net::TcpListener;
@@ -40,7 +34,6 @@ pub(super) struct StorePaths {
 }
 
 impl StorePaths {
-    /// Whether every relay still runs.
     pub fn relays_alive(&mut self) -> bool {
         self.relays
             .iter_mut()

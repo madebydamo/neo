@@ -1,6 +1,4 @@
-//! `neo migrate`: settings.toml migrations. The registry ([`MIGRATIONS`]) is
-//! the one ordered list; each custom migration lives in its own `mNNN_*.rs`
-//! with its tests, renames stay inline in the registry.
+//! `neo migrate`: settings.toml migrations; custom ones live in `mNNN_*.rs`, renames inline in [`MIGRATIONS`].
 
 use anyhow::{Context, Result};
 use std::fs;
@@ -63,8 +61,7 @@ pub fn migrate(config_path: &str, source_settings: &Path, dry_run: bool) -> Resu
     Ok(())
 }
 
-/// Apply pending settings migrations in place. Returns true if the document changed.
-/// Only invoked from `neo migrate` (e.g. during `neo update`), not on paste/upload/save.
+/// Returns true if the document changed. Only `neo migrate` runs it, never paste/upload/save.
 fn apply_migrations(doc: &mut DocumentMut) -> bool {
     let mut applied = get_applied(doc);
     let orig = applied.len();

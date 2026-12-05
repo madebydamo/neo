@@ -44,7 +44,6 @@ struct FromBackup {
     only: bool,
 }
 
-/// The staged config repo's settings and how the target disk is handled.
 struct Staged {
     doc: DocumentMut,
     /// Disko with the ZFS layout (not ext4).
@@ -53,7 +52,6 @@ struct Staged {
     mounted: bool,
 }
 
-/// What unlocking the repo found.
 struct Unlocked {
     /// The escrowed host key was restored.
     identity: bool,

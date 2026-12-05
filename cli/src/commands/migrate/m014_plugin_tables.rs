@@ -1,8 +1,6 @@
 use toml_edit::DocumentMut;
 
-/// `core.plugins` went from a list of URLs to `[core.plugins.<id>]` tables
-/// (docs/design/plugin-instances.md). Ids are the ones the list form already
-/// gets in Nix, so the flake inputs `plugin-<id>` stay the same.
+/// Turn the `core.plugins` URL list into `[core.plugins.<id>]` tables with the same ids, so flake inputs stay.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     if crate::utils::plugins::plugins_are_tables(doc) {
         return;

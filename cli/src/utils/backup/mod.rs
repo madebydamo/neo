@@ -1,8 +1,3 @@
-//! The backup destination model shared by `neo restore` and `neo backup`
-//! (docs/design/backup-restore.md §2–4): where each destination is
-//! ([`source`]), how this machine reaches it ([`access`]), the encrypted
-//! format ([`encrypted`]) and reading a backup back ([`restore`]).
-
 pub mod access;
 pub mod config_repo;
 pub mod encrypted;

@@ -2,8 +2,7 @@ use toml_edit::DocumentMut;
 
 use super::{insert_dotted, remove_dotted};
 
-/// Fix system-updater GC option typo: OlderThen → OlderThan.
-/// Existing corrected key wins; the misspelled key is always dropped.
+/// Fix the GC option typo OlderThen → OlderThan; an existing corrected key wins.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     let Some(val) = remove_dotted(doc, "services.system-updater.garbageCollectOlderThen") else {
         return;

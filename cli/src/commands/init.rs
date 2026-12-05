@@ -69,7 +69,6 @@ pub fn init_repo(
     fs::create_dir_all(config_path).context("create config dir")?;
     let repo_path = Path::new(config_path);
 
-    // Smart init: handle existing folder gracefully (matches Bash exactly)
     let has_git = repo_path.join(".git").exists();
     let has_flake = repo_path.join("flake.nix").exists();
 
@@ -117,7 +116,6 @@ pub fn init_repo(
 
     super::update_inputs::update_inputs(config_path, false, nix_cmd)?;
 
-    // Final git add + conditional commit (matches Bash exactly)
     git_cmd(config_path, &["add", "."])?;
 
     if has_staged_changes(config_path)? {

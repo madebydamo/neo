@@ -122,7 +122,6 @@ impl RestoreArgs {
 /// A NixOS installer: root on tmpfs (or the ISO's overlay) and nixos-install.
 pub(crate) const INSTALLER_TEST: &str = "test -e /etc/NIXOS && command -v nixos-install >/dev/null && case $(findmnt -no FSTYPE /) in tmpfs|overlay|rootfs) true;; *) false;; esac";
 
-/// The machine being restored and how to log in to it.
 pub(super) struct Target {
     pub(super) host: String,
     port: Option<String>,
@@ -187,7 +186,6 @@ impl Target {
         ssh::succeeds(&mut self.ssh(ephemeral, script))
     }
 
-    /// `nix copy` / `nix flake archive` to the installer's store.
     fn nix_to_store(&self, args: &[&str]) -> Command {
         let mut c = nix_command("nix");
         c.args(args)
@@ -279,7 +277,6 @@ impl Target {
         Ok(nix_run_neo(&pinned_neo(repo)))
     }
 
-    /// Repo and admin key into the installer's RAM.
     fn copy_repo_and_key(&self, staged: &Path) -> Result<()> {
         let host = &self.host;
         println!("Copying the config repo and your key into the installer's RAM …");
@@ -384,7 +381,6 @@ impl Target {
     }
 }
 
-/// The shell words on the target that run neo from a flake.
 fn nix_run_neo(flake_ref: &str) -> String {
     format!(
         "nix --extra-experimental-features 'nix-command flakes' run {}#neo --",

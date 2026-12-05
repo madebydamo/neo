@@ -1,7 +1,4 @@
-//! The backup destinations as they are read from settings.toml or named on
-//! the command line: the same keys the backup service writes with
-//! (nix/services/backup, design docs/design/backup-restore.md §2), used here
-//! in the other direction.
+//! Backup destinations from settings.toml: the keys nix/services/backup writes, read back.
 
 use anyhow::{bail, Context, Result};
 use std::fs;
@@ -42,7 +39,6 @@ pub struct Source {
     pub dataset: String,
     /// sshKey from the settings (the host key by default).
     pub ssh_key: String,
-    /// A backup store destination: which store and which of its clients.
     pub store: Option<StoreRef>,
 }
 
@@ -135,7 +131,6 @@ impl Source {
         Ok(found.into_iter().map(|(_, s)| s).collect())
     }
 
-    /// One destination table (`services.backup.destinations.<name>`).
     fn destination(name: &str, b: &toml_edit::Item, host: &Host) -> Result<Source> {
         let Host {
             source_dir,

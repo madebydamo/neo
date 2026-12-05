@@ -1,10 +1,4 @@
 //! `neo secrets …`: secret settings outside settings.toml (docs/design/secrets.md).
-//!
-//!   split    settings.toml → secrets.yaml (plain)
-//!   enable   → secrets.sops.yaml for the host + core.ssh.authorizedKeys (ssh-ed25519),
-//!            host key escrowed for the admins in identity.sops.yaml
-//!   disable  secrets.sops.yaml → secrets.yaml
-//!   rekey    re-encrypt for the current keys
 //! The web UI Secrets card runs the same operations (utils/secrets_store.rs).
 
 use anyhow::{bail, Context, Result};

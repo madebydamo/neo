@@ -1,9 +1,6 @@
 use toml_edit::{DocumentMut, Item};
 
-/// The flat `keep = N` (the newest N backups) of a backup destination became a
-/// progressive retention (`keepHourly` … `keepYearly`). A `keep` someone set
-/// becomes `keepDaily`: the backup runs once a day by default, so the same days
-/// stay covered, and the weekly and monthly backups come on top.
+/// Turn a flat `keep = N` into `keepDaily = N`: the backup runs daily, so the same days stay covered.
 pub(super) fn migrate(doc: &mut DocumentMut) {
     let Some(dests) = doc
         .get_mut("services")

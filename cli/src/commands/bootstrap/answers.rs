@@ -1,5 +1,4 @@
-//! The wizard's answers and how they land in settings.toml. Everything else in
-//! the file (from an earlier run or the web UI step) stays as it is.
+//! The wizard's answers into settings.toml; everything else in the file stays as it is.
 
 use toml_edit::{value, Array, DocumentMut, Item, Table};
 

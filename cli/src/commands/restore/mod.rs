@@ -1,14 +1,7 @@
 //! `neo restore <repo>`: rebuild a machine from its config repository and its
 //! backup (docs/design/backup-restore.md §4, docs/RESTORE.md).
 //!
-//! - local (no `--host`): as root on a NixOS installer. Clone, unlock the
-//!   escrowed host key, adapt the repo to this machine (disk, hardware config),
-//!   Disko, data from the backup, `nixos-install`.
-//! - remote (`--host root@IP`): from a client. nixos-anywhere kexecs the target
-//!   into an installer when needed, then the local mode runs there.
-//!
-//! Without Disko in the config, the target must be partitioned and mounted by
-//! hand (the old `neo restore --target /mnt`); restore installs into it.
+//! Without Disko in the config, the target must be partitioned and mounted by hand; restore installs into it.
 
 use anyhow::{bail, Context, Result};
 use std::fs;

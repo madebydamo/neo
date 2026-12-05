@@ -1,6 +1,3 @@
-//! Reading a backup: which format a location holds, whether it can be read,
-//! the config repo out of it and the data into a new machine.
-
 use anyhow::{anyhow, bail, Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -55,7 +52,6 @@ pub fn detect(access: &Access, mut source: Source) -> Result<Source> {
     )
 }
 
-/// The newest backup snapshot in `dataset` at the destination.
 fn newest_snapshot(access: &Access, source: &Source) -> Result<Option<String>> {
     let out = access.output(
         source,
@@ -240,7 +236,6 @@ pub(crate) fn mount_zfs(dataset: &str, path: &Path) -> Result<()> {
     )
 }
 
-/// Where [`restore_into`] puts the data.
 pub struct RestoreInto<'a> {
     /// `--data-from`: a folder on this machine read instead of the destination.
     pub data_from: Option<&'a Path>,

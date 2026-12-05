@@ -1,6 +1,3 @@
-//! The config repo taken out of a backup: commit what it had not committed
-//! and read its remote.
-
 use anyhow::Result;
 use std::path::Path;
 use std::process::{Command, Stdio};

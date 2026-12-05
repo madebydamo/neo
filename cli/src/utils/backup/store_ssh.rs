@@ -2,13 +2,6 @@
 //! address (docs/design/backup-store-ssh.md §4): the operator's own login to
 //! the store server carries the bytes to the store's sshd on 127.0.0.1, where
 //! the store's keys and its gate decide as over HTTPS.
-//!
-//! - [`fetch`]: `ssh <login> neo backup-store list --json`.
-//! - [`my_keys`] / [`opens`]: which of your keys opens which client.
-//! - [`StoreRoute`]: how this machine reaches the store's sshd ([`Connect`]),
-//!   turned into a [`Location::Ssh`], so the readers do not change.
-//! - [`resolve_chain`]: the login's route from `ssh -G`, for a new machine
-//!   that has none of the operator's ssh_config (§4.4, direct).
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -46,7 +39,6 @@ pub struct Picked {
     pub format: String,
 }
 
-/// One store and the way to its sshd.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreRoute {
@@ -267,7 +259,6 @@ pub fn parse_spec(spec: &str) -> Result<Option<(String, String, String)>> {
     Ok(Some((client.to_string(), login, folder)))
 }
 
-/// One of your keys.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MyKey {
     pub fingerprint: String,
@@ -467,7 +458,6 @@ pub fn pick(
         None => {
             let mut order: Vec<&ClientReport> =
                 listing.clients.iter().filter(|c| usable(c)).collect();
-            // Those you can open first.
             order.sort_by_key(|c| !matches!(opens(c, mine), Opens::Yes(_)));
             let openable = order
                 .iter()
@@ -526,8 +516,6 @@ pub fn pick(
         format: client.format.clone(),
     })
 }
-
-// ── The login's route, for a new machine (§4.4 direct) ──────────────────
 
 /// One hop as `ssh -G` resolves it.
 #[derive(Debug, Clone, PartialEq, Default)]
