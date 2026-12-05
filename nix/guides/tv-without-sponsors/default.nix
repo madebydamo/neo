@@ -6,7 +6,6 @@
       services = ["isponsorblocktv"];
       optional = [];
       privacy = ["browsing"];
-      difficulty = "easy";
       minutes = 10;
       tags = ["tv" "family" "privacy"];
       rank = 130;

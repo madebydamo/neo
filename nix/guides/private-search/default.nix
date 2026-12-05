@@ -6,7 +6,6 @@
       services = ["searxng"];
       optional = ["vpn"];
       privacy = ["search"];
-      difficulty = "easy";
       minutes = 10;
       tags = ["privacy" "search" "browser"];
       rank = 120;

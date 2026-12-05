@@ -4,10 +4,10 @@
 # plugin flake; a plugin that exports `neoPlugin` (flakeModules.plugin) gets a
 # `plugin` module argument so it can be imported again under a prefix.
 #
-# label/sanitize/fromList/normalize live in the deploy template, whose flake
+# label/sanitize/normalize live in the deploy template, whose flake
 # inputs are decided before the neo input exists.
 {lib, ...}: let
-  inherit (import ../../templates/homeserver/modules/_plugin-ids.nix {inherit lib;}) label sanitize fromList normalize;
+  inherit (import ../../templates/homeserver/modules/_plugin-ids.nix {inherit lib;}) label sanitize normalize;
 
   # The `plugin` module argument of one instance.
   mkInstance = {

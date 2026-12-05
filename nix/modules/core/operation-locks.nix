@@ -12,7 +12,7 @@
 # marker the assertion is a single stat() and always passes. Drop-ins in
 # `<type>.d/` apply to every unit of that type.
 {...}: {
-  flake.modules.nixos.core = {pkgs, ...}: let
+  flake.modules.nixos.core-operation-locks = {pkgs, ...}: let
     guard = ''
       [Unit]
       AssertPathExists=!/run/neo/guard/%n

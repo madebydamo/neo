@@ -6,7 +6,6 @@
       services = ["pihole"];
       optional = ["tailscale"];
       privacy = ["browsing"];
-      difficulty = "easy";
       minutes = 15;
       tags = ["network" "privacy" "family"];
       rank = 10;

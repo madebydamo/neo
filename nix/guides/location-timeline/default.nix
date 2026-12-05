@@ -6,7 +6,6 @@
       services = ["dawarich"];
       optional = ["tinyauth" "tailscale" "rathole"];
       privacy = ["location"];
-      difficulty = "easy";
       minutes = 20;
       tags = ["location" "privacy" "phone"];
       rank = 80;

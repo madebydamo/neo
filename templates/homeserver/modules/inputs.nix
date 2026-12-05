@@ -8,7 +8,6 @@
     if builtins.pathExists settingsPath
     then builtins.fromTOML (builtins.readFile settingsPath)
     else {};
-  core = raw.core or {};
   neoCli = raw."neo-cli" or {};
   localCli = neoCli.local or {};
   serverCli = neoCli.server or {};

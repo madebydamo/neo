@@ -6,7 +6,6 @@
       services = ["rustical"];
       optional = ["calino" "ical-sync"];
       privacy = ["calendar" "contacts"];
-      difficulty = "easy";
       minutes = 20;
       tags = ["family" "calendar" "privacy"];
       rank = 30;

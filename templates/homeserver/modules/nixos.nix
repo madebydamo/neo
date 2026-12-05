@@ -13,7 +13,7 @@
     packages.neo = inputs'.neo.packages.neo;
   };
   flake = {lib, ...}: let
-    system = lib.head (config.systems or ["x86_64-linux"]);
+    system = lib.head config.systems;
     hardwareConfig =
       if builtins.pathExists ../hardware-configuration.nix
       then [../hardware-configuration.nix]
@@ -39,33 +39,21 @@
       then flake.nixosModules.default
       else throw "Plugin '${id}' (${p.url}) does not support a prefix. Remove the prefix or update the plugin.")
     (lib.filterAttrs (id: _: inputs ? "plugin-${id}") (import ./_plugins.nix {inherit lib;}));
+    neoSystem = extra: rest:
+      inputs.nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs.lib = inputs.neo.lib;
+        modules =
+          [
+            inputs.neo.nixosModules.default
+            inputs.neo.nixosModules.base
+          ]
+          ++ extra
+          ++ [config.flake.modules.nixos.settings]
+          ++ rest;
+      };
   in {
-    nixosConfigurations.neo = inputs.nixpkgs.lib.nixosSystem {
-      inherit system;
-      specialArgs = {
-        lib = inputs.neo.lib;
-      };
-      modules =
-        [
-          inputs.neo.nixosModules.default
-          inputs.neo.nixosModules.base
-          config.flake.modules.nixos.settings
-        ]
-        ++ hardwareConfig ++ pluginModules;
-    };
-    nixosConfigurations.vm = inputs.nixpkgs.lib.nixosSystem {
-      inherit system;
-      specialArgs = {
-        lib = inputs.neo.lib;
-      };
-      modules =
-        [
-          inputs.neo.nixosModules.default
-          inputs.neo.nixosModules.base
-          inputs.neo.nixosModules.vm
-          config.flake.modules.nixos.settings
-        ]
-        ++ pluginModules;
-    };
+    nixosConfigurations.neo = neoSystem [] (hardwareConfig ++ pluginModules);
+    nixosConfigurations.vm = neoSystem [inputs.neo.nixosModules.vm] pluginModules;
   };
 }

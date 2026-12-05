@@ -1,6 +1,6 @@
 # Option helper constructors and shared presets for the neo web config editor.
 # Helpers are UI-only metadata on options (like rank); they are never executed during
-# pure NixOS evaluation. Scripts live under nix/helpers/ and resolve to flake store paths.
+# pure NixOS evaluation. The scripts next to this file resolve to store paths.
 {lib, ...}: let
   scripts = ./.;
 
@@ -41,11 +41,8 @@ in {
         randomToken = mkHelper {
           id = "random-token";
           kind = "button";
-          label = "Generate";
           description = "Fill with a cryptographically random secret.";
-          apply = "set";
           script = scripts + "/random-token.sh";
-          inputs = [];
         };
 
         # 16 random bytes as 32 hex characters (openssl rand -hex 16).
@@ -53,11 +50,8 @@ in {
         randomToken32Hex = mkHelper {
           id = "random-token-32-hex";
           kind = "button";
-          label = "Generate";
           description = "Fill with 32 random hex characters (16 bytes).";
-          apply = "set";
           script = scripts + "/random-token-32-hex.sh";
-          inputs = [];
         };
 
         # 32 random bytes, base64 (openssl rand -base64 32), for keys that
@@ -65,11 +59,8 @@ in {
         randomKeyBase64 = mkHelper {
           id = "random-key-base64";
           kind = "button";
-          label = "Generate";
           description = "Fill with a random 32-byte key in base64.";
-          apply = "set";
           script = scripts + "/random-key-base64.sh";
-          inputs = [];
         };
 
         bcryptUser = mkHelper {
@@ -77,8 +68,7 @@ in {
           kind = "form";
           label = "Helper";
           description = "Fill this list entry with a username:bcrypt_hash line (htpasswd format, e.g. tinyauth or registry users). Use + Add for a new row first.";
-          # set (not append): UI applies to a specific list index via target.index
-          apply = "set";
+          # apply stays "set" (not append): the UI applies to one list index via target.index.
           script = scripts + "/bcrypt-user.sh";
           inputs = [
             {
@@ -102,7 +92,6 @@ in {
           kind = "form";
           label = "Helper";
           description = "Generate a SHA-512 crypt hash (mkpasswd -m sha-512).";
-          apply = "set";
           script = scripts + "/mkpasswd-sha512.sh";
           inputs = [
             {

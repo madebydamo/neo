@@ -91,6 +91,7 @@
     };
   in {
     imports = [
+      # Remove after 2027-03 (neo.core.images went away 2026-12).
       (lib.mkRemovedOptionModule ["neo" "core" "images"] "Set the image on the container instead: neo.core.containerImages.<container> = nix2container.buildImage { name = plugin.name \"<service>\"; … }, inside mkIf cfg.enabled, and list the container with null in mkContainerDefinitions (docs/design/nix-images.md).")
     ];
 

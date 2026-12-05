@@ -6,7 +6,6 @@
       services = ["immich"];
       optional = [];
       privacy = ["photos"];
-      difficulty = "easy";
       minutes = 15;
       tags = ["photos" "family" "events"];
       rank = 50;

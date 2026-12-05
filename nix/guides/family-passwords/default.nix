@@ -6,7 +6,6 @@
       services = ["vaultwarden"];
       optional = [];
       privacy = ["passwords"];
-      difficulty = "easy";
       minutes = 30;
       tags = ["passwords" "family" "security" "privacy"];
       rank = 60;

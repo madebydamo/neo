@@ -55,8 +55,6 @@
 # attrsOf keys follow another option's derived values (e.g. usernames from users).
 # extract: "identity" | "beforeColon"
 {lib, ...}: let
-  inherit (lib) types;
-
   mkKeysFrom = {
     option,
     extract ? "identity",
