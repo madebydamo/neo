@@ -1,7 +1,6 @@
-//! Merging the newest-first commit and system sequences into timeline rows.
 use std::collections::{HashMap, HashSet};
 
-/// One timeline row before layout: indices into the commit / system node lists.
+/// Indices into the commit / system node lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RowRef {
     pub commit: Option<usize>,
@@ -71,8 +70,7 @@ pub fn merge_rows(
         };
         if take_commit {
             if let Some(pj) = pc {
-                // Partner already emitted (cannot happen with c_blocked=false
-                // unless pj < j): split.
+                // Partner already emitted: split.
                 dissolved_c.insert(i);
                 dissolved_s.insert(pj);
             }

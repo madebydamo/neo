@@ -1,17 +1,6 @@
-//! Lane assignment for a DAG drawn git-graph style on shared timeline rows.
-//!
-//! Rows run top (newest) to bottom (oldest). Each node sits in one row; a DAG
-//! only occupies some rows (the other graph owns the rest), which is fine:
-//! edges simply pass through rows without a node.
-//!
-//! Classic "expected id per lane" sweep: a lane carries the id of the node it
-//! is waiting for. A node takes the leftmost lane waiting for it (or the first
-//! free lane when nothing waits — a branch tip); other lanes waiting for the
-//! same node end there with a curve into it (a fork point, seen from above).
-//! The first parent continues in the node's own lane; further parents (merge
-//! commits) bend into the lane that already waits for them, or a free one.
-//! Free lanes are reused, so width stays at the number of lines that are
-//! actually open at once.
+//! "Expected id per lane" sweep, newest row first: a node takes the leftmost lane waiting for it,
+//! other lanes waiting for it end there; the first parent continues in its lane, further parents
+//! bend into a lane already waiting for them or a free one. Free lanes are reused.
 use std::collections::HashMap;
 
 use serde::Serialize;

@@ -1,15 +1,5 @@
-//! User notes on settings versions (config-repo commits) and system
-//! generations, e.g. "known good after setup".
-//!
-//! Stored as one small JSON file in neo-web's systemd `StateDirectory`
-//! (`/var/lib/neo-web/version-notes.json`, on the root filesystem), not in the
-//! config repo: git notes would travel with the repo and be rewound by a Neo
-//! data restore (the repo lives on the restored dataset), and generations are
-//! not commits at all. The root filesystem is never snapshotted or restored,
-//! like the activation log the timeline already relies on.
-//!
-//! Generations are keyed by number plus link creation time, so a note does not
-//! jump to a different system if the profile is ever reset and numbers repeat.
+//! Notes live in neo-web's state directory on the root filesystem, not in the config repo, so a
+//! data restore does not rewind them. Generations are keyed by number plus link creation time.
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -80,7 +70,7 @@ fn save(notes: &VersionNotes) -> Result<()> {
 }
 
 /// Full commit id (SHA-1 or SHA-256 hex).
-pub fn commit_id_ok(id: &str) -> bool {
+fn commit_id_ok(id: &str) -> bool {
     (id.len() == 40 || id.len() == 64) && id.chars().all(|c| c.is_ascii_hexdigit())
 }
 

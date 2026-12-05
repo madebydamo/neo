@@ -1,9 +1,5 @@
-//! The unified version tree: configuration commits (git) and system
-//! generations (NixOS) on one shared, newest-first timeline. [`build_tree`]
-//! merges both sequences into rows (a commit and the generation it created
-//! share a row, rows.rs), assigns lanes to both DAGs and derives the sync /
-//! drift status, from the system lineage (lineage.rs) and the commit ↔
-//! generation links (links.rs).
+//! Config commits and system generations on one newest-first timeline: a commit and the
+//! generation it created share a row (rows.rs).
 use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
@@ -17,27 +13,23 @@ use super::rows::{merge_rows, RowRef};
 /// Id of the synthetic "unapplied changes" node above HEAD.
 pub const WORKTREE_ID: &str = "WORKTREE";
 
-// ─── Inputs ──────────────────────────────────────────────────────────────────
-
 #[derive(Clone, Debug, Default)]
 pub struct CommitIn {
     pub id: String,
     pub parents: Vec<String>,
     pub subject: String,
-    /// Committer time (epoch seconds).
     pub timestamp: i64,
     /// `activation_*` branches pointing here (restorable tips).
     pub branches: Vec<String>,
     /// Generation recorded in the message by `neo activate`.
     pub generation: Option<u64>,
-    /// What changed in `settings.toml` against the first parent.
     pub changes: Option<ChangeSummary>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct GenIn {
     pub number: u64,
-    /// Link creation time (epoch seconds).
+    /// Link creation time.
     pub created: i64,
     /// System store path.
     pub target: String,
@@ -68,11 +60,8 @@ pub struct TreeInput {
     /// Commit a running generation outside the window was built from
     /// (looked up by `(generation N)` grep).
     pub running_commit_fallback: Option<(String, i64)>,
-    /// Maximum rows returned.
     pub limit: usize,
 }
-
-// ─── Output ──────────────────────────────────────────────────────────────────
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -82,7 +71,7 @@ pub enum CommitKind {
     Other,
 }
 
-pub fn commit_kind(subject: &str) -> CommitKind {
+fn commit_kind(subject: &str) -> CommitKind {
     let s = subject.trim_start();
     if s.len() >= 11 && s[..11].eq_ignore_ascii_case("activation:") {
         CommitKind::Activation
@@ -101,6 +90,16 @@ pub struct CommitRef {
     pub how: LinkHow,
 }
 
+impl CommitRef {
+    fn new(id: &str, how: LinkHow) -> Self {
+        Self {
+            id: id.to_string(),
+            short: short(id),
+            how,
+        }
+    }
+}
+
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitView {
@@ -114,7 +113,6 @@ pub struct CommitView {
     /// Has an `activation_*` branch: can be restored.
     pub is_tip: bool,
     pub is_head: bool,
-    /// The running system was built from this commit.
     pub is_running_config: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub generation: Option<u64>,
@@ -162,6 +160,14 @@ pub enum SysView {
         is_latest: bool,
         lane: usize,
     },
+}
+
+impl SysView {
+    fn id(&self) -> &str {
+        match self {
+            SysView::Generation { id, .. } | SysView::Switch { id, .. } => id,
+        }
+    }
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -243,11 +249,10 @@ pub struct TreeView {
     pub status: StatusView,
     pub has_more: bool,
     pub limit: usize,
-    /// User notes on versions and generations (filled by the loader).
+    /// Filled by the loader.
     pub notes: NotesView,
 }
 
-/// Notes shown on the timeline: commit id → note, generation number → note.
 #[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct NotesView {
@@ -259,9 +264,8 @@ fn short(id: &str) -> String {
     id.chars().take(7).collect()
 }
 
-/// When the running system started (latest record switching to it).
+/// The latest record switching to the running system.
 fn running_since(events: &[(i64, Option<u64>)], gens: &[GenIn], running: u64) -> Option<i64> {
-    // Walk back over consecutive records of the running generation.
     let mut since = None;
     for (t, g) in events.iter().rev() {
         if *g == Some(running) {
@@ -322,7 +326,6 @@ fn window_rows(
     (rows, has_more)
 }
 
-/// Config DAG nodes, with the pending worktree on top when `pending`.
 fn config_dag(input: &TreeInput, rows: &[RowRef], pending: bool) -> Vec<DagNode> {
     let offset = usize::from(pending);
     let mut nodes: Vec<DagNode> = Vec::new();
@@ -346,7 +349,7 @@ fn config_dag(input: &TreeInput, rows: &[RowRef], pending: bool) -> Vec<DagNode>
     nodes
 }
 
-/// System DAG nodes (parents outside the window stay open).
+/// Parents outside the window stay open.
 fn system_dag(rows: &[RowRef], sys_nodes: &[SysNode], offset: usize) -> Vec<DagNode> {
     let mut nodes: Vec<DagNode> = Vec::new();
     for (r, row) in rows.iter().enumerate() {
@@ -362,7 +365,6 @@ fn system_dag(rows: &[RowRef], sys_nodes: &[SysNode], offset: usize) -> Vec<DagN
     nodes
 }
 
-/// Running / boot generations and how the running system relates to HEAD.
 fn status_view(input: &TreeInput, links: &Links) -> StatusView {
     let commits = &input.commits;
     let running = input.gens.iter().find(|g| g.is_running).map(|g| g.number);
@@ -374,23 +376,13 @@ fn status_view(input: &TreeInput, links: &Links) -> StatusView {
     let running_link = running.and_then(|r| links.by_gen.get(&r).cloned());
     let running_commit: Option<(CommitRef, Option<i64>)> = match (&running_link, running) {
         (Some(l), _) => Some((
-            CommitRef {
-                id: l.commit.clone(),
-                short: short(&l.commit),
-                how: l.how,
-            },
+            CommitRef::new(&l.commit, l.how),
             commit_time.get(l.commit.as_str()).copied(),
         )),
-        (None, Some(_)) => input.running_commit_fallback.as_ref().map(|(id, t)| {
-            (
-                CommitRef {
-                    id: id.clone(),
-                    short: short(id),
-                    how: LinkHow::Recorded,
-                },
-                Some(*t),
-            )
-        }),
+        (None, Some(_)) => input
+            .running_commit_fallback
+            .as_ref()
+            .map(|(id, t)| (CommitRef::new(id, LinkHow::Recorded), Some(*t))),
         _ => None,
     };
     let gen_target: HashMap<u64, &str> = input
@@ -461,7 +453,6 @@ fn commit_view(
     }
 }
 
-/// What a row of the system column needs from the whole lineage.
 struct SysCx<'a> {
     input: &'a TreeInput,
     links: &'a Links,
@@ -517,11 +508,10 @@ impl SysCx<'_> {
                     created: *created,
                     is_running: g.is_some_and(|g| g.is_running),
                     is_boot: g.is_some_and(|g| g.is_current),
-                    built_from: links.by_gen.get(number).map(|l| CommitRef {
-                        id: l.commit.clone(),
-                        short: short(&l.commit),
-                        how: l.how,
-                    }),
+                    built_from: links
+                        .by_gen
+                        .get(number)
+                        .map(|l| CommitRef::new(&l.commit, l.how)),
                     parent_gen,
                     branched: parent_gen
                         .zip(self.newest_before(*created))
@@ -556,13 +546,11 @@ fn latest_switch(sys_nodes: &[SysNode], running: Option<u64>) -> Option<usize> {
         })
 }
 
-/// Build the complete view: rows (newest first), lanes, links and status.
 pub fn build_tree(input: &TreeInput) -> TreeView {
     let limit = input.limit.max(1);
     let commits = &input.commits;
     let links = link_generations(commits, &input.gens, &input.reflog, input.system_available);
 
-    // System nodes newest first.
     let mut sys_nodes = system_lineage(&input.gens, &input.events);
     sys_nodes.reverse();
 
@@ -608,8 +596,7 @@ pub fn build_tree(input: &TreeInput) -> TreeView {
             .unwrap_or(0);
         let key = match (&commit, &system) {
             (Some(c), _) => c.id.clone(),
-            (None, Some(SysView::Generation { id, .. }))
-            | (None, Some(SysView::Switch { id, .. })) => id.clone(),
+            (None, Some(s)) => s.id().to_string(),
             _ => String::new(),
         };
         out_rows.push(RowView {

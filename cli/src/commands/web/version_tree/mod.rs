@@ -1,9 +1,5 @@
-//! Unified version tree for the Versioning tab: the configuration history
-//! (git commits of the config repo, a DAG with branches from restores) and the
-//! system lineage (NixOS generations, branching after rollbacks) on one shared
-//! timeline, with links between each generation and the commit it was built
-//! from. Pure logic lives in [`model`] and [`lanes`]; this module gathers the
-//! inputs from git and the system profile.
+//! Versioning tab: config commits and system generations on one timeline. The pure logic is in
+//! view.rs; this module gathers the inputs from git and the system profile.
 mod changes;
 mod lanes;
 mod lineage;
@@ -221,7 +217,7 @@ pub fn load(config_path: &str, limit: usize) -> TreeView {
         commits,
         head,
         head_generation,
-        dirty: !config_path.is_empty() && is_worktree_dirty(std::path::Path::new(config_path)),
+        dirty: !config_path.is_empty() && is_worktree_dirty(dir),
         system_available,
         system_message: (!system_available).then(|| {
             "This machine has no NixOS system profile (local or development setup).".to_string()

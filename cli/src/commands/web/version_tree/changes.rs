@@ -1,8 +1,5 @@
-//! One-line "what changed" per config commit: services enabled / disabled /
-//! reconfigured, other top-level sections touched and flake inputs updated,
-//! from `settings.toml`, the secrets files and `flake.lock` at the commit and at
-//! its first parent. Blobs are read with one `git cat-file --batch` call per
-//! file for the whole window.
+//! One-line "what changed" per config commit against its first parent. Blobs are read with one
+//! `git cat-file --batch` call per file for the whole window.
 use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -196,7 +193,7 @@ pub fn summarize_commits(
     }
     revs.sort();
     revs.dedup();
-    let blobs = read_blobs(dir, &revs, "settings.toml");
+    let blobs = read_blobs(dir, &revs, crate::utils::settings::FILE);
     let plains = read_blobs(dir, &revs, secrets_yaml::PLAIN_FILE);
     let sopses = read_blobs(dir, &revs, secrets_yaml::SOPS_FILE);
     let locks = read_blobs(dir, &revs, "flake.lock");
