@@ -11,33 +11,11 @@
     updaterPaths = lib.neo.mkUpdaterPaths config.neo.core.volumes.appdata;
     systemHistoryDir = cfg.appdata;
     neo = self.packages.${pkgs.stdenv.hostPlatform.system}.neo;
-    activationMode = cfg.activationMode;
-    rebootAfterBoot = cfg.rebootAfterBoot;
-    rebootWhenRequired = cfg.rebootWhenRequired;
-    # Check after a restart an update needed (restart-check.sh).
-    restartCheck = pkgs.writeShellScriptBin "neo-restart-check" ''
-      PATH=${lib.makeBinPath [pkgs.coreutils pkgs.gawk pkgs.jq pkgs.systemd]}:$PATH
-      export NEO_UPDATER_DIR=''${NEO_UPDATER_DIR:-${systemHistoryDir}}
-      exec ${pkgs.bash}/bin/bash ${./restart-check.sh} "$@"
-    '';
-    path = [
-      neo
-      pkgs.git
-      pkgs.nix
-      pkgs.nixos-rebuild
-      pkgs.nixos-install-tools
-      pkgs.coreutils
-      pkgs.bash
-      pkgs.jq
-      pkgs.systemd
-    ];
-    environment = {
-      NIX_BINARY_PATH = "${pkgs.nix}/bin/nix";
-      SUDO_BINARY_PATH = "/run/wrappers/bin/sudo";
-      # Scheduled run: wait (up to 1h) for a running activation / restore / … to
-      # finish instead of failing on the operation lock like an interactive call.
-      NEO_LOCK_WAIT = "3600";
-      NEO_ACTIVATION_MODE = activationMode;
+    restartCheck = pkgs.writeShellApplication {
+      name = "neo-restart-check";
+      runtimeInputs = [pkgs.coreutils pkgs.gawk pkgs.jq pkgs.systemd];
+      runtimeEnv.NEO_UPDATER_DIR = systemHistoryDir;
+      text = builtins.readFile ./restart-check.sh;
     };
   in {
     config = lib.mkIf cfg.enabled {
@@ -53,8 +31,23 @@
         # service is on so a scheduled update does not start without a config repo.
         wants = lib.optional config.neo.services.neo.enabled "neo-bootstrap.service";
         after = lib.optional config.neo.services.neo.enabled "neo-bootstrap.service";
-        inherit path;
-        inherit environment;
+        path = [
+          neo
+          pkgs.git
+          pkgs.nix
+          pkgs.nixos-rebuild
+          pkgs.nixos-install-tools
+          pkgs.coreutils
+          pkgs.bash
+          pkgs.jq
+          pkgs.systemd
+        ];
+        environment = {
+          NIX_BINARY_PATH = "${pkgs.nix}/bin/nix";
+          SUDO_BINARY_PATH = "/run/wrappers/bin/sudo";
+          # Scheduled run: wait (up to 1h) for a running activation or restore instead of failing on the lock.
+          NEO_LOCK_WAIT = "3600";
+        };
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = false;
@@ -68,12 +61,12 @@
           runtimeInputs = [pkgs.coreutils pkgs.jq];
           runtimeEnv = {
             NEO_HISTORY_DIR = systemHistoryDir;
-            NEO_ACTIVATION_MODE = activationMode;
-            NEO_REBOOT_WHEN_REQUIRED = lib.boolToString rebootWhenRequired;
-            NEO_REBOOT_AFTER_BOOT = lib.boolToString rebootAfterBoot;
+            NEO_ACTIVATION_MODE = cfg.activationMode;
+            NEO_REBOOT_WHEN_REQUIRED = lib.boolToString cfg.rebootWhenRequired;
+            NEO_REBOOT_AFTER_BOOT = lib.boolToString cfg.rebootAfterBoot;
             NEO_GC_OLDER_THAN = toString cfg.garbageCollectOlderThan;
             NEO_CLI = "${neo}/bin/neo";
-            NEO_RESTART_CHECK = "${restartCheck}/bin/neo-restart-check";
+            NEO_RESTART_CHECK = lib.getExe restartCheck;
           };
           text = builtins.readFile ./auto-update.sh;
         });
@@ -90,7 +83,7 @@
           User = "homeserver";
           Group = "homeserver";
           TimeoutStartSec = "20min";
-          ExecStart = "${restartCheck}/bin/neo-restart-check verify";
+          ExecStart = "${lib.getExe restartCheck} verify";
         };
       };
 
