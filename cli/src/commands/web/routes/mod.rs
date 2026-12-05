@@ -48,7 +48,6 @@ pub fn routes() -> Vec<rocket::Route> {
         privacy::configuration_privacy,
         access::configuration_access,
         access::access_set,
-        proposals::proposals_create,
         proposals::proposal_card,
         proposals::proposal_save,
         proposals::proposal_apply,

@@ -35,10 +35,9 @@ impl<'r> Responder<'r, 'static> for TomlAttachment {
 
 #[get("/settings/download")]
 pub fn download_settings(config: &State<Arc<AppConfig>>) -> Result<TomlAttachment, Status> {
-    match export_settings_toml(&config.settings_path) {
-        Ok(body) => Ok(TomlAttachment { body }),
-        Err(_) => Err(Status::NotFound),
-    }
+    export_settings_toml(&config.settings_path)
+        .map(|body| TomlAttachment { body })
+        .map_err(|_| Status::NotFound)
 }
 
 #[post("/settings/upload", data = "<data>")]

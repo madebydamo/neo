@@ -1,5 +1,4 @@
-//! POST /helper/run — execute a declared option helper and return a value to fill in the form.
-
+//! Run a declared option helper and return a value to fill in the form.
 use std::path::Path;
 use std::sync::Arc;
 
@@ -13,69 +12,50 @@ use crate::commands::web::panes::load_options;
 use crate::commands::web::types::{AppConfig, OptionHelper, OptionSchema};
 use crate::commands::web::util::JsonError;
 
-/// Where to apply a helper result in nested option forms.
-/// `key` is client-only (attrsOf map entry); serde ignores unknown client fields.
+/// Where to apply a helper result in nested option forms. The client also sends `key`
+/// (attrsOf entry), which serde ignores.
 #[derive(Deserialize, Default)]
 pub struct HelperApplyTarget {
-    pub index: Option<usize>,
-    pub field: Option<String>,
+    index: Option<usize>,
+    field: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub struct HelperRunRequest {
-    pub service: String,
-    pub option: String,
+    service: String,
+    option: String,
     #[serde(default)]
-    pub is_core: bool,
+    is_core: bool,
     #[serde(default)]
-    pub target: Option<HelperApplyTarget>,
+    target: Option<HelperApplyTarget>,
     #[serde(default)]
-    pub inputs: serde_json::Map<String, serde_json::Value>,
+    inputs: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Serialize)]
 pub struct HelperRunResponse {
-    pub ok: bool,
+    ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<serde_json::Value>,
+    value: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub apply: Option<String>,
+    apply: Option<String>,
 }
 
+/// The helper and the type kind of the option, or of `target.field` inside it.
 fn find_helper<'a>(
     options: &'a [OptionSchema],
     option: &str,
     target: &Option<HelperApplyTarget>,
-) -> Option<&'a OptionHelper> {
+) -> Option<(&'a OptionHelper, &'a str)> {
     let opt = options.iter().find(|o| o.name == option)?;
-    if let Some(t) = target {
-        if let Some(field) = t.field.as_deref() {
+    match target.as_ref().and_then(|t| t.field.as_deref()) {
+        Some(field) => {
             let fields = opt.r#type.elem.as_ref()?.fields.as_ref()?;
-            return fields.iter().find(|f| f.name == field)?.helper.as_ref();
+            let f = fields.iter().find(|f| f.name == field)?;
+            Some((f.helper.as_ref()?, f.r#type.kind.as_str()))
         }
+        None => Some((opt.helper.as_ref()?, opt.r#type.kind.as_str())),
     }
-    opt.helper.as_ref()
-}
-
-fn target_type_kind(
-    options: &[OptionSchema],
-    option: &str,
-    target: &Option<HelperApplyTarget>,
-) -> String {
-    let opt = match options.iter().find(|o| o.name == option) {
-        Some(o) => o,
-        None => return String::new(),
-    };
-    if let Some(t) = target {
-        if let Some(field) = t.field.as_deref() {
-            if let Some(fields) = opt.r#type.elem.as_ref().and_then(|e| e.fields.as_ref()) {
-                if let Some(f) = fields.iter().find(|f| f.name == field) {
-                    return f.r#type.kind.clone();
-                }
-            }
-        }
-    }
-    opt.r#type.kind.clone()
 }
 
 fn validate_inputs(
@@ -115,71 +95,31 @@ fn has_password_input(helper: &OptionHelper) -> bool {
     helper.inputs.iter().any(|i| i.input_type == "password")
 }
 
+fn require(cond: bool, msg: &str) -> Result<(), String> {
+    if cond {
+        Ok(())
+    } else {
+        Err(msg.into())
+    }
+}
+
 fn value_ok_for_kind(
     kind: &str,
     apply: &str,
     value: &serde_json::Value,
     element_set: bool,
 ) -> Result<(), String> {
+    let scalar = value.is_string() || value.is_number() || value.is_boolean();
     match (kind, apply) {
-        ("listOf", "append") => {
-            if value.is_string() || value.is_number() || value.is_boolean() {
-                Ok(())
-            } else {
-                Err("append value must be a scalar".into())
-            }
-        }
-        // Filling one list row via target.index: value is the element type (usually string).
-        ("listOf", "set") if element_set => {
-            if value.is_string() || value.is_number() || value.is_boolean() {
-                Ok(())
-            } else {
-                Err("list element value must be a scalar".into())
-            }
-        }
-        ("listOf", "set") => {
-            if value.is_array() {
-                Ok(())
-            } else {
-                Err("set on listOf requires an array value".into())
-            }
-        }
-        ("str" | "path", _) | ("nullOr", _) => {
-            if value.is_string() {
-                Ok(())
-            } else {
-                Err("value must be a string".into())
-            }
-        }
-        ("int" | "port", _) => {
-            if value.as_i64().is_some() {
-                Ok(())
-            } else {
-                Err("value must be an integer".into())
-            }
-        }
-        ("float", _) => {
-            if value.as_f64().is_some() {
-                Ok(())
-            } else {
-                Err("value must be a number".into())
-            }
-        }
-        ("bool", _) => {
-            if value.is_boolean() {
-                Ok(())
-            } else {
-                Err("value must be a boolean".into())
-            }
-        }
-        _ => {
-            // Default: accept string (v1 helpers produce strings)
-            if value.is_string() {
-                Ok(())
-            } else {
-                Err("value type not accepted for this field".into())
-            }
-        }
+        ("listOf", "append") => require(scalar, "append value must be a scalar"),
+        // Filling one list row via target.index: the value is the element type.
+        ("listOf", "set") if element_set => require(scalar, "list element value must be a scalar"),
+        ("listOf", "set") => require(value.is_array(), "set on listOf requires an array value"),
+        ("str" | "path", _) | ("nullOr", _) => require(value.is_string(), "value must be a string"),
+        ("int" | "port", _) => require(value.as_i64().is_some(), "value must be an integer"),
+        ("float", _) => require(value.as_f64().is_some(), "value must be a number"),
+        ("bool", _) => require(value.is_boolean(), "value must be a boolean"),
+        _ => require(value.is_string(), "value type not accepted for this field"),
     }
 }
 
@@ -196,15 +136,11 @@ pub async fn run_helper(
         ));
     }
 
-    let options = match load_options(config, req.is_core, &req.service).await {
-        Ok(o) => o,
-        Err(e) => return Err(JsonError::new(Status::ServiceUnavailable, e)),
-    };
-
-    let helper = match find_helper(&options, &req.option, &req.target) {
-        Some(h) => h.clone(),
-        None => return Err(JsonError::new(Status::NotFound, "no helper on this option")),
-    };
+    let options = load_options(config, req.is_core, &req.service)
+        .await
+        .map_err(|e| JsonError::new(Status::ServiceUnavailable, e))?;
+    let (helper, kind) = find_helper(&options, &req.option, &req.target)
+        .ok_or_else(|| JsonError::new(Status::NotFound, "no helper on this option"))?;
 
     if helper.kind != "button" && helper.kind != "form" {
         return Err(JsonError::new(
@@ -225,9 +161,8 @@ pub async fn run_helper(
         ));
     }
 
-    if let Err(e) = validate_inputs(&helper, &req.inputs) {
-        return Err(JsonError::new(Status::UnprocessableEntity, e));
-    }
+    validate_inputs(helper, &req.inputs)
+        .map_err(|e| JsonError::new(Status::UnprocessableEntity, e))?;
 
     let script_path = Path::new(&helper.script);
     // Security invariant: executable path only from server-side schema.
@@ -239,23 +174,19 @@ pub async fn run_helper(
     }
 
     let stdin = serde_json::Value::Object(req.inputs.clone()).to_string();
-    let passwordish = has_password_input(&helper);
+    let passwordish = has_password_input(helper);
     let env_extra = [
         ("NEO_HELPER_ID", helper.id.as_str()),
         ("NEO_HELPER_SERVICE", req.service.as_str()),
         ("NEO_HELPER_OPTION", req.option.as_str()),
     ];
 
-    let result = match run_helper_script(script_path, &stdin, &env_extra).await {
-        Ok(r) => r,
-        Err(e) => {
+    let result = run_helper_script(script_path, &stdin, &env_extra)
+        .await
+        .map_err(|e| {
             eprintln!("web: helper {} failed to start: {e:#}", helper.id);
-            return Err(JsonError::new(
-                Status::InternalServerError,
-                "Helper failed to start",
-            ));
-        }
-    };
+            JsonError::new(Status::InternalServerError, "Helper failed to start")
+        })?;
 
     if result.timed_out {
         eprintln!("web: helper {} timed out", helper.id);
@@ -305,30 +236,24 @@ pub async fn run_helper(
         return Err(JsonError::new(Status::UnprocessableEntity, msg));
     }
 
-    let value = match parse_helper_value(&result.stdout) {
-        Ok(v) => v,
-        Err(e) => {
-            eprintln!("web: helper {} bad output: {e:#}", helper.id);
-            return Err(JsonError::new(
-                Status::InternalServerError,
-                "Helper produced invalid output",
-            ));
-        }
-    };
+    let value = parse_helper_value(&result.stdout).map_err(|e| {
+        eprintln!("web: helper {} bad output: {e:#}", helper.id);
+        JsonError::new(
+            Status::InternalServerError,
+            "Helper produced invalid output",
+        )
+    })?;
 
-    let kind = target_type_kind(&options, &req.option, &req.target);
     let element_set = req
         .target
         .as_ref()
-        .map(|t| t.index.is_some() && t.field.is_none())
-        .unwrap_or(false);
-    if let Err(e) = value_ok_for_kind(&kind, &helper.apply, &value, element_set) {
-        return Err(JsonError::new(Status::UnprocessableEntity, e));
-    }
+        .is_some_and(|t| t.index.is_some() && t.field.is_none());
+    value_ok_for_kind(kind, &helper.apply, &value, element_set)
+        .map_err(|e| JsonError::new(Status::UnprocessableEntity, e))?;
 
     Ok(Json(HelperRunResponse {
         ok: true,
         value: Some(value),
-        apply: Some(helper.apply),
+        apply: Some(helper.apply.clone()),
     }))
 }

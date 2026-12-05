@@ -1,14 +1,10 @@
-//! Settings proposals from the assistant: create (JSON), show as a card, and
-//! save / apply / reject on the user's click. Saving runs `apply_edit` and
-//! applying runs `apply_settings`, exactly like the form and Apply button.
+//! Settings proposals from the assistant: a card the user saves, applies or rejects.
+//! Saving runs `apply_edit` and applying runs `apply_settings`, like the form.
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use rocket::form::Form;
-
-use rocket::http::Status as HttpStatus;
 use rocket::response::content::RawHtml;
-use rocket::serde::json::Json;
 use rocket::{get, post, State};
 use rocket_dyn_templates::{Metadata, Template};
 use serde::Serialize;
@@ -27,16 +23,16 @@ use crate::commands::web::util::{alert_html, proc, AlertKind, Htmx};
 pub struct ProposalCreated {
     pub ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub errors: Vec<String>,
+    errors: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub changes: Vec<ChangeView>,
+    changes: Vec<ChangeView>,
 }
 
-/// Create a proposal (used by the assistant tools). Writes nothing.
+/// Writes nothing.
 pub async fn create_proposal(config: &AppConfig, req: ProposalRequest) -> ProposalCreated {
     match proposals::create(config, req).await {
         Ok(p) => ProposalCreated {
@@ -54,20 +50,6 @@ pub async fn create_proposal(config: &AppConfig, req: ProposalRequest) -> Propos
             changes: vec![],
         },
     }
-}
-
-#[post("/proposals", data = "<req>")]
-pub async fn proposals_create(
-    config: &State<Arc<AppConfig>>,
-    req: Json<ProposalRequest>,
-) -> (HttpStatus, Json<ProposalCreated>) {
-    let out = create_proposal(config, req.into_inner()).await;
-    let code = if out.ok {
-        HttpStatus::Created
-    } else {
-        HttpStatus::UnprocessableEntity
-    };
-    (code, Json(out))
 }
 
 #[derive(Serialize)]
@@ -100,36 +82,33 @@ async fn card(config: &AppConfig, p: Option<Proposal>) -> Template {
 }
 
 async fn card_ctx(config: &AppConfig, p: Option<Proposal>) -> CardContext {
-    let other_pending = has_pending_changes(config).await;
-    {
-        match p {
-            Some(p) => CardContext {
-                found: true,
-                pending: p.status.is_actionable(),
-                saving: p.status == Status::Saving,
-                done: matches!(p.status, Status::Saved | Status::Applied | Status::Rejected),
-                id: p.id,
-                summary: p.summary,
-                changes: p.views,
-                asks: p.asks,
-                status: p.status,
-                message: p.message,
-                other_pending,
-            },
-            None => CardContext {
-                found: false,
-                id: String::new(),
-                summary: String::new(),
-                changes: vec![],
-                asks: vec![],
-                status: Status::Stale,
-                pending: false,
-                saving: false,
-                done: false,
-                message: String::new(),
-                other_pending: false,
-            },
-        }
+    let Some(p) = p else {
+        return CardContext {
+            found: false,
+            id: String::new(),
+            summary: String::new(),
+            changes: vec![],
+            asks: vec![],
+            status: Status::Stale,
+            pending: false,
+            saving: false,
+            done: false,
+            message: String::new(),
+            other_pending: false,
+        };
+    };
+    CardContext {
+        found: true,
+        pending: p.status.is_actionable(),
+        saving: p.status == Status::Saving,
+        done: matches!(p.status, Status::Saved | Status::Applied | Status::Rejected),
+        id: p.id,
+        summary: p.summary,
+        changes: p.views,
+        asks: p.asks,
+        status: p.status,
+        message: p.message,
+        other_pending: has_pending_changes(config).await,
     }
 }
 

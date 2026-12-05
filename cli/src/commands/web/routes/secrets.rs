@@ -1,8 +1,4 @@
-//! Settings → Secrets card routes: the switch between inline → secrets.yaml →
-//! encrypted (docs/design/secrets.md). The operations are the ones
-//! `neo secrets …` runs (utils/secrets_store.rs); changes apply with the next
-//! activation. The card itself: `web::secrets_card`.
-
+//! Settings → Secrets card: the same operations `neo secrets …` runs (docs/design/secrets.md).
 use std::sync::Arc;
 
 use rocket::{get, post, State};
@@ -13,7 +9,7 @@ use crate::commands::web::secrets_card::context as card_context;
 use crate::commands::web::settings::save::refresh_after_settings_change;
 use crate::commands::web::types::AppConfig;
 use crate::commands::web::util::proc;
-use crate::utils::locks::{LockSpec, OpInfo};
+use crate::utils::locks::{LockGuard, LockSpec, OpInfo};
 use crate::utils::secrets_store::Store;
 use crate::utils::secrets_yaml::PLAIN_FILE;
 
@@ -21,31 +17,35 @@ fn card(config: &AppConfig, message: Option<(&str, &str)>) -> Template {
     Template::render("secrets_card", card_context(config, message))
 }
 
-/// GET /secrets/card — the Settings card.
 #[get("/secrets/card")]
 pub fn secrets_card(config: &State<Arc<AppConfig>>) -> Template {
     card(config, None)
 }
 
-fn lock(label: &str) -> Result<crate::utils::locks::LockGuard, Blocked> {
+fn lock(label: &str) -> Result<LockGuard, Blocked> {
     try_lock(&LockSpec::system_shared(), OpInfo::new("secrets", label))
 }
 
-async fn secret_paths(config: &AppConfig) -> Result<Vec<Vec<String>>, String> {
-    config
-        .eval
-        .secret_paths()
-        .await
-        .map_err(|e| format!("Could not list secret settings: {e:#}"))
-}
-
-/// Run a secrets store operation (sops, the root helper) off the async workers.
+/// Off the async workers: sops and the root helper block.
 async fn with_store<F>(config: &AppConfig, f: F) -> Result<String, String>
 where
     F: FnOnce(&Store) -> anyhow::Result<String> + Send + 'static,
 {
     let store = config.secrets_store();
     proc::blocking_try(move || f(&store).map_err(|e| format!("{e:#}"))).await
+}
+
+/// [`with_store`] with the evaluated paths of every secret setting.
+async fn with_secret_paths<F>(config: &AppConfig, f: F) -> Result<String, String>
+where
+    F: FnOnce(&Store, &[Vec<String>]) -> anyhow::Result<String> + Send + 'static,
+{
+    let paths = config
+        .eval
+        .secret_paths()
+        .await
+        .map_err(|e| format!("Could not list secret settings: {e:#}"))?;
+    with_store(config, move |s| f(s, &paths)).await
 }
 
 fn done(config: &AppConfig, result: Result<String, String>) -> Template {
@@ -58,55 +58,42 @@ fn done(config: &AppConfig, result: Result<String, String>) -> Template {
     }
 }
 
-/// POST /secrets/split — settings.toml → secrets.yaml.
 #[post("/secrets/split")]
 pub async fn secrets_split(config: &State<Arc<AppConfig>>) -> Result<Template, Blocked> {
     let _lock = lock("Moving secrets to secrets.yaml")?;
-    let result = match secret_paths(config).await {
-        Ok(p) => {
-            with_store(config, move |s| {
-                s.split(&p).map(|moved| {
-                    format!(
-                        "Moved {} secret setting(s) to {PLAIN_FILE}. Activate to apply.",
-                        moved.len()
-                    )
-                })
-            })
-            .await
-        }
-        Err(e) => Err(e),
-    };
+    let result = with_secret_paths(config, |s, p| {
+        s.split(p).map(|moved| {
+            format!(
+                "Moved {} secret setting(s) to {PLAIN_FILE}. Activate to apply.",
+                moved.len()
+            )
+        })
+    })
+    .await;
     Ok(done(config, result))
 }
 
-/// POST /secrets/enable — encrypt (host key + ssh-ed25519 authorized keys).
 #[post("/secrets/enable")]
 pub async fn secrets_enable(config: &State<Arc<AppConfig>>) -> Result<Template, Blocked> {
     let _lock = lock("Encrypting secrets")?;
-    let result = match secret_paths(config).await {
-        Ok(p) => {
-            with_store(config, move |s| {
-                s.enable(&p).map(|r| {
-                    format!(
-                        "Encrypted {} secret(s) for {} key(s){}. Activate to apply.",
-                        r.values,
-                        r.recipients,
-                        if r.escrowed {
-                            ", host key escrowed"
-                        } else {
-                            ""
-                        }
-                    )
-                })
-            })
-            .await
-        }
-        Err(e) => Err(e),
-    };
+    let result = with_secret_paths(config, |s, p| {
+        s.enable(p).map(|r| {
+            format!(
+                "Encrypted {} secret(s) for {} key(s){}. Activate to apply.",
+                r.values,
+                r.recipients,
+                if r.escrowed {
+                    ", host key escrowed"
+                } else {
+                    ""
+                }
+            )
+        })
+    })
+    .await;
     Ok(done(config, result))
 }
 
-/// POST /secrets/disable — back to a plain secrets.yaml.
 #[post("/secrets/disable")]
 pub async fn secrets_disable(config: &State<Arc<AppConfig>>) -> Result<Template, Blocked> {
     let _lock = lock("Decrypting secrets")?;
@@ -118,7 +105,6 @@ pub async fn secrets_disable(config: &State<Arc<AppConfig>>) -> Result<Template,
     Ok(done(config, result))
 }
 
-/// POST /secrets/rekey — re-encrypt for the current keys.
 #[post("/secrets/rekey")]
 pub async fn secrets_rekey(config: &State<Arc<AppConfig>>) -> Result<Template, Blocked> {
     let _lock = lock("Re-encrypting secrets")?;

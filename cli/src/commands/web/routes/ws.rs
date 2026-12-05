@@ -5,8 +5,6 @@ use std::time::Duration;
 use rocket::{get, State};
 use rocket_ws::{Channel, Message, WebSocket};
 
-use crate::utils::ops::OpStatus;
-
 use crate::commands::web::action_bar::action_bar_oob_async;
 use crate::commands::web::locks::locks_element;
 use crate::commands::web::types::AppConfig;
@@ -15,35 +13,41 @@ use crate::commands::web::units::{
     unit_controls_oob_fragment_with_state, unit_state_key,
 };
 use crate::commands::web::util::unit_name_valid;
+use crate::utils::ops::OpStatus;
 
-/// Per-connection unit watch: which units the pane shows and what was last pushed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum WatchOp {
+    Watch,
+    Unwatch,
+    /// Drop the previous interest, watch only these.
+    Replace,
+}
+
 #[derive(Default)]
 struct UnitWatch {
     watched: HashSet<String>,
-    /// unit -> (state key, pull in flight) last pushed (skip identical re-renders).
+    /// unit -> (state key, pull in flight) last pushed.
     last: HashMap<String, (String, bool)>,
 }
 
 impl UnitWatch {
-    fn apply(&mut self, op: &str, units: Vec<String>) {
+    fn apply(&mut self, op: WatchOp, units: Vec<String>) {
         match op {
-            "watch_replace" => {
+            WatchOp::Replace => {
                 self.watched = units.into_iter().collect();
                 self.last.clear();
             }
-            "watch" => self.watched.extend(units),
-            "unwatch" => {
+            WatchOp::Watch => self.watched.extend(units),
+            WatchOp::Unwatch => {
                 for u in &units {
                     self.watched.remove(u);
                     self.last.remove(u);
                 }
             }
-            _ => {}
         }
     }
 
-    /// Control fragments for watched units whose state changed since the last push.
-    /// One batched `systemctl show` (uncached: the pane wants ~500ms freshness).
+    /// Uncached `systemctl show`: the pane wants ~500ms freshness.
     async fn changed_fragments(&mut self, config: &AppConfig) -> Vec<String> {
         let mut units: Vec<String> = self.watched.iter().cloned().collect();
         units.sort();
@@ -71,18 +75,16 @@ impl UnitWatch {
     }
 }
 
-/// Parse a client WS control message.
-/// Supported forms:
-///   {"op":"watch","units":["docker-foo","bar"]}
-///   {"op":"unwatch","units":[...]}
-///   {"op":"watch_replace","units":[...]}  // drop previous interest, watch only these
-/// Unknown / non-JSON messages are ignored (htmx may send form-shaped JSON).
-fn parse_ws_unit_command(text: &str) -> Option<(String, Vec<String>)> {
+/// `{"op":"watch"|"unwatch"|"watch_replace","units":[…]}`; anything else is ignored
+/// (htmx may send form-shaped JSON).
+fn parse_ws_unit_command(text: &str) -> Option<(WatchOp, Vec<String>)> {
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
-    let op = v.get("op")?.as_str()?.to_string();
-    if op != "watch" && op != "unwatch" && op != "watch_replace" {
-        return None;
-    }
+    let op = match v.get("op")?.as_str()? {
+        "watch" => WatchOp::Watch,
+        "unwatch" => WatchOp::Unwatch,
+        "watch_replace" => WatchOp::Replace,
+        _ => return None,
+    };
     let units = v
         .get("units")?
         .as_array()?
@@ -93,13 +95,7 @@ fn parse_ws_unit_command(text: &str) -> Option<(String, Vec<String>)> {
     Some((op, units))
 }
 
-/// WebSocket endpoint for htmx ws extension (hx-ext="ws" ws-connect="/ws/status").
-///
-/// - Forwards broadcast OOB fragments (action bar + unit control bursts from actions).
-/// - Accepts client `watch` / `unwatch` / `watch_replace` messages listing systemd units;
-///   while those units are watched *and this socket is open*, a per-connection poller
-///   re-checks ActiveState (~500ms) and pushes OOB HTML only when it changes.
-/// - Survives broadcast lag (skips) so a busy action-bar channel cannot kill the socket.
+/// Broadcast OOB fragments, plus a ~500ms poll of the units this socket watches.
 #[get("/ws/status")]
 pub async fn ws_status(ws: WebSocket, config: &State<Arc<AppConfig>>) -> Channel<'static> {
     let config = Arc::clone(config);
@@ -109,7 +105,6 @@ pub async fn ws_status(ws: WebSocket, config: &State<Arc<AppConfig>>) -> Channel
         Box::pin(async move {
             use rocket::futures::{SinkExt, StreamExt};
 
-            // Immediate action-bar snapshot so the navbar is correct before the watcher ticks.
             if stream.send(Message::Text(initial_bar)).await.is_err() {
                 return Ok(());
             }
@@ -125,7 +120,7 @@ pub async fn ws_status(ws: WebSocket, config: &State<Arc<AppConfig>>) -> Channel
             let mut watch = UnitWatch::default();
             let mut tick = tokio::time::interval(Duration::from_millis(500));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            // Don't fire immediately; first poll after 500ms (watch handlers push a snapshot).
+            // First poll after 500ms: watch messages answer with a snapshot themselves.
             tick.tick().await;
 
             loop {
@@ -136,23 +131,19 @@ pub async fn ws_status(ws: WebSocket, config: &State<Arc<AppConfig>>) -> Channel
                                 let Some((op, units)) = parse_ws_unit_command(&text) else {
                                     continue;
                                 };
-                                watch.apply(&op, units);
-                                // Immediate snapshot for newly watched units so the pane
-                                // does not wait a full tick after open/reconnect.
+                                watch.apply(op, units);
                                 watch.changed_fragments(&config).await
                             }
                             Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
-                            Some(Ok(_)) => continue, // ping/pong/binary — ignore
+                            Some(Ok(_)) => continue,
                         }
                     }
-                    // Live poll only for units this browser pane registered.
                     _ = tick.tick(), if !watch.watched.is_empty() => {
                         watch.changed_fragments(&config).await
                     }
                     update = rx.recv() => {
                         match update {
                             Ok(fragment) => {
-                                // Action-bar + burst unit updates + pull progress from HTTP handlers.
                                 watch.note_broadcast(&config, &fragment);
                                 vec![fragment]
                             }
@@ -171,18 +162,13 @@ pub async fn ws_status(ws: WebSocket, config: &State<Arc<AppConfig>>) -> Channel
                     }
                 }
             }
-            // Connection closed → watched set drops with this task (no more polling).
             Ok(())
         })
     })
 }
 
-/// Live output of a background op (activation / update / repair / genswitch).
-///
-/// Streams JSON messages (see [`crate::commands::web::ops::monitor`]): state on change,
-/// appended log bytes, `end` once the op is terminal and drained. `offset` resumes the
-/// log after a reconnect — neo-web restarts during a switch, the op keeps running in its
-/// own systemd unit and writes to disk, and the client picks up where it left off.
+/// JSON messages of [`crate::commands::web::ops::monitor`]. `offset` resumes the log after
+/// a reconnect: neo-web restarts during a switch while the op keeps writing to disk.
 #[get("/ws/op/<id>?<offset>")]
 pub fn ws_op(ws: WebSocket, id: &str, offset: Option<u64>) -> Channel<'static> {
     use crate::commands::web::ops::monitor::{read_state_message, LogCursor};

@@ -1,5 +1,4 @@
-//! POST /widget/oauth — run a schema-declared OAuth helper for providerAuth.
-
+//! Run a schema-declared OAuth helper for providerAuth.
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -20,24 +19,24 @@ use crate::commands::web::util::{
 
 #[derive(Deserialize)]
 pub struct OauthRunRequest {
-    pub service: String,
-    pub option: String,
+    service: String,
+    option: String,
     #[serde(default)]
-    pub is_core: bool,
-    pub action: String,
+    is_core: bool,
+    action: String,
     #[serde(default)]
-    pub provider: Option<String>,
+    provider: Option<String>,
     #[serde(default)]
-    pub session: Option<String>,
+    session: Option<String>,
     #[serde(default)]
-    pub code: Option<String>,
+    code: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct OauthRunResponse {
-    pub ok: bool,
+    ok: bool,
     #[serde(flatten)]
-    pub extra: serde_json::Map<String, serde_json::Value>,
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn action_ok(action: &str) -> bool {
@@ -101,19 +100,12 @@ pub async fn run_oauth(
         return Err(JsonError::new(Status::BadRequest, "invalid session"));
     }
 
-    let options = match load_options(config, req.is_core, &req.service).await {
-        Ok(o) => o,
-        Err(e) => return Err(JsonError::new(Status::ServiceUnavailable, e)),
-    };
-    let oauth = match find_oauth(&options, &req.option) {
-        Some(o) => o.clone(),
-        None => {
-            return Err(JsonError::new(
-                Status::NotFound,
-                "no oauth helper on this option",
-            ))
-        }
-    };
+    let options = load_options(config, req.is_core, &req.service)
+        .await
+        .map_err(|e| JsonError::new(Status::ServiceUnavailable, e))?;
+    let oauth = find_oauth(&options, &req.option)
+        .cloned()
+        .ok_or_else(|| JsonError::new(Status::NotFound, "no oauth helper on this option"))?;
     if oauth.script.is_empty() {
         return Err(JsonError::new(
             Status::InternalServerError,
@@ -136,10 +128,8 @@ pub async fn run_oauth(
             ));
         }
     }
-    let env_pairs = match sanitized_env(&oauth.env) {
-        Ok(v) => v,
-        Err(e) => return Err(JsonError::new(Status::InternalServerError, e)),
-    };
+    let env_pairs =
+        sanitized_env(&oauth.env).map_err(|e| JsonError::new(Status::InternalServerError, e))?;
     let env_refs: Vec<(&str, &str)> = env_pairs
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
@@ -170,7 +160,7 @@ pub async fn run_oauth(
     }
     let stdin = serde_json::Value::Object(stdin_map).to_string();
 
-    let result = match run_script(
+    let result = run_script(
         script_path,
         &stdin,
         &env_refs,
@@ -178,16 +168,10 @@ pub async fn run_oauth(
         timeout_for(&req.action),
     )
     .await
-    {
-        Ok(r) => r,
-        Err(e) => {
-            eprintln!("web: oauth helper failed to start: {e:#}");
-            return Err(JsonError::new(
-                Status::InternalServerError,
-                "OAuth helper failed to start",
-            ));
-        }
-    };
+    .map_err(|e| {
+        eprintln!("web: oauth helper failed to start: {e:#}");
+        JsonError::new(Status::InternalServerError, "OAuth helper failed to start")
+    })?;
     if result.timed_out {
         return Err(JsonError::new(
             Status::GatewayTimeout,
@@ -195,19 +179,15 @@ pub async fn run_oauth(
         ));
     }
 
-    let trimmed = result.stdout.trim();
-    let parsed: serde_json::Value = match serde_json::from_str(trimmed) {
-        Ok(v) => v,
-        Err(_) => {
-            let snippet: String = result.stderr.chars().take(400).collect();
-            let msg = if snippet.trim().is_empty() {
-                format!("OAuth helper failed (exit {})", result.exit_code)
-            } else {
-                snippet.trim().to_string()
-            };
-            return Err(JsonError::new(Status::UnprocessableEntity, msg));
-        }
-    };
+    let parsed: serde_json::Value = serde_json::from_str(result.stdout.trim()).map_err(|_| {
+        let snippet: String = result.stderr.chars().take(400).collect();
+        let msg = if snippet.trim().is_empty() {
+            format!("OAuth helper failed (exit {})", result.exit_code)
+        } else {
+            snippet.trim().to_string()
+        };
+        JsonError::new(Status::UnprocessableEntity, msg)
+    })?;
     let mut extra = match parsed {
         serde_json::Value::Object(map) => map,
         other => {

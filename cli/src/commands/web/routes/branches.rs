@@ -29,8 +29,11 @@ pub fn branches_template() -> Template {
     Template::render("branches", serde_json::json!({}))
 }
 
-/// Unified version tree: config commits + system generations on one timeline
-/// (lanes, commit ↔ generation links, sync status). `limit` = rows to return.
+fn json_err(e: impl serde::Serialize) -> RawJson<String> {
+    RawJson(serde_json::json!({ "error": e }).to_string())
+}
+
+/// Config commits and system generations on one timeline; `limit` = rows to return.
 #[get("/versioning/tree?<limit>")]
 pub async fn versioning_tree(
     config: &State<Arc<AppConfig>>,
@@ -41,16 +44,13 @@ pub async fn versioning_tree(
     let limit = limit.unwrap_or(version_tree::PAGE);
     let view = proc::blocking(move || version_tree::load(&dir_str, limit)).await;
     match view {
-        Ok(v) => RawJson(
-            serde_json::to_string(&v)
-                .unwrap_or_else(|e| serde_json::json!({ "error": e.to_string() }).to_string()),
-        ),
-        Err(e) => RawJson(serde_json::json!({ "error": e }).to_string()),
+        Ok(v) => serde_json::to_string(&v).map_or_else(|e| json_err(e.to_string()), RawJson),
+        Err(e) => json_err(e),
     }
 }
 
-/// Body of `POST /versioning/notes`: `kind` = `commit` | `generation`,
-/// `id` = full commit id | generation number, `note` (empty clears).
+/// `kind` = `commit` | `generation`, `id` = full commit id | generation number,
+/// `note` (empty clears).
 #[derive(FromForm)]
 pub struct NoteForm {
     kind: String,
@@ -58,7 +58,6 @@ pub struct NoteForm {
     note: String,
 }
 
-/// Set or clear the note on a settings version or a system generation.
 #[post("/versioning/notes", data = "<form>")]
 pub async fn versioning_note(form: Form<NoteForm>) -> RawJson<String> {
     let f = form.into_inner();
@@ -81,28 +80,26 @@ pub async fn versioning_note(form: Form<NoteForm>) -> RawJson<String> {
         }
         Err(e) => Err(e),
     };
-    RawJson(match res {
-        Ok(()) => serde_json::json!({ "ok": true }).to_string(),
-        Err(e) => serde_json::json!({ "error": e }).to_string(),
-    })
+    match res {
+        Ok(()) => RawJson(serde_json::json!({ "ok": true }).to_string()),
+        Err(e) => json_err(e),
+    }
 }
 
-/// Enabled/disabled services from `settings.toml` at a revision.
 #[get("/versioning/commit/<rev>/services")]
 pub async fn versioning_services(config: &State<Arc<AppConfig>>, rev: &str) -> RawJson<String> {
     if !rev_ok(rev) {
-        return RawJson(serde_json::json!({"error": "invalid rev"}).to_string());
+        return json_err("invalid rev");
     }
     let dir = config.config_dir();
     let rev = rev.to_string();
     let services = proc::blocking_try(move || enabled_services_at_rev(&dir, &rev)).await;
     match services {
         Ok(s) => RawJson(serde_json::to_string(&s).unwrap_or_else(|_| "{}".to_string())),
-        Err(e) => RawJson(serde_json::json!({"error": e}).to_string()),
+        Err(e) => json_err(e),
     }
 }
 
-/// Changes between two revs: file tree, semantic settings summary and full diffs.
 #[get("/versioning/diff?<a>&<b>")]
 pub async fn versioning_diff(config: &State<Arc<AppConfig>>, a: &str, b: &str) -> RawHtml<String> {
     if !rev_ok(a) || !rev_ok(b) {
