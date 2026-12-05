@@ -50,7 +50,7 @@
 
   /** Requests after which the open pane holds stale values (changes discarded). */
   function discardsChanges(path) {
-    return path === '/actions/reset' || path === '/changes/revert';
+    return path === '/changes/revert';
   }
 
   /** { pane, detail, tab } for what #config-content shows; null detail clears, null tab keeps. */

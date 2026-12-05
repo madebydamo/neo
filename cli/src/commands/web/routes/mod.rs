@@ -64,8 +64,6 @@ pub fn routes() -> Vec<rocket::Route> {
         changes::revert_settings,
         changes::apply_settings,
         changes::flake_update,
-        changes::actions_activate,
-        changes::actions_reset,
         branches::versioning_tree,
         branches::versioning_services,
         branches::versioning_diff,

@@ -129,9 +129,6 @@
         return bits.join(' · ') || 'OAuth is already configured for this provider.';
       }
       const row = this.paRow(optionName);
-      if (row?.oauthFlow === 'pkce') {
-        return 'Log in: open the authorization page, then paste the code here.';
-      }
       if (row?.oauthFlow === 'device_code') {
         return 'Log in: open the authorization page and enter the device code shown in the dialog.';
       }
@@ -284,7 +281,6 @@
           error: '',
           url: '',
           userCode: '',
-          code: '',
           session: '',
         };
         dlg?.showModal();
@@ -299,9 +295,7 @@
             session: body.session_id,
             url: body.verification_url || body.auth_url || '',
             userCode: body.user_code || '',
-            message: body.flow === 'pkce'
-              ? 'Open the page, authorize, then paste the code.'
-              : 'Open the page and enter the code if asked.',
+            message: 'Open the page and enter the code if asked.',
             status: 'pending',
             error: '',
           };
@@ -344,32 +338,6 @@
       };
       this.uiState[optionName].pollTimer = setInterval(tick, 2000);
       tick();
-    },
-
-    async paSubmitOauth(optionName) {
-      const dlg = this.uiState[optionName]?.dlg || {};
-      if (!dlg.session || !dlg.code) return;
-      await this.paBusy(optionName, async () => {
-        try {
-          const body = await this.paOauthPost(optionName, {
-            action: 'submit',
-            session: dlg.session,
-            code: dlg.code,
-          });
-          dlg.status = body.status || 'approved';
-          dlg.error = body.error || body.message || '';
-          this.uiState[optionName].dlg = { ...dlg };
-          if (dlg.status === 'approved') {
-            await this.paLoadOauthStatus(optionName);
-            window.neoToast('OAuth login complete', 'success');
-          }
-        } catch (e) {
-          this.uiState[optionName].dlg = {
-            ...dlg,
-            error: errText(e),
-          };
-        }
-      });
     },
   };
 

@@ -8,9 +8,9 @@ const { makeForm, createDocument } = require('./test/harness.js');
 
 const catalog = [
   { id: 'openai', label: 'OpenAI', hasApiKey: true, hasOauth: false, envVar: 'OPENAI_API_KEY', models: ['gpt-4o'] },
-  { id: 'anthropic', label: 'Anthropic', hasApiKey: true, hasOauth: true, oauthFlow: 'pkce', envVar: 'ANTHROPIC_API_KEY', models: ['claude-sonnet'] },
+  { id: 'anthropic', label: 'Anthropic', hasApiKey: true, hasOauth: true, oauthFlow: 'device_code', envVar: 'ANTHROPIC_API_KEY', models: ['claude-sonnet'] },
   { id: 'openai-codex', label: 'ChatGPT/Codex', hasApiKey: false, hasOauth: true, oauthFlow: 'external' },
-  { id: 'xai', label: 'xAI', hasApiKey: true, hasOauth: true, oauthFlow: 'pkce', envVar: 'XAI_API_KEY', models: ['grok-4'] },
+  { id: 'xai', label: 'xAI', hasApiKey: true, hasOauth: true, oauthFlow: 'device_code', envVar: 'XAI_API_KEY', models: ['grok-4'] },
   { id: 'custom', label: 'Custom', hasApiKey: true, hasOauth: false, needsBaseUrl: true, models: [] },
   { id: 'sdk', label: 'SDK', hasApiKey: false, hasOauth: false },
 ];
@@ -370,53 +370,6 @@ test('paStartOauth external: no dialog, status + toast', async () => {
   assert.equal(toasts[0].kind, 'info');
 });
 
-test('paStartOauth pkce + paSubmitOauth', async () => {
-  const calls = [];
-  const doc = createDocument({ pane: { service: 'hermes' } });
-  const dlgEl = doc.set('pa-oauth-dialog-llm');
-  let phase = 'login';
-  const form = makeForm({
-    document: doc,
-    options: [llmOption({ provider: 'anthropic', apiKey: '', model: 'claude-sonnet', baseUrl: '' })],
-    neoToast: () => {},
-    fetch: async (url, init) => {
-      const body = JSON.parse(init.body);
-      calls.push(body);
-      if (body.action === 'login') {
-        return okJson({
-          ok: true,
-          flow: 'pkce',
-          session_id: 's1',
-          auth_url: 'https://example/auth',
-        });
-      }
-      if (body.action === 'submit') {
-        return okJson({ ok: true, status: 'approved' });
-      }
-      if (body.action === 'status') {
-        return okJson({ ok: true, status: { logged_in: true, label: 'alice' } });
-      }
-      return okJson({ ok: true });
-    },
-  });
-
-  form.uiState.llm = { oauth: {}, dlg: {} };
-  await form.paStartOauth('llm');
-  assert.equal(dlgEl.open, true);
-  const dlg = form.paOauthDlg('llm');
-  assert.equal(dlg.url, 'https://example/auth');
-  assert.equal(dlg.session, 's1');
-  assert.equal(dlg.flow, 'pkce');
-  assert.match(dlg.message, /paste the code/i);
-
-  dlg.code = 'auth-code';
-  await form.paSubmitOauth('llm');
-  assert.ok(calls.some((c) => c.action === 'submit' && c.session === 's1' && c.code === 'auth-code'));
-  assert.ok(calls.some((c) => c.action === 'status'));
-  assert.equal(form.paOauthState('llm').logged_in, true);
-  assert.equal(form.paOauthBadge('llm'), 'connected (alice)');
-});
-
 test('paRefreshOauth', async () => {
   const toasts = [];
   const form = makeForm({
@@ -475,9 +428,6 @@ test('paOauthDetail copy', () => {
   assert.match(form.paOauthDetail('llm'), /already configured/);
 
   form.uiState.llm.oauth = { logged_in: false };
-  form.values.llm.provider = 'anthropic';
-  assert.match(form.paOauthDetail('llm'), /paste the code/);
-
   form.values.llm.provider = 'openai-codex';
   assert.match(form.paOauthDetail('llm'), /terminal on the homeserver/);
 

@@ -79,12 +79,13 @@ fn summary_html(dir: &Path) -> RawHtml<String> {
 }
 
 /// Not while an activation / update commits or rewrites the config repo.
-async fn discard_response(config: &Arc<AppConfig>) -> Result<RawHtml<String>, Blocked> {
+#[post("/changes/revert")]
+pub async fn revert_settings(config: &State<Arc<AppConfig>>) -> Result<RawHtml<String>, Blocked> {
     let _lock = try_lock(
         &LockSpec::system_shared(),
         OpInfo::new("settings", "Discarding changes"),
     )?;
-    let cfg = Arc::clone(config);
+    let cfg = Arc::clone(config.inner());
     let discarded = proc::blocking_try(move || discard_pending_changes(&cfg)).await;
     Ok(RawHtml(match discarded {
         Ok(()) => alert_html(
@@ -95,24 +96,9 @@ async fn discard_response(config: &Arc<AppConfig>) -> Result<RawHtml<String>, Bl
     }))
 }
 
-#[post("/changes/revert")]
-pub async fn revert_settings(config: &State<Arc<AppConfig>>) -> Result<RawHtml<String>, Blocked> {
-    discard_response(config).await
-}
-
-#[post("/actions/reset")]
-pub async fn actions_reset(config: &State<Arc<AppConfig>>) -> Result<RawHtml<String>, Blocked> {
-    discard_response(config).await
-}
-
 #[post("/changes/apply")]
 pub async fn apply_settings() -> Result<RawHtml<String>, Blocked> {
     proc::blocking(trigger_activation).await.map_err(Blocked)?
-}
-
-#[post("/actions/activate")]
-pub async fn actions_activate() -> Result<RawHtml<String>, Blocked> {
-    apply_settings().await
 }
 
 #[post("/flake/update")]

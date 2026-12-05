@@ -88,7 +88,7 @@
               <span class="hidden lg:inline">Update</span>
             </button>
             <button type="button"
-                    hx-post="/actions/activate" data-neo-lock="system" hx-target="#changes-body" hx-swap="innerHTML"
+                    hx-post="/changes/apply" data-neo-lock="system" hx-target="#changes-body" hx-swap="innerHTML"
                     hx-confirm="Trigger full activation now (via service)?"
                     hx-on::after-request="NeoOpMonitor.changesAfterRequest(event, 'Activation')"
                     class="btn btn-sm btn-primary gap-1.5 px-2.5 sm:px-3"

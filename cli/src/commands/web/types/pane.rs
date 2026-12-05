@@ -91,6 +91,7 @@ pub struct OptionPaneContext {
     pub sections: Vec<OptionSection>,
     pub options_json: String,
     pub save_endpoint: String,
+    pub pane_url: String,
     pub is_core: bool,
     #[serde(flatten)]
     pub eval_error: EvalErrorUi,

@@ -467,7 +467,7 @@ window.versioningPage = function versioningPage() {
       var msg =
         'Build and activate your current settings?\n\n' +
         'This runs a full activation (write-flake + nixos-rebuild) and can take several minutes.';
-      this.askPost(msg, { okLabel: 'Activate' }, '/actions/activate', 'Activating current settings');
+      this.askPost(msg, { okLabel: 'Activate' }, '/changes/apply', 'Activating current settings');
     },
 
     /** Ask in the in-page dialog, then post; resolves true once posted, false when declined. */

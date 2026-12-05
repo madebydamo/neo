@@ -192,7 +192,7 @@ test('initForm does not report dirty after providerAuth canonicalizes Nix nulls'
     ui: {
       widget: 'providerAuth',
       catalog: [
-        { id: 'xai', label: 'xAI', hasApiKey: true, hasOauth: true, oauthFlow: 'pkce', models: ['grok-4'] },
+        { id: 'xai', label: 'xAI', hasApiKey: true, hasOauth: true, oauthFlow: 'device_code', models: ['grok-4'] },
       ],
     },
   }];

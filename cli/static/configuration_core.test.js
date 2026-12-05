@@ -46,10 +46,9 @@ test('formDirty asks the form', () => {
   assert.equal(C.formDirty({ values: { a: 1 } }), false);
 });
 
-test('discardsChanges for reset and revert only', () => {
-  assert.equal(C.discardsChanges('/actions/reset'), true);
+test('discardsChanges for revert only', () => {
   assert.equal(C.discardsChanges('/changes/revert'), true);
-  assert.equal(C.discardsChanges('/actions/activate'), false);
+  assert.equal(C.discardsChanges('/changes/apply'), false);
 });
 
 test('shellState: option pane, guide, privacy map, grids', () => {

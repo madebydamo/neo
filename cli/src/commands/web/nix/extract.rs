@@ -65,6 +65,14 @@ fn save_endpoint(name: &str, is_core: bool) -> String {
     }
 }
 
+fn pane_url(name: &str, is_core: bool) -> String {
+    if is_core {
+        format!("/configuration/core/{name}")
+    } else {
+        crate::commands::web::guides::service_url(name)
+    }
+}
+
 fn map_units(
     units: Vec<String>,
     timers: &[String],
@@ -292,6 +300,7 @@ pub(crate) fn error_pane_for(name: &str, is_core: bool) -> OptionPaneContext {
         sections: vec![],
         options_json: "[]".to_string(),
         save_endpoint: save_endpoint(name, is_core),
+        pane_url: pane_url(name, is_core),
         is_core,
         eval_error: EvalErrorUi::default(),
         units: vec![],

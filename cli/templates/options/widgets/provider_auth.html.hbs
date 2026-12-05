@@ -127,15 +127,6 @@
          x-show="paOauthDlg('{{name}}').url"
          :href="paOauthDlg('{{name}}').url"
          target="_blank" rel="noopener">Open authorization page</a>
-      <div x-show="paOauthDlg('{{name}}').flow === 'pkce'" class="space-y-1">
-        <div class="text-xs text-base-content/55">Paste the authorization code</div>
-        <input type="text" class="input input-sm input-bordered w-full font-mono"
-               x-model="paOauthDlg('{{name}}').code"
-               placeholder="code">
-        <button type="button" class="btn btn-primary btn-sm"
-                :disabled="paOauthBusy('{{name}}')"
-                @click="paSubmitOauth('{{name}}')">Submit code</button>
-      </div>
       <p class="text-xs text-base-content/50"
          x-show="paOauthDlg('{{name}}').flow === 'device_code' && paOauthDlg('{{name}}').status === 'pending'">
         Waiting for approval… keep this dialog open.

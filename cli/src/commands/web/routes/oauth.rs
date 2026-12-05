@@ -28,8 +28,6 @@ pub struct OauthRunRequest {
     provider: Option<String>,
     #[serde(default)]
     session: Option<String>,
-    #[serde(default)]
-    code: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -40,12 +38,12 @@ pub struct OauthRunResponse {
 }
 
 fn action_ok(action: &str) -> bool {
-    matches!(action, "status" | "login" | "poll" | "submit" | "refresh")
+    matches!(action, "status" | "login" | "poll" | "refresh")
 }
 
 fn timeout_for(action: &str) -> Duration {
     match action {
-        "login" | "submit" => Duration::from_secs(45),
+        "login" => Duration::from_secs(45),
         "refresh" => Duration::from_secs(30),
         _ => Duration::from_secs(20),
     }
@@ -96,7 +94,7 @@ pub async fn run_oauth(
         return Err(JsonError::new(Status::BadRequest, "invalid provider"));
     }
     let session = req.session.as_deref().unwrap_or("").trim();
-    if matches!(req.action.as_str(), "poll" | "submit") && !oauth_session_ok(session) {
+    if req.action == "poll" && !oauth_session_ok(session) {
         return Err(JsonError::new(Status::BadRequest, "invalid session"));
     }
 
@@ -151,12 +149,6 @@ pub async fn run_oauth(
             "session".into(),
             serde_json::Value::String(session.to_string()),
         );
-    }
-    if let Some(code) = req.code.as_deref() {
-        if code.len() > 4096 {
-            return Err(JsonError::new(Status::BadRequest, "code too long"));
-        }
-        stdin_map.insert("code".into(), serde_json::Value::String(code.to_string()));
     }
     let stdin = serde_json::Value::Object(stdin_map).to_string();
 
