@@ -14,8 +14,9 @@ use super::model::{
     group_key, key_version, package_key, stable_id, Evidence, Finding, Group, Origin, Report,
     Severity, Status, Target, Verdict, Verdicts,
 };
-use super::scan::{first_line, Container};
+use super::scan::Container;
 use crate::utils::command::now_secs;
+use crate::utils::text::{first_line, truncate};
 
 /// A scanner hit and where it was found.
 pub struct Located {
@@ -417,7 +418,7 @@ pub fn review(
                 if failures == 3 {
                     report.errors.push(format!(
                         "AI review stopped after 3 failures: {}",
-                        first_line(&format!("{e:#}"))
+                        truncate(first_line(&format!("{e:#}")), 300)
                     ));
                     break;
                 }

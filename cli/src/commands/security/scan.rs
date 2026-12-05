@@ -10,6 +10,7 @@ use std::process::Command;
 use super::model::{Finding, Severity};
 use crate::utils::bins;
 use crate::utils::command::stdout_checked;
+use crate::utils::text::{last_line, truncate};
 
 /// The running system's store path (`/run/current-system` resolved once, so a
 /// switch during the scan does not mix two closures).
@@ -39,7 +40,7 @@ pub fn scan_nix(target: &str, work: &Path) -> Result<(Vec<Finding>, Vec<String>)
     if let Err(e) = run(true) {
         notes.push(format!(
             "vulnxscan triage (repology) failed, scanned without it: {}",
-            last_line(&format!("{e:#}"))
+            truncate(last_line(&format!("{e:#}")), 300)
         ));
         run(false)?;
     }
@@ -265,26 +266,6 @@ pub fn images_in_use(containers: &[Container]) -> BTreeMap<String, Vec<&Containe
         m.entry(c.image_id.clone()).or_default().push(c);
     }
     m
-}
-
-pub fn first_line(s: &str) -> String {
-    let l = s.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    truncate(l, 300)
-}
-
-/// The last line of a Python traceback names the actual error.
-pub fn last_line(s: &str) -> String {
-    let l = s.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
-    truncate(l.trim(), 300)
-}
-
-pub fn truncate(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        return s.to_string();
-    }
-    let mut t: String = s.chars().take(max).collect();
-    t.push('…');
-    t
 }
 
 #[cfg(test)]

@@ -14,8 +14,8 @@ use std::process::{Command, Stdio};
 
 use super::config::AiConfig;
 use super::model::{Group, Status, Verdict};
-use super::scan::truncate;
 use crate::utils::command::now_secs;
+use crate::utils::text::truncate;
 
 pub struct Client {
     base: String,

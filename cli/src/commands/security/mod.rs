@@ -23,6 +23,8 @@ use clap::Subcommand;
 use std::path::{Path, PathBuf};
 
 use crate::utils::command::{is_root, now_secs};
+use crate::utils::text::{first_line, last_line, truncate};
+
 use config::{data_dir, Config};
 use model::{Origin, Report, Status, Target, Verdicts};
 use triage::Located;
@@ -211,7 +213,7 @@ fn scan_all(
                     }
                     Err(e) => report.errors.push(format!(
                         "System scan failed: {}",
-                        scan::last_line(&format!("{e:#}"))
+                        truncate(last_line(&format!("{e:#}")), 300)
                     )),
                 }
                 report.system = Some(system);
@@ -250,7 +252,7 @@ fn scan_all(
             }
             Err(e) => report.errors.push(format!(
                 "Image {image_ref} failed: {}",
-                scan::first_line(&format!("{e:#}"))
+                truncate(first_line(&format!("{e:#}")), 300)
             )),
         }
     }

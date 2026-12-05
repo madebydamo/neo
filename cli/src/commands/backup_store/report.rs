@@ -563,8 +563,7 @@ fn parse_zfs_space(out: &str) -> Option<(u64, u64, u64)> {
 }
 
 fn parse_df_space(out: &str) -> Option<(u64, u64, u64)> {
-    let line = out.lines().rev().find(|l| !l.trim().is_empty())?;
-    let mut parts = line.split_whitespace();
+    let mut parts = crate::utils::text::last_line(out).split_whitespace();
     let total: u64 = parts.next()?.parse().ok()?;
     let used: u64 = parts.next()?.parse().ok()?;
     let avail: u64 = parts.next()?.parse().ok()?;

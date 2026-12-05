@@ -19,6 +19,7 @@ use crate::utils::docker_ledger::{
     self as ledger, keep_set, parse_age, reconcile, select, valid_id, KeepKind, Ledger, LocalImage,
     PlanImage, State, Target, LEDGER_PATH,
 };
+use crate::utils::text;
 use crate::utils::time::{now_epoch, parse_time};
 
 #[derive(Subcommand, Debug)]
@@ -302,12 +303,7 @@ fn short(id: &str) -> &str {
 }
 
 fn first_line(b: &[u8]) -> String {
-    String::from_utf8_lossy(b)
-        .lines()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("")
-        .trim()
-        .to_string()
+    text::first_line(&String::from_utf8_lossy(b)).to_string()
 }
 
 /// Remove an image without -f: drop its tags one by one (the last one removes
@@ -469,13 +465,8 @@ fn gc(common: &Common, older_than: i64, keep_refs: Option<&Path>, dry_run: bool)
 
     match docker(&["builder", "prune", "-af"]) {
         Ok(out) if out.status.success() => {
-            let last = String::from_utf8_lossy(&out.stdout)
-                .lines()
-                .rev()
-                .find(|l| !l.trim().is_empty())
-                .unwrap_or("")
-                .trim()
-                .to_string();
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let last = text::last_line(&stdout);
             if !last.is_empty() {
                 println!("build cache: {last}");
             }
