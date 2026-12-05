@@ -17,4 +17,5 @@ pub mod secrets_yaml;
 pub mod settings;
 pub mod stdio_tee;
 pub mod template;
+pub mod time;
 pub mod toml_sort;

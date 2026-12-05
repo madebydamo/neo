@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::Path;
 
+use super::time::{format_time, parse_time};
+
 /// Authoritative copy, on the root dataset: it must not travel back with a
 /// data restore. Also in `nix/services/docker-updater/default.nix`.
 pub const LEDGER_PATH: &str = "/var/lib/neo/docker-images.json";
@@ -409,97 +411,6 @@ pub fn parse_age(s: &str) -> Result<i64> {
     Ok(n.saturating_mul(mult))
 }
 
-/// Seconds since the epoch from `1763442720`, `@1763442720` or RFC 3339
-/// (`2026-11-18T05:12:00+01:00`, `2026-11-18T04:12:00Z`).
-pub fn parse_time(s: &str) -> Option<i64> {
-    let s = s.trim();
-    let digits = s.strip_prefix('@').unwrap_or(s);
-    if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
-        return digits.parse().ok();
-    }
-    let b = s.as_bytes();
-    if b.len() < 19 || !matches!(b[10], b'T' | b't' | b' ') {
-        return None;
-    }
-    let num = |r: std::ops::Range<usize>| -> Option<i64> {
-        let part = s.get(r)?;
-        part.chars()
-            .all(|c| c.is_ascii_digit())
-            .then(|| part.parse().ok())?
-    };
-    if b[4] != b'-' || b[7] != b'-' || b[13] != b':' || b[16] != b':' {
-        return None;
-    }
-    let (y, mo, d) = (num(0..4)?, num(5..7)?, num(8..10)?);
-    let (h, mi, sec) = (num(11..13)?, num(14..16)?, num(17..19)?);
-    let mut rest = &s[19..];
-    if let Some(frac) = rest.strip_prefix('.') {
-        let n = frac.chars().take_while(|c| c.is_ascii_digit()).count();
-        rest = &frac[n..];
-    }
-    let offset = match rest {
-        "Z" | "z" | "" => 0,
-        _ => {
-            let sign = match rest.as_bytes()[0] {
-                b'+' => 1,
-                b'-' => -1,
-                _ => return None,
-            };
-            let hm = &rest[1..];
-            let (oh, om) = hm.split_once(':').unwrap_or((hm.get(..2)?, hm.get(2..)?));
-            sign * (oh.parse::<i64>().ok()? * 3600 + om.parse::<i64>().ok()? * 60)
-        }
-    };
-    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || sec > 60 {
-        return None;
-    }
-    Some(days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + sec - offset)
-}
-
-/// `2026-11-18T04:12:00Z`
-pub fn format_time(secs: i64) -> String {
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    let (y, m, d) = civil_from_days(days);
-    format!(
-        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
-        rem / 3600,
-        (rem % 3600) / 60,
-        rem % 60
-    )
-}
-
-// Howard Hinnant's civil calendar algorithms.
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y.rem_euclid(400);
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (
-        if m <= 2 {
-            yoe + era * 400 + 1
-        } else {
-            yoe + era * 400
-        },
-        m,
-        d,
-    )
-}
-
 /// The ledger at `path`; empty when the file does not exist.
 pub fn load(path: &Path) -> Result<Ledger> {
     match std::fs::read_to_string(path) {
@@ -566,20 +477,6 @@ mod tests {
                 .collect(),
             present: Some(present.iter().map(|s| s.to_string()).collect()),
         }
-    }
-
-    #[test]
-    fn times_round_trip() {
-        let t = parse_time("2026-11-18T05:12:00+01:00").unwrap();
-        assert_eq!(format_time(t), "2026-11-18T04:12:00Z");
-        assert_eq!(parse_time("2026-11-18T04:12:00Z"), Some(t));
-        assert_eq!(parse_time("2026-11-18T04:12:00.123Z"), Some(t));
-        assert_eq!(parse_time(&t.to_string()), Some(t));
-        assert_eq!(parse_time(&format!("@{t}")), Some(t));
-        assert_eq!(parse_time("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(parse_time("2000-02-29T00:00:00Z"), Some(951_782_400));
-        assert_eq!(parse_time("garbage"), None);
-        assert_eq!(parse_time("2026-13-01T00:00:00Z"), None);
     }
 
     #[test]

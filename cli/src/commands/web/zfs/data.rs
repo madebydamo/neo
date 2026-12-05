@@ -8,12 +8,13 @@ use super::apps;
 use super::render::{self, ManageCtx, BTN_SECONDARY};
 use super::{
     create_snapshot, dataset_name_ok, find_snapshot, format_epoch_utc, get_property,
-    inherit_property, list_filesystems, list_snapshots, now_epoch, now_ts, set_property,
-    snapshot_action, snapshot_ref, SnapAction, Snapshot,
+    inherit_property, list_filesystems, list_snapshots, now_ts, set_property, snapshot_action,
+    snapshot_ref, SnapAction, Snapshot,
 };
 use crate::utils::generation::{
     current_generation_number, running_generation_number, GenerationTimeline,
 };
+use crate::utils::time::now_epoch;
 
 const PROP_RESTORE: &str = "neo:restore";
 const PROP_RESULT: &str = "neo:restore-result";

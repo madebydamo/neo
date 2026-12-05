@@ -251,55 +251,6 @@ pub fn client_name_ok(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
-pub fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
-}
-
-/// `YYYY-MM-DDTHH:MM:SSZ` → Unix time.
-pub fn parse_utc(s: &str) -> Option<i64> {
-    let s = s.trim().strip_suffix('Z')?;
-    parse_ymd_hms(s)
-}
-
-/// RFC 3339 timestamp (`YYYY-MM-DDTHH:MM:SS[.frac](Z|+HH:MM|-HH:MM)`) → Unix time.
-pub fn parse_rfc3339(s: &str) -> Option<i64> {
-    let s = s.trim();
-    let (body, offset_secs) = if let Some(b) = s.strip_suffix('Z').or_else(|| s.strip_suffix('z')) {
-        (b, 0i64)
-    } else {
-        let idx = s.rfind(['+', '-'])?;
-        // The sign must be after `T`, not one of the date dashes.
-        if idx <= s.find('T')? {
-            return None;
-        }
-        let sign = if s.as_bytes()[idx] == b'-' { -1 } else { 1 };
-        let (oh, om) = s[idx + 1..].split_once(':')?;
-        let oh = oh.parse::<i64>().ok()?;
-        let om = om.parse::<i64>().ok()?;
-        if !(0..=23).contains(&oh) || !(0..=59).contains(&om) {
-            return None;
-        }
-        (&s[..idx], sign * (oh * 3600 + om * 60))
-    };
-    let main = body.split('.').next()?;
-    Some(parse_ymd_hms(main)? - offset_secs)
-}
-
-fn parse_ymd_hms(s: &str) -> Option<i64> {
-    let (date, time) = s.split_once('T')?;
-    let mut d = date.split('-').map(|p| p.parse::<i64>().ok());
-    let (y, m, day) = (d.next()??, d.next()??, d.next()??);
-    let mut t = time.split(':').map(|p| p.parse::<i64>().ok());
-    let (h, min, sec) = (t.next()??, t.next()??, t.next()??);
-    if !(1..=12).contains(&m) || !(1..=31).contains(&day) || h > 23 || min > 59 || sec > 60 {
-        return None;
-    }
-    Some(days_from_civil(y, m, day) * 86400 + h * 3600 + min * 60 + sec)
-}
-
 /// "5 minutes ago", "3 hours ago", "2 days ago".
 pub fn ago(secs: i64) -> String {
     let secs = secs.max(0);
@@ -331,47 +282,6 @@ pub fn size(bytes: u64) -> String {
     }
 }
 
-/// Unix time → `YYYY-MM-DD HH:MM` (UTC).
-pub fn format_utc(t: i64) -> String {
-    let (y, m, d, secs) = civil_from_unix(t);
-    format!(
-        "{y:04}-{m:02}-{d:02} {:02}:{:02}",
-        secs / 3600,
-        secs % 3600 / 60
-    )
-}
-
-/// Unix time → `YYYY-MM-DD` (UTC).
-pub fn format_date_utc(t: i64) -> String {
-    let (y, m, d, _) = civil_from_unix(t);
-    format!("{y:04}-{m:02}-{d:02}")
-}
-
-fn civil_from_unix(t: i64) -> (i64, i64, i64, i64) {
-    let (days, secs) = (t.div_euclid(86400), t.rem_euclid(86400));
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d, secs)
-}
-
-/// Days since 1970-01-01 (Howard Hinnant's algorithm).
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146097 + doe - 719468
-}
-
 pub fn run(action: BackupStoreAction) -> Result<()> {
     match action {
         BackupStoreAction::Report { out } => report::run(&out),
@@ -401,32 +311,6 @@ pub enum BackupStoreAction {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn utc_times() {
-        assert_eq!(parse_utc("1970-01-01T00:00:00Z"), Some(0));
-        assert_eq!(parse_utc("2026-11-19T02:15:03Z"), Some(1_795_054_503));
-        assert_eq!(parse_utc("2000-02-29T12:00:00Z"), Some(951_825_600));
-        assert_eq!(parse_utc("2026-11-19 02:15:03"), None);
-        assert_eq!(parse_utc("2026-13-01T00:00:00Z"), None);
-        assert_eq!(
-            parse_rfc3339("2026-11-19T03:15:03.987654321+01:00"),
-            Some(1_795_054_503)
-        );
-        assert_eq!(
-            parse_rfc3339("2026-11-18T21:15:03-05:00"),
-            Some(1_795_054_503)
-        );
-        assert_eq!(
-            parse_rfc3339("2026-11-19T02:15:03.123Z"),
-            Some(1_795_054_503)
-        );
-        assert_eq!(parse_rfc3339("2026-11-19T02:15:03"), None);
-        assert_eq!(format_utc(1_795_054_503), "2026-11-19 02:15");
-        assert_eq!(format_date_utc(1_795_054_503), "2026-11-19");
-        assert_eq!(format_utc(951_825_600), "2000-02-29 12:00");
-        assert_eq!(format_utc(0), "1970-01-01 00:00");
-    }
 
     #[test]
     fn client_names() {

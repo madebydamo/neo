@@ -606,7 +606,7 @@ impl LockManager {
             label: info.label.clone(),
             op_id: info.op_id.clone(),
             pid,
-            started_at: now_epoch(),
+            started_at: super::time::now_epoch(),
             guarded_units: Vec::new(),
         };
         let tmp = self.dir.join(format!(".{id}.tmp"));
@@ -698,10 +698,6 @@ fn write_holder_in_place(file: &mut File, holder: &Holder) -> std::io::Result<()
     file.seek(SeekFrom::Start(0))?;
     file.write_all(&data)?;
     file.flush()
-}
-
-fn now_epoch() -> i64 {
-    i64::try_from(super::command::now_secs()).unwrap_or(i64::MAX)
 }
 
 /// `HH:MM` in the host's local time zone.

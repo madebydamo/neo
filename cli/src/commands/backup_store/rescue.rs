@@ -19,7 +19,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::{now, Report, StoreClient, StoreConfig, RECENT_CONNECTION_SECS, RESCUE_KEYS_DIR};
+use super::{Report, StoreClient, StoreConfig, RECENT_CONNECTION_SECS, RESCUE_KEYS_DIR};
 use crate::commands::restore::{self, RestoreArgs};
 use crate::utils::backup::config_repo::{commit_uncommitted, remote_url};
 use crate::utils::backup::restore::SNAPSHOT_PREFIX;
@@ -265,7 +265,7 @@ fn warn_if_running(client: &str) {
         return;
     };
     if let Some(t) = report.client(client).and_then(|c| c.last_connection) {
-        let ago = now() - t;
+        let ago = crate::utils::time::now_epoch() - t;
         if ago < RECENT_CONNECTION_SECS {
             let when = match ago / 60 {
                 0 => "just now".to_string(),

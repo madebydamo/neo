@@ -2,6 +2,7 @@
 use serde_json::Value;
 
 use crate::commands::web::plugins::plugin_label;
+use crate::utils::time::format_date;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockedRev {
@@ -62,20 +63,6 @@ fn plugin_input_label(doc: &Value, input: &str) -> Option<String> {
     (!label.is_empty()).then_some(label)
 }
 
-fn ymd(secs: i64) -> String {
-    // Howard Hinnant's civil_from_days.
-    let z = secs.div_euclid(86_400) + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}")
-}
-
 fn locked_rev(locked: &Value) -> LockedRev {
     let rev = locked
         .get("rev")
@@ -90,7 +77,10 @@ fn locked_rev(locked: &Value) -> LockedRev {
         .unwrap_or_else(|| "?".to_string());
     LockedRev {
         rev,
-        date: locked.get("lastModified").and_then(Value::as_i64).map(ymd),
+        date: locked
+            .get("lastModified")
+            .and_then(Value::as_i64)
+            .map(format_date),
     }
 }
 
@@ -222,11 +212,5 @@ mod tests {
             )
         };
         assert_eq!(names(&lock("a"), &lock("b")), vec!["portrait-dev"]);
-    }
-
-    #[test]
-    fn ymd_formats_utc_dates() {
-        assert_eq!(ymd(0), "1970-01-01");
-        assert_eq!(ymd(951_782_400), "2000-02-29");
     }
 }

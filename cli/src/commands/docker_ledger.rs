@@ -15,11 +15,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::utils::bins;
-use crate::utils::command::now_secs;
 use crate::utils::docker_ledger::{
-    self as ledger, keep_set, parse_age, parse_time, reconcile, select, valid_id, KeepKind, Ledger,
-    LocalImage, PlanImage, State, Target, LEDGER_PATH,
+    self as ledger, keep_set, parse_age, reconcile, select, valid_id, KeepKind, Ledger, LocalImage,
+    PlanImage, State, Target, LEDGER_PATH,
 };
+use crate::utils::time::{now_epoch, parse_time};
 
 #[derive(Subcommand, Debug)]
 pub enum DockerLedgerAction {
@@ -93,7 +93,7 @@ pub fn docker_ledger(action: DockerLedgerAction) -> Result<()> {
             let _lock = lock_ledger(&common.ledger)?;
             let plan = read_plan(&common.plan)?;
             let mut l = ledger::load(&common.ledger)?;
-            let now = now();
+            let now = now_epoch();
             reconcile(&mut l, &plan, &gather_state(&plan)?, now);
             save(&common, &l)?;
             if let Some(age) = older_than {
@@ -152,10 +152,6 @@ pub fn docker_ledger(action: DockerLedgerAction) -> Result<()> {
             Ok(())
         }
     }
-}
-
-fn now() -> i64 {
-    now_secs() as i64
 }
 
 fn save(common: &Common, l: &Ledger) -> Result<()> {
@@ -404,7 +400,7 @@ fn gc(common: &Common, older_than: i64, keep_refs: Option<&Path>, dry_run: bool)
     let _lock = lock_ledger(&common.ledger)?;
     let plan = read_plan(&common.plan)?;
     let mut l = ledger::load(&common.ledger)?;
-    let now = now();
+    let now = now_epoch();
     let state = gather_state(&plan)?;
     reconcile(&mut l, &plan, &state, now);
     if !dry_run {

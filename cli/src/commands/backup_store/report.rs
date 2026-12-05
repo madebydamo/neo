@@ -12,12 +12,10 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use super::recipients::{self, Role, Unlock};
-use super::{
-    now, parse_rfc3339, parse_utc, BackupEntry, ClientReport, KeyInfo, Report, StoreConfig,
-    StoreSummary,
-};
+use super::{BackupEntry, ClientReport, KeyInfo, Report, StoreConfig, StoreSummary};
 use crate::utils::fsutil::write_atomic;
 use crate::utils::profile::DEFAULT_CONFIG_REL;
+use crate::utils::time::{now_epoch, parse_rfc3339};
 
 /// The marker backup.sh writes after a good run to a store.
 pub const MARKER: &str = "neo-backup.last";
@@ -150,7 +148,7 @@ fn build(
     };
     let (disk_total_bytes, disk_used_bytes, disk_available_bytes) = store_space(store);
     Report {
-        generated: now(),
+        generated: now_epoch(),
         store: StoreSummary {
             url: store.url.clone(),
             internet: store.internet,
@@ -313,7 +311,7 @@ fn parse_marker(text: &str) -> Option<(i64, Option<String>)> {
             .find_map(|l| l.strip_prefix(k)?.strip_prefix('='))
             .map(str::trim)
     };
-    let time = parse_utc(field("time")?)?;
+    let time = parse_rfc3339(field("time")?)?;
     let host = field("host").filter(|h| !h.is_empty()).map(String::from);
     Some((time, host))
 }

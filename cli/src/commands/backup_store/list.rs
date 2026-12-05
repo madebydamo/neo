@@ -11,9 +11,8 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
 
-use super::{
-    ago, format_utc, now, report::key_info, size, ClientReport, Report, StoreConfig, REPORT_FILE,
-};
+use super::{ago, report::key_info, size, ClientReport, Report, StoreConfig, REPORT_FILE};
+use crate::utils::time::{format_utc, now_epoch};
 
 /// What `list --json` prints.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -59,7 +58,7 @@ pub fn run(json: bool) -> Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(&listing)?);
     } else {
-        print!("{}", text(&listing, now()));
+        print!("{}", text(&listing, now_epoch()));
     }
     Ok(())
 }

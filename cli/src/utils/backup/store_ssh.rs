@@ -445,7 +445,7 @@ pub fn explain(c: &ClientReport, opens: &Opens) -> String {
 pub fn show(listing: &StoreListing, mine: &[MyKey]) {
     println!(
         "{}",
-        crate::commands::backup_store::list::text(listing, crate::commands::backup_store::now())
+        crate::commands::backup_store::list::text(listing, crate::utils::time::now_epoch())
             .trim_end()
     );
     println!();

@@ -23,13 +23,14 @@ use super::ops::monitor::monitor_fragment;
 use super::trigger::neo_oneshot_command;
 use super::util::{alert_html, AlertKind};
 use crate::commands::backup_store::{
-    ago, client_name_ok, format_date_utc, format_utc, now, rescue, size, ClientReport, KeyInfo,
-    Report, StoreConfig, CURRENT_SECS, RECENT_CONNECTION_SECS, STALE_SECS,
+    ago, client_name_ok, rescue, size, ClientReport, KeyInfo, Report, StoreConfig, CURRENT_SECS,
+    RECENT_CONNECTION_SECS, STALE_SECS,
 };
 use crate::utils::bins;
 use crate::utils::command::{env_or, get_timestamp, output_checked, shell_quote};
 use crate::utils::locks::OpInfo;
 use crate::utils::ops::{OperationKind, OperationLog};
+use crate::utils::time::{format_date, format_utc, now_epoch};
 
 pub const SITE_HEADER: &str = "X-Neo-Site";
 const SITE: &str = "backup-store";
@@ -121,7 +122,7 @@ fn portal(site: OnStoreSite) -> Template {
         Err(msg) => return Template::render("backup_store/portal", json!({ "error": msg })),
     };
     let private = private_ok(&site, &report);
-    let t = now();
+    let t = now_epoch();
     let store_total = report.total_size_bytes();
     let clients: Vec<Value> = if private {
         report
@@ -152,7 +153,7 @@ fn portal_client(name: &str, site: OnStoreSite) -> Option<Template> {
         return None;
     }
     let c = report.client(name)?;
-    let t = now();
+    let t = now_epoch();
     let store_total = report.total_size_bytes();
     let can_rescue = c.configured && private_ok(&site, &report);
     let folder = c.folders.first().cloned().unwrap_or_else(|| ".".into());
@@ -453,8 +454,8 @@ fn client_card(c: &ClientReport, t: i64, store_total: Option<u64>) -> Value {
         version_count.map(|n| format!("{n} backup{}", if n == 1 { "" } else { "s" }));
     let history_span = match (c.oldest_backup, c.last_backup) {
         (Some(oldest), Some(newest)) => {
-            let a = format_date_utc(oldest);
-            let b = format_date_utc(newest);
+            let a = format_date(oldest);
+            let b = format_date(newest);
             (a != b).then(|| format!("{a} – {b}"))
         }
         _ => None,
