@@ -3,127 +3,11 @@
 
 use anyhow::{bail, Context, Result};
 use std::net::IpAddr;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
-use crate::commands::restore::remote::{split_port, INSTALLER_TEST};
-
-/// An SSH login (`user@host[:port]`) with optional key.
-#[derive(Clone, Debug)]
-pub struct Login {
-    pub user_host: String,
-    pub port: Option<String>,
-    pub key: Option<PathBuf>,
-    /// The host key changes (kexec installer, fresh install): never stored.
-    pub ephemeral: bool,
-}
-
-impl Login {
-    pub fn new(spec: &str, key: Option<&Path>, ephemeral: bool) -> Self {
-        let (user_host, port) = split_port(spec);
-        Self {
-            user_host,
-            port,
-            key: key.map(Path::to_path_buf),
-            ephemeral,
-        }
-    }
-
-    /// Host part without the user (IPv6 without brackets).
-    pub fn host(&self) -> &str {
-        self.user_host
-            .rsplit_once('@')
-            .map(|(_, h)| h)
-            .unwrap_or(&self.user_host)
-    }
-
-    pub fn user(&self) -> &str {
-        self.user_host
-            .split_once('@')
-            .map(|(u, _)| u)
-            .unwrap_or("root")
-    }
-
-    /// `user@host:port` again (as typed, with the port).
-    pub fn spec(&self) -> String {
-        match &self.port {
-            Some(p) if self.host().contains(':') => {
-                format!("{}@[{}]:{p}", self.user(), self.host())
-            }
-            Some(p) => format!("{}:{p}", self.user_host),
-            None => self.user_host.clone(),
-        }
-    }
-
-    pub fn with_user(&self, user: &str) -> Self {
-        Self {
-            user_host: format!("{user}@{}", self.host()),
-            ..self.clone()
-        }
-    }
-
-    pub fn opts(&self) -> Vec<String> {
-        let mut o: Vec<String> = vec![
-            "-o".into(),
-            "BatchMode=yes".into(),
-            "-o".into(),
-            "ConnectTimeout=10".into(),
-            "-o".into(),
-            "ServerAliveInterval=15".into(),
-        ];
-        if self.ephemeral {
-            for s in [
-                "StrictHostKeyChecking=no",
-                "UserKnownHostsFile=/dev/null",
-                "LogLevel=ERROR",
-            ] {
-                o.extend(["-o".into(), s.into()]);
-            }
-        } else {
-            o.extend(["-o".into(), "StrictHostKeyChecking=accept-new".into()]);
-        }
-        if let Some(p) = &self.port {
-            o.extend(["-p".into(), p.clone()]);
-        }
-        if let Some(k) = &self.key {
-            o.extend(["-i".into(), k.display().to_string()]);
-        }
-        o
-    }
-
-    pub fn ssh(&self, script: &str) -> Command {
-        let mut c = Command::new("ssh");
-        c.args(self.opts()).arg(&self.user_host).arg(script);
-        c
-    }
-
-    pub fn ok(&self, script: &str) -> bool {
-        self.ssh(script)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    }
-
-    /// stdout of `script`; fails with its stderr.
-    pub fn output(&self, script: &str) -> Result<String> {
-        let out = self
-            .ssh(script)
-            .stdin(Stdio::null())
-            .output()
-            .with_context(|| format!("ssh {}", self.user_host))?;
-        if !out.status.success() {
-            bail!(
-                "{} on {} failed: {}",
-                script.split_whitespace().next().unwrap_or("command"),
-                self.user_host,
-                String::from_utf8_lossy(&out.stderr).trim()
-            );
-        }
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-    }
-}
+use crate::commands::restore::remote::INSTALLER_TEST;
+use crate::utils::command::shell_quote;
+use crate::utils::ssh::{poll_until, Login};
 
 /// The kexec installer nixos-anywhere boots (same release it uses).
 const KEXEC_URL: &str = "https://github.com/nix-community/nixos-images/releases/download/nixos-25.05/nixos-kexec-installer-noninteractive-$(uname -m)-linux.tar.gz";
@@ -160,13 +44,13 @@ pub fn kexec_with_sudo(login: &Login) -> Result<()> {
 pub fn wait_for_installer(root: &Login, timeout: std::time::Duration) -> Result<()> {
     let start = std::time::Instant::now();
     std::thread::sleep(std::time::Duration::from_secs(15));
-    while start.elapsed() < timeout {
-        if root.ok(INSTALLER_TEST) {
-            return Ok(());
-        }
-        std::thread::sleep(std::time::Duration::from_secs(5));
+    let left = timeout.saturating_sub(start.elapsed());
+    if !poll_until(left, std::time::Duration::from_secs(5), || {
+        root.ok(INSTALLER_TEST)
+    }) {
+        bail!("{} did not come back as a NixOS installer", root.user_host);
     }
-    bail!("{} did not come back as a NixOS installer", root.user_host)
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -230,12 +114,8 @@ pub fn probe(login: &Login) -> Result<Probe> {
         );
     }
     let script = PROBE_SCRIPT.replace("@INSTALLER_TEST@", INSTALLER_TEST);
-    let out = login.output(&format!("sh -c {}", shell_single(&script)))?;
+    let out = login.output(&format!("sh -c {}", shell_quote(&script)))?;
     Ok(parse_probe(&out))
-}
-
-fn shell_single(s: &str) -> String {
-    format!("'{}'", s.replace('\'', r"'\''"))
 }
 
 /// `KEY="value" …` pairs of `lsblk -P`.
@@ -409,15 +289,5 @@ mod tests {
         ] {
             assert_eq!(is_public(&ip.parse().unwrap()), public, "{ip}");
         }
-    }
-
-    #[test]
-    fn login_parts() {
-        let l = Login::new("homeserver@edge.example.com:2222", None, false);
-        assert_eq!(l.host(), "edge.example.com");
-        assert_eq!(l.port.as_deref(), Some("2222"));
-        assert_eq!(l.with_user("root").user_host, "root@edge.example.com");
-        assert_eq!(l.user(), "homeserver");
-        assert_eq!(l.with_user("root").spec(), "root@edge.example.com:2222");
     }
 }

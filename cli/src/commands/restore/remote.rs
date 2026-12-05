@@ -9,8 +9,7 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::local::{default_origin, stage_repo, WORK_DIR};
 use super::remote_store::{self, ROUTES_FILE};
@@ -24,20 +23,10 @@ use crate::utils::command::{
     confirm, nix_command, output_with_stdin, shell_quote, shell_words, stdout_checked,
 };
 use crate::utils::fsutil::TempDir;
+use crate::utils::ssh::{self, split_port};
 
 const UNIT: &str = "neo-restore";
 
-/// `root@IP:PORT` → (`root@IP`, Some(PORT)). IPv6 needs brackets: `root@[::1]:22`.
-pub(crate) fn split_port(host: &str) -> (String, Option<String>) {
-    if let Some((h, p)) = host.rsplit_once(':') {
-        let bracketed = h.contains('[') && h.ends_with(']');
-        if !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && (bracketed || !h.contains(':'))
-        {
-            return (h.replace(['[', ']'], ""), Some(p.to_string()));
-        }
-    }
-    (host.to_string(), None)
-}
 const RESULT_MARK: &str = "NEO-RESTORE-RESULT=";
 /// The keys in the installer's work folder.
 pub(super) const ADMIN_KEY: &str = "admin-key";
@@ -147,44 +136,8 @@ impl Target {
         Self { host, port, key }
     }
 
-    /// ssh options. `ephemeral`: the installer's host key changes with every
-    /// kexec, so it is never written to known_hosts.
     fn ssh_opts(&self, ephemeral: bool) -> Vec<String> {
-        let mut o: Vec<String> = [
-            "-o",
-            "BatchMode=yes",
-            "-o",
-            "ConnectTimeout=10",
-            "-o",
-            "ServerAliveInterval=15",
-        ]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-        if ephemeral {
-            o.extend(
-                [
-                    "-o",
-                    "StrictHostKeyChecking=no",
-                    "-o",
-                    "UserKnownHostsFile=/dev/null",
-                    "-o",
-                    "LogLevel=ERROR",
-                ]
-                .iter()
-                .map(|s| s.to_string()),
-            );
-        } else {
-            o.extend([
-                "-o".to_string(),
-                "StrictHostKeyChecking=accept-new".to_string(),
-            ]);
-        }
-        if let Some(p) = &self.port {
-            o.extend(["-p".to_string(), p.clone()]);
-        }
-        o.extend(["-i".to_string(), self.key.display().to_string()]);
-        o
+        ssh::opts(self.port.as_deref(), Some(&self.key), ephemeral)
     }
 
     pub(super) fn ssh(&self, ephemeral: bool, script: &str) -> Command {
@@ -231,12 +184,7 @@ impl Target {
     }
 
     pub(super) fn ssh_ok(&self, ephemeral: bool, script: &str) -> bool {
-        self.ssh(ephemeral, script)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+        ssh::succeeds(&mut self.ssh(ephemeral, script))
     }
 
     /// `nix copy` / `nix flake archive` to the installer's store.
@@ -282,12 +230,10 @@ impl Target {
             .arg(format!("IdentityFile={}", self.key.display()));
         execute_command(&mut anywhere)?;
         println!("Waiting for the installer …");
-        let start = Instant::now();
-        while !self.ssh_ok(true, INSTALLER_TEST) {
-            if start.elapsed() > Duration::from_secs(600) {
-                bail!("{} did not come back as a NixOS installer", self.host);
-            }
-            sleep(Duration::from_secs(5));
+        if !ssh::poll_until(Duration::from_secs(600), Duration::from_secs(5), || {
+            self.ssh_ok(true, INSTALLER_TEST)
+        }) {
+            bail!("{} did not come back as a NixOS installer", self.host);
         }
         Ok(())
     }
@@ -796,20 +742,6 @@ mod tests {
             .join(" ");
         assert!(!o.contains("-p ") && o.contains("accept-new"), "{o}");
         assert_eq!(t.host, "root@box");
-    }
-
-    #[test]
-    fn host_with_port() {
-        assert_eq!(
-            split_port("root@1.2.3.4:2222"),
-            ("root@1.2.3.4".into(), Some("2222".into()))
-        );
-        assert_eq!(split_port("root@box"), ("root@box".into(), None));
-        assert_eq!(
-            split_port("root@[::1]:22"),
-            ("root@::1".into(), Some("22".into()))
-        );
-        assert_eq!(split_port("root@::1"), ("root@::1".into(), None));
     }
 
     #[test]

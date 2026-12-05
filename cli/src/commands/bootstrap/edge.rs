@@ -12,8 +12,8 @@ use std::env;
 use std::io::Write;
 use std::process::Stdio;
 
-use super::probe::Login;
 use crate::utils::command::{execute_command, nix_command, shell_quote};
+use crate::utils::ssh::{with_user, Login};
 
 /// PATH for commands over ssh: sudo's wrapper first, then the system.
 const REMOTE_PATH: &str = "PATH=/run/wrappers/bin:/run/current-system/sw/bin:$PATH";
@@ -39,12 +39,7 @@ impl Edge {
     /// Check the login and bring this neo there.
     pub fn connect(spec: &str) -> Result<Self> {
         let spec = spec.strip_prefix("ssh://").unwrap_or(spec);
-        let spec = if spec.contains('@') {
-            spec.to_string()
-        } else {
-            format!("homeserver@{spec}")
-        };
-        let login = Login::new(&spec, None, false);
+        let login = Login::new(&with_user(spec, "homeserver"), None, false);
         if !login.ok("true") {
             bail!(
                 "cannot log in to {} with SSH (BatchMode; is your key in its System → SSH keys?)",

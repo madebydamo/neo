@@ -15,6 +15,7 @@ pub mod profile;
 pub mod secrets_store;
 pub mod secrets_yaml;
 pub mod settings;
+pub mod ssh;
 pub mod stdio_tee;
 pub mod template;
 pub mod text;

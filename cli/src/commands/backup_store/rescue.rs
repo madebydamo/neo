@@ -24,7 +24,7 @@ use crate::commands::restore::{self, RestoreArgs};
 use crate::utils::backup::config_repo::{commit_uncommitted, remote_url};
 use crate::utils::backup::restore::SNAPSHOT_PREFIX;
 use crate::utils::backup::{self, Access, Source};
-use crate::utils::command::{execute_command, stdout_checked};
+use crate::utils::command::{execute_command, shell_quote, stdout_checked};
 use crate::utils::fsutil::{write_private, TempDir};
 use crate::utils::locks::{LockManager, LockMode, LockSpec, OpInfo, Scope};
 use crate::utils::ops::{OpStatus, OperationKind, OperationLog};
@@ -199,7 +199,7 @@ fn take_key(args: &RescueArgs, work: &Path, admin: &Path) -> Result<()> {
             &askpass,
             format!(
                 "#!/bin/sh\nexec cat {}\n",
-                sh_quote(&pass_file.display().to_string())
+                shell_quote(&pass_file.display().to_string())
             )
             .as_bytes(),
         )?;
@@ -460,10 +460,6 @@ fn restore_args(
     Ok(Cli::try_parse_from(argv)
         .context("restore arguments")?
         .restore)
-}
-
-fn sh_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', r"'\''"))
 }
 
 #[cfg(test)]

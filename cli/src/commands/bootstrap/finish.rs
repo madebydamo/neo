@@ -4,11 +4,10 @@
 use anyhow::{bail, Context, Result};
 use std::net::{IpAddr, ToSocketAddrs};
 use std::process::{Command, Stdio};
-use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use super::probe::Login;
 use crate::utils::command::output_with_stdin;
+use crate::utils::ssh::{poll_until, Login};
 
 /// `mkpasswd` from PATH (the neo package carries it), else from nixpkgs.
 fn mkpasswd() -> Command {
@@ -103,14 +102,9 @@ pub fn check_dns(names: &[String], expected: &[IpAddr], via: &str) -> bool {
 
 /// Wait until `homeserver@` logs in on the installed system.
 pub fn wait_for_ssh(login: &Login, timeout: Duration) -> bool {
-    let start = Instant::now();
-    while start.elapsed() < timeout {
-        if login.ok("test -e /etc/neo/settings.toml") {
-            return true;
-        }
-        sleep(Duration::from_secs(10));
-    }
-    false
+    poll_until(timeout, Duration::from_secs(10), || {
+        login.ok("test -e /etc/neo/settings.toml")
+    })
 }
 
 /// HTTP status of `url`, with the name pinned to `ip` when given (DNS may
@@ -140,9 +134,8 @@ fn http_status(url: &str, host: &str, ip: Option<IpAddr>) -> Option<u16> {
 /// Wait until the web UI answers with its login redirect (or a page).
 pub fn wait_for_web(host: &str, ip: Option<IpAddr>, timeout: Duration) -> Result<bool> {
     let url = format!("https://{host}/");
-    let start = Instant::now();
     let mut last = None;
-    while start.elapsed() < timeout {
+    Ok(poll_until(timeout, Duration::from_secs(15), || {
         let code = http_status(&url, host, ip);
         if code != last {
             println!(
@@ -152,12 +145,8 @@ pub fn wait_for_web(host: &str, ip: Option<IpAddr>, timeout: Duration) -> Result
             );
             last = code;
         }
-        if matches!(code, Some(200 | 302 | 401)) {
-            return Ok(true);
-        }
-        sleep(Duration::from_secs(15));
-    }
-    Ok(false)
+        matches!(code, Some(200 | 302 | 401))
+    }))
 }
 
 /// The public key next to a private key (`<key>.pub`).

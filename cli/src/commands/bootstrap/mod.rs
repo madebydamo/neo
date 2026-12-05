@@ -28,7 +28,6 @@ use self::answers::{
     Tunnel,
 };
 use self::edge::{Edge, Existing};
-use self::probe::Login;
 use self::prompt::Prompt;
 use super::init::{init_repo, InitSource};
 use super::restore::{DataSource, RestoreArgs, DEFAULT_TARGET};
@@ -36,6 +35,7 @@ use crate::utils::backup::default_key;
 use crate::utils::command::{git_cmd, has_staged_changes};
 use crate::utils::fsutil::TempDir;
 use crate::utils::settings::{self, bool_at};
+use crate::utils::ssh::{with_user, Login};
 
 #[derive(clap::Args, Debug, Clone)]
 pub struct BootstrapArgs {
@@ -123,14 +123,6 @@ fn non_empty(s: &str) -> Result<(), String> {
         Err("must not be empty".into())
     } else {
         Ok(())
-    }
-}
-
-fn with_user(spec: &str, user: &str) -> String {
-    if spec.contains('@') {
-        spec.to_string()
-    } else {
-        format!("{user}@{spec}")
     }
 }
 
