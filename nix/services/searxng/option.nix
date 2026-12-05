@@ -13,13 +13,13 @@
             {
               enabled = mkEnableOption "private web search that doesn't track you" {rank = 0;};
             }
-            // neo.mkReverseProxyOptions {
+            // lib.neo.mkReverseProxyOptions {
               subdomain = "search";
               auth = {
                 enabled = false;
               };
             }
-            // neo.mkVpnOptions {
+            // lib.neo.mkVpnOptions {
               containers = ["searxng"];
               internalContainers = ["searxng-redis"];
               ports = [8080];

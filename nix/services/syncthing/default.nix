@@ -60,25 +60,15 @@
           description = "Allow SWAG to proxy the syncthing GUI (insecureAdminAccess)";
           containers = ["syncthing"];
           retryInterval = 10;
-          script = let
-            configFile = "${cfg.appdata}/config.xml";
-            uid = toString config.neo.core.uid;
-            gid = toString config.neo.core.gid;
-          in ''
-            CONFIG_XML="${configFile}"
-            if [ ! -f "$CONFIG_XML" ]; then
-              echo "syncthing config.xml not written yet"
-              exit 1
-            fi
-            if grep -q '<insecureAdminAccess>true</insecureAdminAccess>' "$CONFIG_XML"; then
-              echo "insecureAdminAccess already true"
-            else
-              sed -i '/<insecureAdminAccess>/d' "$CONFIG_XML" || true
-              sed -i '/^[[:space:]]*<\/gui>/i\        <insecureAdminAccess>true</insecureAdminAccess>' "$CONFIG_XML"
-              echo "insecureAdminAccess set to true"
-            fi
-            chown ${uid}:${gid} "$CONFIG_XML" || true
-          '';
+          script = getExe (pkgs.writeShellApplication {
+            name = "syncthing-config";
+            runtimeInputs = [pkgs.coreutils pkgs.gnugrep pkgs.gnused];
+            runtimeEnv = {
+              NEO_CONFIG_XML = "${cfg.appdata}/config.xml";
+              NEO_OWNER = "${toString config.neo.core.uid}:${toString config.neo.core.gid}";
+            };
+            text = builtins.readFile ./config.sh;
+          });
         };
       };
     };
