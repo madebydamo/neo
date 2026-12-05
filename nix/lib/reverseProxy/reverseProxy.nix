@@ -109,6 +109,7 @@ in {
         auth ? null,
         customDomains ? [],
         ingress ? null,
+        proxyTo ? null,
       } @ args: let
         authAvailable = args.auth.available or true;
         # Login follows the default only when the app lets the user choose and
@@ -177,6 +178,13 @@ in {
             internal = true;
             default = null;
             description = "Nginx proxy conf for swag";
+          };
+
+          proxyTo = mkOption {
+            type = types.nullOr types.attrs;
+            internal = true;
+            default = proxyTo;
+            description = "Arguments for mkSubdomainProxyConf when proxyConf is null: app, port (default: the service's port), maxBodySize, auth, proxyPass.";
           };
 
           customDomains =

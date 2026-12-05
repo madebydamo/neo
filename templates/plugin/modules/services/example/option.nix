@@ -37,6 +37,9 @@
             # subdomain / ingress / auth / customDomains (ranks 100–130).
             // lib.neo.mkReverseProxyOptions {
               subdomain = name;
+              # SWAG vhost https://<subdomain>.<domain> -> http://<name>:<port> (port defaults to the port setting).
+              # A vhost with its own locations sets proxyConf in a swag.nix instead (mkSubdomainProxyConf).
+              proxyTo.app = name;
               # Regexes that bypass tinyauth, e.g. a health check for monitoring.
               auth.publicPaths = [
                 "^/health$"

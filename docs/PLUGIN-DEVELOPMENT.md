@@ -54,9 +54,8 @@ The template contains:
 | `modules/imports.nix` | Imports `flake-file.flakeModules.dendritic` and `neo.flakeModules.plugin` |
 | `modules/inputs.nix` | Flake inputs (`nixpkgs`, `neo`, plus yours) as `flake-file.inputs` |
 | `modules/nixos.nix` | Sets `systems` and the formatter. `neo.flakeModules.plugin` exports every `neoPlugin.modules.*` |
-| `modules/services/example/option.nix` | Options: `enabled`, reverse proxy, containers, appdata, metadata, Hermes skill |
+| `modules/services/example/option.nix` | Options: `enabled`, reverse proxy (`proxyTo`: the SWAG vhost), containers, appdata, metadata, Hermes skill |
 | `modules/services/example/default.nix` | Implementation: appdata directories (`neo.core.containerDirs`), an OCI container on its own network (`lib.neo.docker.serviceNetwork`), `PUID`/`PGID` from `neo.core.uid`/`gid`, `TZ` from `neo.core.timeZone` |
-| `modules/services/example/swag.nix` | Reverse proxy vhost via `lib.neo.mkSubdomainProxyConf` |
 | `modules/services/example/skills.nix` | Hermes skill via `lib.neo.mkServiceSkill` |
 | `modules/services/example/icon.svg` | Service icon, referenced as `icon = ./icon.svg` |
 
@@ -203,9 +202,10 @@ Work through every item. Each one exists because it is easy to forget.
 - [ ] Host listeners bind `127.0.0.1` and use `lib.neo.mkDockerToLocalhostForward port`.
 - [ ] Privileged commands via `lib.neo.mkSudoExtraRules`; git access via `neo.core.git.users`.
 
-**`swag.nix`** ([details](#swagnix))
+**Reverse proxy** ([details](#swagnix))
 
-- [ ] `config.neo.services.<name>.proxyConf = lib.mkDefault (lib.neo.mkSubdomainProxyConf { inherit config cfg; upstream = "<container>"; port = <port>; });`
+- [ ] One container: `mkReverseProxyOptions { proxyTo = { app = "<container>"; port = <port>; }; }` (port defaults to the service's `port`), no `swag.nix`.
+- [ ] More locations: `swag.nix` with `config.neo.services.<name>.proxyConf = lib.mkDefault (lib.neo.mkSubdomainProxyConf { inherit config cfg; upstream = "<container>"; port = <port>; … });`
 - [ ] Hand-written blocks include `listen-https.conf`, `ssl.conf`, `geo-access.conf`, `proxy.conf`, `${lib.neo.authBlock config cfg}` in the location and `${lib.neo.authLocations config cfg}` in the server.
 - [ ] No re-set `Upgrade`/`Connection` headers or `proxy_*_timeout` (already in `proxy.conf`).
 - [ ] Health, API, share and app endpoints that clients call without a browser login are in `auth.publicPaths`.
@@ -314,7 +314,7 @@ Notes:
 
 - `name` is `myapp`, or `dev-myapp` when an operator adds the plugin a second time with the prefix `dev`. Use it for every name the plugin puts into the system, never the literal (see [Prefixes](#prefixes-add-a-plugin-twice)).
 - `with {inherit (lib.neo) mkOption mkEnableOption;}` swaps in Neo's wrappers, which accept `rank`, `helper` and `ui`. `lib.mkOption { … } // { rank = 10; }` is equivalent.
-- `mkReverseProxyOptions` adds `subdomain` (100), `ingress` (105), `auth` (120), `customDomains` (130) and the internal `proxyConf`. `auth.enabled` defaults to true. Pass `auth.enabled = false` for a public site, or `auth.available = false` for apps that must never sit behind tinyauth (the auth option is then hidden).
+- `mkReverseProxyOptions` adds `subdomain` (100), `ingress` (105), `auth` (120), `customDomains` (130) and the internal `proxyConf` and `proxyTo`. `auth.enabled` defaults to true. Pass `auth.enabled = false` for a public site, or `auth.available = false` for apps that must never sit behind tinyauth (the auth option is then hidden).
 - `mkContainerDefinitions` adds `containers.<name>` image options (rank 300, Advanced group) and the internal `systemdUnits` (`docker-<name>` for each container, plus `extraUnits` and `timerUnits`). Do not also call `mkSystemdUnits`.
 - Pin a real tag when the app has breaking upgrades. The docker updater pulls the configured tag.
 - Service categories in use: Core, Network, Security, Media, Files, Monitoring, Utilities, AI, Other.
@@ -392,6 +392,18 @@ Notes:
 
 ### swag.nix
 
+A service with one container behind its subdomain needs no `swag.nix`. In `option.nix`:
+
+```nix
+// lib.neo.mkReverseProxyOptions {
+  subdomain = name;
+  # Optional: port (default: the service's `port` option), maxBodySize ("0" = unlimited, null = nginx default), auth = false, proxyPass.
+  proxyTo.app = name;
+}
+```
+
+`proxyTo` takes the arguments of `lib.neo.mkSubdomainProxyConf` without `config` and `cfg` (`app` is its `upstream`). For extra locations or headers, set `proxyConf` in a `swag.nix`:
+
 ```nix
 # modules/services/myapp/swag.nix
 {...}: {
@@ -403,12 +415,13 @@ Notes:
       inherit config cfg;
       upstream = name;
       port = cfg.port;
+      extraLocations = "…";
     });
   };
 }
 ```
 
-SWAG writes each enabled service's `proxyConf` to `proxy-confs/<subdomain>.subdomain.conf`, gets certificates for the subdomain and `customDomains`, and Pi-hole / split DNS serve the names locally. A custom domain of a service with login on answers with a temporary 307 to `https://<subdomain>.<domain>` (same path, method and body) before any auth, also when the name is below the SWAG domain: tinyauth checks the app's own address and returns the browser there after the login. Without login it serves the app.
+SWAG writes each enabled service's `proxyConf` (or the one built from `proxyTo`) to `proxy-confs/<subdomain>.subdomain.conf`, gets certificates for the subdomain and `customDomains`, and Pi-hole / split DNS serve the names locally. A custom domain of a service with login on answers with a temporary 307 to `https://<subdomain>.<domain>` (same path, method and body) before any auth, also when the name is below the SWAG domain: tinyauth checks the app's own address and returns the browser there after the login. Without login it serves the app.
 
 If you need more than one `location`, write the block yourself. Keep the includes:
 

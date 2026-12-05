@@ -21,7 +21,7 @@ This repo is a **Neo plugin**: a Nix flake that adds services to a Neo homeserve
 | `modules/imports.nix` | Imports `inputs.neo.flakeModules.plugin` |
 | `modules/services/<svc>/option.nix` | Options under `neo.services.<name>`: what the operator sets in the web UI |
 | `modules/services/<svc>/default.nix` | What runs (containers, units), inside `lib.mkIf cfg.enabled` |
-| `modules/services/<svc>/swag.nix` | HTTPS vhost via `lib.neo.mkSubdomainProxyConf` |
+| `modules/services/<svc>/swag.nix` | Only for a vhost with its own locations (`lib.neo.mkSubdomainProxyConf`); one container behind `<subdomain>.<domain>` is `mkReverseProxyOptions { proxyTo.app = name; }` |
 | `modules/services/<svc>/skills.nix` | Skill for Neo's assistant via `lib.neo.mkServiceSkill` |
 | `modules/services/<svc>/image.nix` | Only for an image the plugin builds (`example-nginx`): `nix2container.buildImage` set as `neo.core.containerImages.${name}` |
 | `modules/services/<svc>/monitoring.nix` | Metrics endpoints, a Grafana dashboard and alert rules (`neo.monitoring.apps`, `lib.neo.grafana`) |

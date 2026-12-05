@@ -35,6 +35,8 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = name;
+              # SWAG vhost https://<subdomain>.<domain> -> http://<name>:<port> (port defaults to the port setting).
+              proxyTo.app = name;
               auth.publicPaths = ["^/health$"];
             }
             # null: the image is built in image.nix (neo.core.containerImages),

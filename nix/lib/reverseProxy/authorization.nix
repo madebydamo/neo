@@ -226,6 +226,20 @@ in {
             + al
             + extraLocations;
         };
+
+      # The conf SWAG writes for a service: proxyConf, else one built from `proxyTo`.
+      serviceProxyConf = config: cfg: let
+        u = cfg.proxyTo or null;
+      in
+        if cfg.proxyConf != null || u == null
+        then cfg.proxyConf
+        else
+          mkSubdomainProxyConf ({
+              inherit config cfg;
+              upstream = u.app or null;
+              port = cfg.port or null;
+            }
+            // removeAttrs u ["app"]);
     };
   };
 }

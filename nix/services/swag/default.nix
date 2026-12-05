@@ -10,6 +10,7 @@
       config = let
         cfg = config.neo.services.swag;
         appServices = lib.neo.getProxiedServices config;
+        proxiedApps = filterAttrs (_: svc: lib.neo.serviceProxyConf config svc != null) appServices;
         # The network of every proxied service that has containers on it
         # (lib.neo.docker.serviceNetwork). Changes exactly when a site is
         # added or removed, which restarts SWAG anyway (SUBDOMAINS).
@@ -114,13 +115,15 @@
           if paths == []
           then conf
           else replaceStrings ["server {\n"] ["server {\n  # neo.monitoring.apps.${name}.hidePaths\n${lib.neo.monitoring.hidePathLocations paths}"] conf;
-        proxyConfScripts = mapAttrsToList (
-          name: svc:
-            lib.neo.mkActivationScriptForFile config {
-              filePath = "${appdataSwag}/nginx/proxy-confs/${svc.subdomain}.subdomain.conf";
-              content = withHiddenPaths name svc.proxyConf;
-            }
-        ) (filterAttrs (_: svc: svc.proxyConf != null) appServices);
+        proxyConfScripts =
+          mapAttrsToList (
+            name: svc:
+              lib.neo.mkActivationScriptForFile config {
+                filePath = "${appdataSwag}/nginx/proxy-confs/${svc.subdomain}.subdomain.conf";
+                content = withHiddenPaths name (lib.neo.serviceProxyConf config svc);
+              }
+          )
+          proxiedApps;
         proxyPassConfScripts =
           mapAttrsToList (
             domain: upstream:
@@ -229,9 +232,10 @@
           };
           assertions =
             mapAttrsToList (name: svc: {
-              assertion = (config.neo.monitoring.apps.${name}.hidePaths or []) == [] || hasInfix "server {\n" svc.proxyConf;
+              assertion = (config.neo.monitoring.apps.${name}.hidePaths or []) == [] || hasInfix "server {\n" (lib.neo.serviceProxyConf config svc);
               message = "neo.monitoring.apps.${name}.hidePaths: the SWAG conf of ${name} has no `server {` line to add the 404 locations to.";
-            }) (filterAttrs (_: svc: svc.proxyConf != null) appServices)
+            })
+            proxiedApps
             ++ [
               {
                 # SWAG waits forever without it: ZeroSSL registers the account by email.
