@@ -65,18 +65,12 @@ class DocmostError(Exception):
         self.body = body
 
 
-def call(path, body, token=None, client_ip=None):
-    """POST JSON to the Docmost API. Returns (data, Set-Cookie headers)."""
+def post(path, payload, headers, timeout=TIMEOUT):
+    """POST to the Docmost API. Returns (body text, Set-Cookie headers)."""
     url = urllib.parse.urlsplit(DOCMOST)
-    conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=TIMEOUT)
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    if client_ip:
-        # Docmost trusts the proxy; its auth throttle then counts per user IP.
-        headers["X-Forwarded-For"] = client_ip
+    conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=timeout)
     try:
-        conn.request("POST", f"/api{path}", json.dumps(body), headers)
+        conn.request("POST", f"/api{path}", payload, {"Accept": "application/json", **headers})
         res = conn.getresponse()
         raw = res.read().decode("utf-8", "replace")
         cookies = res.headers.get_all("Set-Cookie") or []
@@ -84,6 +78,18 @@ def call(path, body, token=None, client_ip=None):
         conn.close()
     if res.status >= 400:
         raise DocmostError(res.status, raw)
+    return raw, cookies
+
+
+def call(path, body, token=None, client_ip=None):
+    """POST JSON to the Docmost API. Returns (data, Set-Cookie headers)."""
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if client_ip:
+        # Docmost trusts the proxy; its auth throttle then counts per user IP.
+        headers["X-Forwarded-For"] = client_ip
+    raw, cookies = post(path, json.dumps(body), headers)
     data = json.loads(raw).get("data") if raw else None
     return data, cookies
 
@@ -103,50 +109,57 @@ def login(email, client_ip=None):
     return cookies
 
 
-class Service:
-    """Docmost session of the service account, renewed on 401."""
+class Sessions:
+    """Docmost auth tokens per user, renewed on 401."""
 
     def __init__(self):
         self.lock = Lock()
-        self.token = None
+        self.tokens = {}
 
-    def call(self, path, body):
-        with self.lock:
-            if self.token is None:
-                self.token = auth_token(login(SERVICE_EMAIL))
-            token = self.token
-        try:
-            return call(path, body, token)[0]
-        except DocmostError as e:
-            if e.status != 401:
-                raise
-            with self.lock:
-                self.token = auth_token(login(SERVICE_EMAIL))
-                token = self.token
-            return call(path, body, token)[0]
+    def call(self, email, path, body):
+        return self.as_user(email, lambda token: call(path, body, token)[0])
 
-    def paged(self, path, body=None):
+    def paged(self, email, path, body=None):
+        """The items of every page of a cursor-paginated list."""
         cursor = None
         while True:
-            page = self.call(path, {**(body or {}), "limit": 100, **({"cursor": cursor} if cursor else {})})
+            page = self.call(email, path, {**(body or {}), "limit": 100, **({"cursor": cursor} if cursor else {})})
             yield from page.get("items", [])
             cursor = (page.get("meta") or {}).get("nextCursor")
             if not cursor:
                 return
 
+    def as_user(self, email, fn):
+        with self.lock:
+            token = self.tokens.get(email)
+        if token is None:
+            token = self.login(email)
+        try:
+            return fn(token)
+        except DocmostError as e:
+            if e.status != 401:
+                raise
+            return fn(self.login(email))
 
-service = Service()
+    def login(self, email):
+        token = auth_token(login(email))
+        with self.lock:
+            self.tokens[email] = token
+        return token
+
+
+sessions = Sessions()
 
 
 def find_member(email):
-    for user in service.paged("/workspace/members", {"query": email}):
+    for user in sessions.paged(SERVICE_EMAIL, "/workspace/members", {"query": email}):
         if (user.get("email") or "").lower() == email:
             return user
     return None
 
 
 def has_human_members():
-    for user in service.paged("/workspace/members"):
+    for user in sessions.paged(SERVICE_EMAIL, "/workspace/members"):
         if (user.get("email") or "").lower() != SERVICE_EMAIL:
             return True
     return False
@@ -162,14 +175,14 @@ def wanted_role(username, email, groups):
 
 
 def create_member(email, name, role, client_ip):
-    service.call("/workspace/invites/create", {"emails": [email], "role": role})
+    sessions.call(SERVICE_EMAIL, "/workspace/invites/create", {"emails": [email], "role": role})
     invite = next(
-        (i for i in service.paged("/workspace/invites") if (i.get("email") or "").lower() == email),
+        (i for i in sessions.paged(SERVICE_EMAIL, "/workspace/invites") if (i.get("email") or "").lower() == email),
         None,
     )
     if invite is None:
         raise DocmostError(500, f"invitation for {email} not found after create")
-    link = service.call("/workspace/invites/link", {"invitationId": invite["id"]})["inviteLink"]
+    link = sessions.call(SERVICE_EMAIL, "/workspace/invites/link", {"invitationId": invite["id"]})["inviteLink"]
     token = urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)["token"][0]
     _, cookies = call(
         "/workspace/invites/accept",
@@ -184,14 +197,14 @@ def create_member(email, name, role, client_ip):
     if invite.get("role") != role:
         # An older pending invite (onConflict doNothing) keeps its own role.
         user = find_member(email)
-        service.call("/workspace/members/change-role", {"userId": user["id"], "role": role})
+        sessions.call(SERVICE_EMAIL, "/workspace/members/change-role", {"userId": user["id"], "role": role})
     log(f"created {email} as {role}")
     return cookies
 
 
 def find_group(name):
     # Docmost treats group names as case-insensitive; the query is a substring match.
-    for group in service.paged("/groups", {"query": name}):
+    for group in sessions.paged(SERVICE_EMAIL, "/groups", {"query": name}):
         if (group.get("name") or "").lower() == name.lower():
             return group
     return None
@@ -202,7 +215,7 @@ def ensure_group(name):
     if group:
         return group
     try:
-        group = service.call("/groups/create", {"name": name, "description": "Members are added from the sign-in group of the same name."})
+        group = sessions.call(SERVICE_EMAIL, "/groups/create", {"name": name, "description": "Members are added from the sign-in group of the same name."})
     except DocmostError as e:
         # Two sign-ins racing to create it: the other one won.
         group = find_group(name) if e.status == 400 else None
@@ -220,7 +233,7 @@ def sync_groups(user, groups):
     matched = [name for name in SYNC_GROUPS if name in groups]
     for name in matched:
         # Adding someone who is already a member changes nothing.
-        service.call("/groups/members/add", {"groupId": ensure_group(name)["id"], "userIds": [user["id"]]})
+        sessions.call(SERVICE_EMAIL, "/groups/members/add", {"groupId": ensure_group(name)["id"], "userIds": [user["id"]]})
     # The sign-in groups show why a group did not match (spelling, Entra object IDs).
     log(
         f"{user.get('email')}: groups to copy: {', '.join(matched) or 'none'}"
@@ -257,7 +270,7 @@ def sign_in(username, email, name, groups, client_ip):
     if user.get("deactivatedAt"):
         raise PermissionError("Your Docmost account is deactivated. Ask a workspace admin.")
     if role and user.get("role") not in ("owner", role):
-        service.call("/workspace/members/change-role", {"userId": user["id"], "role": role})
+        sessions.call(SERVICE_EMAIL, "/workspace/members/change-role", {"userId": user["id"], "role": role})
         log(f"{email}: role {user.get('role')} -> {role}")
     sync_groups(user, groups)
     # Docmost matches the stored spelling of the address.
@@ -271,19 +284,42 @@ def safe_redirect(target):
     return target
 
 
-def page(title, message):
+def html_page(title, body):
+    """A small page titled `title`; `body` is HTML."""
     return (
         "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
         f"<title>{html.escape(title)}</title>"
         "<body style='font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem'>"
-        f"<h1>{html.escape(title)}</h1><p>{html.escape(message)}</p>"
-        "<p><a href='/login'>Try again</a></p>"
+        f"<h1>{html.escape(title)}</h1>{body}"
     )
+
+
+def page(title, message):
+    return html_page(title, f"<p>{html.escape(message)}</p><p><a href='/login'>Try again</a></p>")
+
+
+def from_swag(headers):
+    """Only SWAG (after tinyauth) sends the key."""
+    return hmac.compare_digest(headers.get("X-Neo-Sso-Key", ""), SWAG_KEY)
+
+
+def remote_user(headers):
+    """(username, email, name, groups) from SWAG's Remote-* headers, or None."""
+    username = headers.get("Remote-User", "").strip()
+    email = headers.get("Remote-Email", "").strip().lower()
+    if not email and username:
+        email = username.lower() if "@" in username else f"{username.lower()}@{MAIL_DOMAIN}"
+    if not username or not email or email == SERVICE_EMAIL:
+        return None
+    name = headers.get("Remote-Name", "").strip() or username
+    name = name if len(name) >= 2 else email.split("@")[0]
+    groups = [g.strip() for g in headers.get("Remote-Groups", "").split(",") if g.strip()]
+    return username, email, name[:60], groups
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if not hmac.compare_digest(self.headers.get("X-Neo-Sso-Key", ""), SWAG_KEY):
+        if not from_swag(self.headers):
             return self.reply(403, page("Forbidden", "This endpoint is only reachable through SWAG."))
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         if "logout" in query and LOGOUT_URL:
@@ -291,19 +327,13 @@ class Handler(BaseHTTPRequestHandler):
             # or the next /login would sign straight back in.
             return self.reply(302, headers=[("Location", LOGOUT_URL)])
 
-        username = self.headers.get("Remote-User", "").strip()
-        email = self.headers.get("Remote-Email", "").strip().lower()
-        if not email and username:
-            email = username.lower() if "@" in username else f"{username.lower()}@{MAIL_DOMAIN}"
-        name = self.headers.get("Remote-Name", "").strip() or username
-        name = name if len(name) >= 2 else email.split("@")[0]
-        groups = [g.strip() for g in self.headers.get("Remote-Groups", "").split(",") if g.strip()]
-        client_ip = self.headers.get("X-Real-IP") or None
-        if not username or not email or email == SERVICE_EMAIL:
+        user = remote_user(self.headers)
+        if user is None:
             return self.reply(403, page("No user", "Tinyauth did not pass a usable user."))
+        email = user[1]
 
         try:
-            cookies = sign_in(username, email, name[:60], groups, client_ip)
+            cookies = sign_in(*user, self.headers.get("X-Real-IP") or None)
         except PermissionError as e:
             return self.reply(403, page("Access denied", str(e)))
         except Exception as e:  # noqa: BLE001 — always answer with a page

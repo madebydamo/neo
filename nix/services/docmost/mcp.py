@@ -42,7 +42,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Lock
 
 import sso
-from sso import DocmostError, auth_token, call, log
+from sso import DocmostError, log, sessions
 
 PORT = int(os.environ.get("PORT", "8081"))
 PUBLIC_URL = os.environ["PUBLIC_URL"].rstrip("/")
@@ -248,54 +248,19 @@ def consent_page(client, params, email, consent):
         f"<input type=hidden name='{html.escape(k)}' value='{html.escape(v)}'>"
         for k, v in {**params, "consent": consent}.items()
     )
-    return (
-        "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-        "<title>Connect to Docmost</title>"
-        "<body style='font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem'>"
-        "<h1>Connect to Docmost</h1>"
+    return sso.html_page(
+        "Connect to Docmost",
         f"<p><b>{html.escape(client['n'])}</b> wants to read and edit Docmost pages as "
         f"<b>{html.escape(email)}</b>.</p>"
         f"<p>It will be sent back to <code>{html.escape(host)}</code>. Only allow clients you set up yourself.</p>"
         f"<form method=post>{fields}"
         "<button name=decision value=allow style='font-size:1rem;padding:.5rem 1.2rem'>Allow</button> "
         "<button name=decision value=deny style='font-size:1rem;padding:.5rem 1.2rem'>Deny</button>"
-        "</form>"
+        "</form>",
     )
 
 
 # --- Docmost as the user ---------------------------------------------------
-
-
-class Sessions:
-    """Docmost auth tokens per user, renewed on 401."""
-
-    def __init__(self):
-        self.lock = Lock()
-        self.tokens = {}
-
-    def call(self, email, path, body):
-        return self.as_user(email, lambda token: call(path, body, token)[0])
-
-    def upload(self, email, page_id, name, mime, data):
-        return self.as_user(email, lambda token: upload(token, page_id, name, mime, data))
-
-    def as_user(self, email, fn):
-        with self.lock:
-            token = self.tokens.get(email)
-        if token is None:
-            token = self.login(email)
-        try:
-            return fn(token)
-        except DocmostError as e:
-            if e.status != 401:
-                raise
-            return fn(self.login(email))
-
-    def login(self, email):
-        token = auth_token(sso.login(email))
-        with self.lock:
-            self.tokens[email] = token
-        return token
 
 
 def upload(token, page_id, name, mime, data):
@@ -308,31 +273,15 @@ def upload(token, page_id, name, mime, data):
         f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{quoted}"\r\n'
         f"Content-Type: {mime}\r\n\r\n"
     ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
-    url = urllib.parse.urlsplit(sso.DOCMOST)
-    conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=120)
-    try:
-        conn.request(
-            "POST",
-            "/api/files/upload",
-            body,
-            {
-                "Content-Type": f"multipart/form-data; boundary={boundary}",
-                "Accept": "application/json",
-                "Authorization": f"Bearer {token}",
-            },
-        )
-        res = conn.getresponse()
-        raw = res.read().decode("utf-8", "replace")
-    finally:
-        conn.close()
-    if res.status >= 400:
-        raise DocmostError(res.status, raw)
+    raw, _ = sso.post(
+        "/files/upload",
+        body,
+        {"Content-Type": f"multipart/form-data; boundary={boundary}", "Authorization": f"Bearer {token}"},
+        timeout=120,
+    )
     data = json.loads(raw)
     # Sent with res.send(), so not always inside Docmost's {data: …} envelope.
     return data["data"] if "id" not in data and isinstance(data.get("data"), dict) else data
-
-
-sessions = Sessions()
 
 
 def page_url(page):
@@ -349,8 +298,9 @@ def page_summary(page):
         out["space"] = {k: space.get(k) for k in ("id", "name", "slug") if space.get(k)}
     if "hasChildren" in page:
         out["hasChildren"] = page["hasChildren"]
-    if page_url(page):
-        out["url"] = page_url(page)
+    url = page_url(page)
+    if url:
+        out["url"] = url
     return out
 
 
@@ -686,14 +636,7 @@ def position_after(last):
 
 
 def children(email, space_id=None, page_id=None):
-    body = {"limit": 100, **({"pageId": page_id} if page_id else {"spaceId": space_id})}
-    items, cursor = [], None
-    while True:
-        res = sessions.call(email, "/pages/sidebar-pages", {**body, **({"cursor": cursor} if cursor else {})})
-        items += res.get("items", [])
-        cursor = (res.get("meta") or {}).get("nextCursor")
-        if not cursor:
-            return items
+    return list(sessions.paged(email, "/pages/sidebar-pages", {"pageId": page_id} if page_id else {"spaceId": space_id}))
 
 
 # --- tools ---------------------------------------------------------------------
@@ -707,17 +650,13 @@ class Markdown:
 
 
 def tool_list_spaces(email, args):
-    spaces, cursor = [], None
-    while True:
-        res = sessions.call(email, "/spaces", {"limit": 100, **({"cursor": cursor} if cursor else {})})
-        spaces += [
+    return {
+        "spaces": [
             {k: s.get(k) for k in ("id", "name", "slug", "description") if s.get(k)}
             | {"role": (s.get("membership") or {}).get("role")}
-            for s in res.get("items", [])
+            for s in sessions.paged(email, "/spaces")
         ]
-        cursor = (res.get("meta") or {}).get("nextCursor")
-        if not cursor:
-            return {"spaces": spaces}
+    }
 
 
 def tool_search(email, args):
@@ -838,14 +777,18 @@ def tool_edit_page(email, args):
             raise ValueError(f"edit {n}: oldText (non-empty) and newText are required")
     page, md, doc = read_page(email, args["pageId"])
 
-    patched = edit_in_json(doc, edits) if doc else None
-    if patched is not None:
-        updated = sessions.call(
-            email, "/pages/update", {"pageId": page["id"], "content": patched, "format": "json", "operation": "replace"}
-        )
+    def done(updated):
         out = page_summary({**updated, "space": updated.get("space") or page.get("space")})
         out["editsApplied"] = len(edits)
         return out
+
+    patched = edit_in_json(doc, edits) if doc else None
+    if patched is not None:
+        return done(
+            sessions.call(
+                email, "/pages/update", {"pageId": page["id"], "content": patched, "format": "json", "operation": "replace"}
+            )
+        )
 
     for n, edit in enumerate(edits, 1):
         old, new = edit["oldText"], edit["newText"]
@@ -859,10 +802,7 @@ def tool_edit_page(email, args):
             raise ValueError(f"edit {n}: oldText occurs {count} times; add context or set replaceAll. No edits were saved.")
         md = md.replace(old, new)
     ensure_markdown_safe(args["pageId"], doc, args)
-    updated = write_markdown(email, page["id"], md)
-    out = page_summary({**updated, "space": updated.get("space") or page.get("space")})
-    out["editsApplied"] = len(edits)
-    return out
+    return done(write_markdown(email, page["id"], md))
 
 
 def tool_move_page(email, args):
@@ -1000,7 +940,7 @@ def tool_upload_file(email, args):
     mime = mime or mimetypes.guess_type(name)[0] or "application/octet-stream"
 
     page = sessions.call(email, "/pages/info", {"pageId": args["pageId"]})
-    attachment = sessions.upload(email, page["id"], name, mime, data)
+    attachment = sessions.as_user(email, lambda token: upload(token, page["id"], name, mime, data))
     node = file_node(attachment, args.get("alt"))
     src = node["attrs"].get("src") or node["attrs"]["url"]
     out = {
@@ -1382,7 +1322,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def authorize(self, params, post=False):
         # Only SWAG (after tinyauth) sets the key and the Remote-* headers.
-        if not hmac.compare_digest(self.headers.get("X-Neo-Sso-Key", ""), sso.SWAG_KEY):
+        if not sso.from_swag(self.headers):
             return self.html(403, sso.page("Forbidden", "This endpoint is only reachable through SWAG."))
         client = verify("client", params.get("client_id"))
         uri = params.get("redirect_uri", "")
@@ -1400,12 +1340,10 @@ class Handler(BaseHTTPRequestHandler):
         if params.get("code_challenge_method") != "S256" or not params.get("code_challenge"):
             return back(error="invalid_request", error_description="PKCE with S256 is required")
 
-        username = self.headers.get("Remote-User", "").strip()
-        email = self.headers.get("Remote-Email", "").strip().lower()
-        if not email and username:
-            email = username.lower() if "@" in username else f"{username.lower()}@{sso.MAIL_DOMAIN}"
-        if not username or not email or email == sso.SERVICE_EMAIL:
+        user = sso.remote_user(self.headers)
+        if user is None:
             return self.html(403, sso.page("No user", "Tinyauth did not pass a usable user."))
+        email = user[1]
 
         keep = ("response_type", "client_id", "redirect_uri", "state", "code_challenge", "code_challenge_method", "scope", "resource")
         request = {k: params[k] for k in keep if params.get(k)}
@@ -1420,11 +1358,8 @@ class Handler(BaseHTTPRequestHandler):
             return back(error="access_denied")
 
         # Same as a browser sign-in: create the account / sync the role.
-        name = self.headers.get("Remote-Name", "").strip() or username
-        name = name if len(name) >= 2 else email.split("@")[0]
-        groups = [g.strip() for g in self.headers.get("Remote-Groups", "").split(",") if g.strip()]
         try:
-            sso.sign_in(username, email, name[:60], groups, self.headers.get("X-Real-IP") or None)
+            sso.sign_in(*user, self.headers.get("X-Real-IP") or None)
             member = sso.find_member(email)
         except PermissionError as e:
             return self.html(403, sso.page("Access denied", str(e)))
