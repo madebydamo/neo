@@ -15,9 +15,8 @@
   }: let
     cfg = config.neo.services.hermes;
     neoCfg = config.neo.services.neo;
-    # Chat in the neo web UI: Hermes' API server (needs API_SERVER_KEY, ≥16
-    # chars, from the gateway token) on 127.0.0.1:gatewayPort, used by neo-web.
-    chatOn = cfg.gatewayToken != null && builtins.stringLength cfg.gatewayToken >= 16 && (neoCfg.enabled or false);
+    # Chat in the neo web UI: Hermes' API server on 127.0.0.1:gatewayPort, used by neo-web.
+    chatOn = cfg.apiServer && (neoCfg.enabled or false);
     # Settings tools (neo web /internal/mcp): only with a token and neo web on.
     neoToolsOn = cfg.neoToolsToken != null && cfg.neoToolsToken != "" && (neoCfg.enabled or false);
 

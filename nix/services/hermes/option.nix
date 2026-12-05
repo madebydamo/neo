@@ -38,6 +38,19 @@
                 description = "Port for the Hermes web dashboard UI (uses tinyauth via SWAG)";
               };
 
+              # API_SERVER_KEY is the gateway token; Hermes needs 16+ characters.
+              # An encrypted token counts as long enough (lib.neo.secrets.isLongEnough).
+              apiServer = mkOption {
+                type = types.bool;
+                internal = true;
+                readOnly = true;
+                default = let
+                  token = config.neo.services.hermes.gatewayToken;
+                in
+                  token != null && lib.neo.secrets.isLongEnough 16 token;
+                description = "Whether Hermes runs its API server (the assistant chat talks to it)";
+              };
+
               authPackage = mkOption {
                 type = types.package;
                 internal = true;

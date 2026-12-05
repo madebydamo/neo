@@ -37,11 +37,7 @@
       [ -e ${requestFile} ] || echo ${what} > ${requestFile}
     '';
 
-    # Hermes' API server runs when its gateway token is set (≥16 chars).
-    hermesApiOn =
-      (hermes.enabled or false)
-      && hermes.gatewayToken != null
-      && builtins.stringLength hermes.gatewayToken >= 16;
+    hermesApiOn = (hermes.enabled or false) && hermes.apiServer;
     aiSource =
       if cfg.ai.source == "auto"
       then
