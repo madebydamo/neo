@@ -24,20 +24,30 @@ use crate::commands::web::settings::save::load_settings_doc;
 use crate::commands::web::settings::toml_item_to_json;
 use crate::commands::web::types::{AppConfig, EvalErrorUi, EvalMark};
 use crate::commands::web::util::{service_name_ok, Htmx};
+use crate::utils::settings::{bool_at, item_at};
 
-/// Places an app can be opened from, in the order of the matrix columns.
-const PLACES: [(&str, &str); 4] = [
-    ("local", "Home network"),
-    ("tailscale", "Tailscale"),
-    ("netbird", "NetBird"),
-    ("web", "Internet"),
+/// Places an app can be opened from, in the order of the matrix columns: (id, label, map icon).
+pub(super) const PLACES: [(&str, &str, &str); 4] = [
+    ("local", "Home network", "home"),
+    ("tailscale", "Tailscale", "vpn"),
+    ("netbird", "NetBird", "vpn"),
+    ("web", "Internet", "globe"),
 ];
 /// Defaults of the `neo.access` options (nix/modules/core/access.nix).
 const DEFAULT_LOGIN: bool = true;
 const DEFAULT_SSO: bool = false;
 
 fn all_places() -> Vec<String> {
-    PLACES.iter().map(|(id, _)| id.to_string()).collect()
+    PLACES.iter().map(|(id, ..)| id.to_string()).collect()
+}
+
+/// Whether a place is set up on this server (Tailscale and NetBird may be off).
+pub(super) fn place_active(id: &str, places: &ReportPlaces) -> bool {
+    match id {
+        "tailscale" => places.tailscale,
+        "netbird" => places.netbird,
+        _ => true,
+    }
 }
 
 // ---- evaluation report (neo.exposure.report) --------------------------------
@@ -136,9 +146,45 @@ pub struct ReportPort {
     /// Docker binds the port to this address only ("" = every address).
     #[serde(default)]
     pub address: String,
-    /// What the host firewall does with it: allowed | interface | docker | blocked | off.
     #[serde(default)]
-    pub firewall: String,
+    pub firewall: Firewall,
+}
+
+impl ReportPort {
+    /// Docker binds it to every address.
+    pub(super) fn is_wildcard(&self) -> bool {
+        matches!(self.address.trim(), "" | "0.0.0.0" | "::" | "[::]")
+    }
+
+    /// The VPN place its interface belongs to.
+    pub(super) fn vpn_place(&self) -> Option<&'static str> {
+        match self.interface.as_deref() {
+            Some("wt0") => Some("netbird"),
+            Some(i) if i.starts_with("tailscale") => Some("tailscale"),
+            _ => None,
+        }
+    }
+}
+
+/// What the host firewall does with a port (`firewallState` in nix/modules/core/exposure.nix).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Firewall {
+    Allowed,
+    Interface,
+    Docker,
+    Blocked,
+    Off,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+impl Firewall {
+    /// Every network reaches the port whatever the firewall rules say.
+    pub(super) fn skipped(self) -> bool {
+        matches!(self, Firewall::Docker | Firewall::Off)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -217,7 +263,7 @@ struct Filter {
     ports: usize,
 }
 
-/// Quick filters, in order (tags: `app_tags`, `access_ports::port_tags`).
+/// Quick filters, in order (tags: `exposure_tags`).
 const FILTERS: [(&str, &str, &str); 9] = [
     (
         "risk",
@@ -262,27 +308,20 @@ const FILTERS: [(&str, &str, &str); 9] = [
     ),
 ];
 
-/// Quick-filter tags of an app, space-separated.
-fn app_tags(internet: bool, login_on: bool, open_paths: bool, risk: bool, changed: bool) -> String {
+/// Quick-filter tags of an app or a port, space-separated: the exposure tags, then
+/// each of `more` that holds.
+pub(super) fn exposure_tags(internet: bool, no_login: bool, more: &[(bool, &str)]) -> String {
     let mut t = Vec::new();
     if internet {
         t.push("internet");
     }
-    if !login_on {
+    if no_login {
         t.push("nologin");
     }
-    if internet && !login_on {
+    if internet && no_login {
         t.push("internet-nologin");
     }
-    if open_paths {
-        t.push("openpaths");
-    }
-    if risk {
-        t.push("risk");
-    }
-    if changed {
-        t.push("changed");
-    }
+    t.extend(more.iter().filter(|(on, _)| *on).map(|(_, tag)| *tag));
     t.join(" ")
 }
 
@@ -375,29 +414,30 @@ struct AccessContext {
 
 // ---- settings.toml lookups --------------------------------------------------
 
-fn setting(doc: &DocumentMut, path: &str) -> Option<Value> {
-    let mut item = doc.as_item();
-    for key in path.split('.') {
-        item = item.get(key)?;
-    }
-    toml_item_to_json(item)
+fn path_of(path: &str) -> Vec<&str> {
+    path.split('.').collect()
 }
 
 fn places_value(v: Option<Value>) -> Option<Vec<String>> {
-    let list = v?.as_array()?.clone();
+    let v = v?;
     Some(
-        list.iter()
+        v.as_array()?
+            .iter()
             .filter_map(|x| x.as_str().map(str::to_string))
             .collect(),
     )
+}
+
+fn places_at(doc: &DocumentMut, path: &str) -> Option<Vec<String>> {
+    places_value(toml_item_to_json(item_at(doc, &path_of(path))?))
 }
 
 /// The places in matrix order (so a stored list and a default compare equal).
 fn ordered(list: &[String]) -> Vec<String> {
     PLACES
         .iter()
-        .filter(|(id, _)| list.iter().any(|x| x == id))
-        .map(|(id, _)| id.to_string())
+        .filter(|(id, ..)| list.iter().any(|x| x == id))
+        .map(|(id, ..)| id.to_string())
         .collect()
 }
 
@@ -417,15 +457,11 @@ struct Effective {
 
 fn defaults_of(doc: &DocumentMut) -> Effective {
     Effective {
-        places: places_value(setting(doc, "access.defaultIngress"))
+        places: places_at(doc, "access.defaultIngress")
             .map(|l| ordered(&l))
             .unwrap_or_else(all_places),
-        login: setting(doc, "access.defaultLogin")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(DEFAULT_LOGIN),
-        sso: setting(doc, "access.defaultSso")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(DEFAULT_SSO),
+        login: bool_at(doc, &["access", "defaultLogin"]).unwrap_or(DEFAULT_LOGIN),
+        sso: bool_at(doc, &["access", "defaultSso"]).unwrap_or(DEFAULT_SSO),
     }
 }
 
@@ -435,14 +471,8 @@ fn key_row(key: &str, machine: bool) -> KeyRow {
     let kind = parts.next().unwrap_or_default().to_string();
     let blob = parts.next().unwrap_or_default();
     let comment = parts.collect::<Vec<_>>().join(" ");
-    let tail: String = blob
-        .chars()
-        .rev()
-        .take(10)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
+    let start = blob.char_indices().rev().nth(9).map_or(0, |(i, _)| i);
+    let tail = blob[start..].to_string();
     KeyRow {
         kind: kind.trim_start_matches("ssh-").to_string(),
         comment,
@@ -487,29 +517,30 @@ fn who_label(app: &ReportApp, login_on: bool, sso_on: bool, lp: &ReportLoginPage
     }
 }
 
+/// One toggle per place, in matrix order; `make` fills what is not id, label or inactive.
+fn place_toggles(places: &ReportPlaces, make: impl Fn(&str) -> Toggle) -> Vec<Toggle> {
+    PLACES
+        .iter()
+        .map(|(id, label, _)| Toggle {
+            id: id.to_string(),
+            label: label.to_string(),
+            inactive: !place_active(id, places),
+            ..make(id)
+        })
+        .collect()
+}
+
 fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
     let d = defaults_of(doc);
-    let places_on = |id: &str| match id {
-        "tailscale" => report.places.tailscale,
-        "netbird" => report.places.netbird,
-        _ => true,
-    };
     let lp = &report.login_page;
 
     let defaults = Defaults {
-        places: PLACES
-            .iter()
-            .map(|(id, label)| Toggle {
-                id: id.to_string(),
-                label: label.to_string(),
-                on: d.places.iter().any(|x| x == id),
-                inactive: !places_on(id),
-                path: "access.defaultIngress".into(),
-                value: json!(toggled(&d.places, id)).to_string(),
-                danger: false,
-                info: false,
-            })
-            .collect(),
+        places: place_toggles(&report.places, |id| Toggle {
+            on: d.places.iter().any(|x| x == id),
+            path: "access.defaultIngress".into(),
+            value: json!(toggled(&d.places, id)).to_string(),
+            ..Default::default()
+        }),
         login: Toggle {
             id: "login".into(),
             label: "Ask for login".into(),
@@ -536,7 +567,7 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
         .map(|a| {
             let base = format!("services.{}", a.name);
             // Places
-            let set_places = places_value(setting(doc, &format!("{base}.ingress")));
+            let set_places = places_at(doc, &format!("{base}.ingress"));
             let places_fixed = a.ingress_from.is_none();
             let places = match (&set_places, places_fixed) {
                 (Some(l), _) => ordered(l),
@@ -544,12 +575,12 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
                 (None, true) => ordered(&a.ingress),
             };
             // Login page
-            let set_login = setting(doc, &format!("{base}.auth.enabled")).and_then(|v| v.as_bool());
+            let set_login = bool_at(doc, &path_of(&format!("{base}.auth.enabled")));
             let login_fixed = a.auth.from.is_none();
             let login_on = a.auth.available
                 && set_login.unwrap_or(if login_fixed { a.auth.enabled } else { d.login });
             // SSO
-            let set_sso = setting(doc, &format!("{base}.sso")).and_then(|v| v.as_bool());
+            let set_sso = bool_at(doc, &path_of(&format!("{base}.sso")));
             let sso_on = a.sso.as_ref().is_some_and(|s| {
                 set_sso.unwrap_or(if s.from.is_none() { s.enabled } else { d.sso })
             });
@@ -558,40 +589,38 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
             // off and nobody changed that (a public website). Not a problem.
             let public_by_design =
                 !a.auth.available || (login_fixed && set_login.is_none() && !login_on);
-            let risk = if places.iter().any(|p| p == "web")
-                && !login_on
-                && !sso_on
-                && a.own_login.is_none()
-                && !public_by_design
-            {
-                Some("Anyone on the internet can open it without logging in.".to_string())
-            } else {
-                None
-            };
-            let title = humanize(&a.name);
             let internet = places.iter().any(|p| p == "web");
+            let risk =
+                if internet && !login_on && !sso_on && a.own_login.is_none() && !public_by_design {
+                    Some("Anyone on the internet can open it without logging in.".to_string())
+                } else {
+                    None
+                };
+            let title = humanize(&a.name);
             let any_changed = (set_places.is_some() && !places_fixed)
                 || (set_login.is_some() && !login_fixed)
                 || (set_sso.is_some() && a.sso.as_ref().is_some_and(|s| s.from.is_some()));
             let open_paths = login_on && !a.auth.public_paths.is_empty();
-            let tags = app_tags(internet, login_on, open_paths, risk.is_some(), any_changed);
+            let tags = exposure_tags(
+                internet,
+                !login_on,
+                &[
+                    (open_paths, "openpaths"),
+                    (risk.is_some(), "risk"),
+                    (any_changed, "changed"),
+                ],
+            );
             AppRow {
                 tags,
                 public_by_design,
                 bucket: "",
-                places: PLACES
-                    .iter()
-                    .map(|(id, label)| Toggle {
-                        id: id.to_string(),
-                        label: label.to_string(),
-                        on: places.iter().any(|x| x == id),
-                        inactive: !places_on(id),
-                        path: format!("{base}.ingress"),
-                        value: json!(toggled(&places, id)).to_string(),
-                        danger: *id == "web" && internet && !login_on && !sso_on,
-                        info: false,
-                    })
-                    .collect(),
+                places: place_toggles(&report.places, |id| Toggle {
+                    on: places.iter().any(|x| x == id),
+                    path: format!("{base}.ingress"),
+                    value: json!(toggled(&places, id)).to_string(),
+                    danger: id == "web" && internet && !login_on && !sso_on,
+                    ..Default::default()
+                }),
                 places_state: Setting {
                     changed: set_places.is_some(),
                     fixed: places_fixed,
@@ -703,15 +732,7 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
 
     AccessContext {
         defaults,
-        place_headers: PLACES
-            .iter()
-            .map(|(id, label)| Toggle {
-                id: id.to_string(),
-                label: label.to_string(),
-                inactive: !places_on(id),
-                ..Default::default()
-            })
-            .collect(),
+        place_headers: place_toggles(&report.places, |_| Toggle::default()),
         apps,
         ports,
         filters,
@@ -825,16 +846,12 @@ fn ops_for(
     form: &AccessSet,
 ) -> Result<Vec<PatchOp>, String> {
     if form.op == "follow" {
-        let app = form
+        let a = form
             .path
             .strip_prefix("services.")
-            .filter(|a| report.apps.iter().any(|x| x.name == *a))
+            .and_then(|app| report.apps.iter().find(|x| x.name == app))
             .ok_or("Unknown app")?;
-        let a = report
-            .apps
-            .iter()
-            .find(|x| x.name == app)
-            .ok_or("Unknown app")?;
+        let app = &a.name;
         let mut ops = Vec::new();
         if a.ingress_from.is_some() {
             ops.push(format!("services.{app}.ingress"));
@@ -859,7 +876,7 @@ fn ops_for(
     let value = match field {
         Field::Places => {
             let list = places_value(Some(value)).ok_or("Expected a list of places")?;
-            if list.iter().any(|p| !PLACES.iter().any(|(id, _)| id == p)) {
+            if list.iter().any(|p| !PLACES.iter().any(|(id, ..)| id == p)) {
                 return Err("Unknown place".into());
             }
             json!(ordered(&list))
@@ -1080,10 +1097,10 @@ mod tests {
         .unwrap();
         r.login_page.oidc_apps = vec!["vaultwarden".into()];
         for (port, iface, fw) in [
-            (22, None, "allowed"),
-            (9980, None, "docker"),
-            (9982, Some("ve-streamproxy"), "interface"),
-            (8080, None, "blocked"),
+            (22, None, Firewall::Allowed),
+            (9980, None, Firewall::Docker),
+            (9982, Some("ve-streamproxy"), Firewall::Interface),
+            (8080, None, Firewall::Blocked),
         ] {
             r.ports.push(ReportPort {
                 protocol: "tcp".into(),
@@ -1092,7 +1109,7 @@ mod tests {
                 described: true,
                 label: format!("Port {port}"),
                 login: "x".into(),
-                firewall: fw.into(),
+                firewall: fw,
                 ..Default::default()
             });
         }
@@ -1104,6 +1121,30 @@ mod tests {
         assert!(html.contains("Skips the firewall"));
         assert!(html.contains("Blocked by the firewall"));
         assert!(html.contains("/configuration/core/core?focus"));
+    }
+
+    #[test]
+    fn firewall_states_parse_and_keep_their_names() {
+        let p: ReportPort =
+            serde_json::from_value(json!({"protocol": "tcp", "port": 1, "firewall": "docker"}))
+                .unwrap();
+        assert_eq!(p.firewall, Firewall::Docker);
+        let p: ReportPort =
+            serde_json::from_value(json!({"protocol": "tcp", "port": 1, "firewall": "later"}))
+                .unwrap();
+        assert_eq!(p.firewall, Firewall::Unknown);
+        let p: ReportPort = serde_json::from_value(json!({"protocol": "tcp", "port": 1})).unwrap();
+        assert_eq!(p.firewall, Firewall::Unknown);
+        assert_eq!(json!(Firewall::Interface), json!("interface"));
+    }
+
+    #[test]
+    fn key_tail_is_the_last_ten_chars() {
+        assert_eq!(
+            key_row("ssh-ed25519 AAAAC3Nza1234567890 me@x", false).tail,
+            "1234567890"
+        );
+        assert_eq!(key_row("ssh-ed25519 short", false).tail, "short");
     }
 
     #[test]

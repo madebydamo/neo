@@ -13,7 +13,7 @@
 //! reaches the web door through the relay and nothing else.
 use serde::Serialize;
 
-use super::access::{ReportPlaces, ReportPort, ReportSsh};
+use super::access::{place_active, Firewall, ReportPlaces, ReportPort, ReportSsh, PLACES};
 use crate::commands::web::nix::sections::humanize;
 
 /// What the map needs of one app (computed in access.rs from settings + report).
@@ -150,14 +150,6 @@ pub(super) fn bucket_of(app: &MapApp, places: &ReportPlaces) -> &'static str {
     }
 }
 
-fn place_active(id: &str, places: &ReportPlaces) -> bool {
-    match id {
-        "tailscale" => places.tailscale,
-        "netbird" => places.netbird,
-        _ => true,
-    }
-}
-
 /// (id, title, detail, tone, guard icon)
 const GROUPS: [(&str, &str, &str, &str, &str); 7] = [
     (
@@ -211,42 +203,36 @@ const GROUPS: [(&str, &str, &str, &str, &str); 7] = [
     ),
 ];
 
-/// (place id, label, icon)
-const ORIGINS: [(&str, &str, &str); 4] = [
-    ("web", "Internet", "globe"),
-    ("local", "Home network", "home"),
-    ("tailscale", "Tailscale", "vpn"),
-    ("netbird", "NetBird", "vpn"),
-];
-
-fn origin_label(id: &str) -> &'static str {
-    ORIGINS.iter().find(|o| o.0 == id).map_or("", |o| o.1)
+/// The places as origins: the internet first, then the matrix order.
+fn origins() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
+    let web = |o: &&(&str, &str, &str)| o.0 == "web";
+    PLACES
+        .iter()
+        .filter(web)
+        .chain(PLACES.iter().filter(move |o| !web(o)))
 }
 
-fn wildcard(address: &str) -> bool {
-    matches!(address.trim(), "" | "0.0.0.0" | "::" | "[::]")
+fn origin_label(id: &str) -> &'static str {
+    PLACES.iter().find(|o| o.0 == id).map_or("", |o| o.1)
 }
 
 /// Place ids that reach a port from outside. `public`: the server has a
 /// public address (no relay), so a port open to every network faces the
 /// internet too.
 fn port_origins(p: &ReportPort, places: &ReportPlaces, public: bool) -> Vec<&'static str> {
-    if p.firewall == "blocked" {
+    if p.firewall == Firewall::Blocked {
         return Vec::new();
     }
-    if !wildcard(&p.address) {
+    if !p.is_wildcard() {
         // Docker binds it to one address of this server: the home network's.
         return vec!["local"];
     }
-    match p.interface.as_deref() {
-        None => ORIGINS
-            .iter()
+    match p.interface {
+        None => origins()
             .map(|o| o.0)
             .filter(|id| place_active(id, places) && (*id != "web" || public))
             .collect(),
-        Some("wt0") => vec!["netbird"],
-        Some(i) if i.starts_with("tailscale") => vec!["tailscale"],
-        _ => Vec::new(),
+        Some(_) => p.vpn_place().into_iter().collect(),
     }
 }
 
@@ -274,37 +260,34 @@ fn join_ports(ps: &[&ReportPort]) -> String {
     v.join(" · ")
 }
 
-fn state_words(state: &str) -> &'static str {
+fn state_words(state: Firewall) -> &'static str {
     match state {
-        "allowed" => "firewall lets it in",
-        "interface" => "firewall: one network only",
-        "docker" => "skips the firewall (Docker)",
-        "blocked" => "blocked by the firewall",
-        "off" => "no firewall",
-        _ => "unknown",
+        Firewall::Allowed => "firewall lets it in",
+        Firewall::Interface => "firewall: one network only",
+        Firewall::Docker => "skips the firewall (Docker)",
+        Firewall::Blocked => "blocked by the firewall",
+        Firewall::Off => "no firewall",
+        Firewall::Unknown => "unknown",
     }
 }
 
 /// One badge for what the firewall does with a door's ports (worst first).
 fn firewall_chip(ps: &[&ReportPort]) -> Chip {
-    let has = |s: &str| ps.iter().any(|p| p.firewall == s);
-    let vpn_only = ps.iter().all(|p| {
-        p.firewall == "interface"
-            && p.interface
-                .as_deref()
-                .is_some_and(|i| i == "wt0" || i.starts_with("tailscale"))
-    });
-    let (text, tone) = if has("off") {
+    let has = |s: Firewall| ps.iter().any(|p| p.firewall == s);
+    let vpn_only = ps
+        .iter()
+        .all(|p| p.firewall == Firewall::Interface && p.vpn_place().is_some());
+    let (text, tone) = if has(Firewall::Off) {
         ("No firewall", "error")
-    } else if has("docker") {
+    } else if has(Firewall::Docker) {
         ("Skips the firewall", "warning")
-    } else if has("allowed") {
+    } else if has(Firewall::Allowed) {
         ("Firewall open", "ok")
     } else if vpn_only {
         ("VPN only", "info")
-    } else if has("interface") {
+    } else if has(Firewall::Interface) {
         ("This server only", "muted")
-    } else if has("blocked") {
+    } else if has(Firewall::Blocked) {
         ("Blocked", "muted")
     } else {
         ("Unknown", "muted")
@@ -316,12 +299,12 @@ fn firewall_chip(ps: &[&ReportPort]) -> Chip {
                 "{} {}: {}",
                 p.port,
                 p.protocol.to_uppercase(),
-                state_words(&p.firewall)
+                state_words(p.firewall)
             )
         })
         .collect::<Vec<_>>()
         .join("\n");
-    if has("docker") {
+    if has(Firewall::Docker) {
         help.push_str(
             "\nDocker publishes these ports itself, before the firewall sees the traffic.",
         );
@@ -391,15 +374,16 @@ fn words(origins: &[&str]) -> String {
     }
 }
 
-/// A door before layout: id, title, ports, web door, guard, risky for the internet.
-type DoorSpec<'a> = (
-    String,
-    String,
-    Vec<&'a ReportPort>,
-    bool,
-    Option<Chip>,
-    bool,
-);
+/// A door before layout.
+struct DoorSpec<'a> {
+    id: String,
+    title: String,
+    ports: Vec<&'a ReportPort>,
+    web: bool,
+    guard: Option<Chip>,
+    /// Risky for the internet.
+    risky: bool,
+}
 
 pub(super) fn build(
     apps: &[MapApp],
@@ -408,10 +392,10 @@ pub(super) fn build(
     ssh: &ReportSsh,
 ) -> AccessMap {
     let public = !places.relay;
+    let buckets: Vec<&str> = apps.iter().map(|a| bucket_of(a, places)).collect();
     let mut map = AccessMap {
         relay: places.relay,
-        origins: ORIGINS
-            .iter()
+        origins: origins()
             .map(|(id, label, icon)| Origin {
                 id: format!("o-{id}"),
                 place: id,
@@ -432,12 +416,16 @@ pub(super) fn build(
 
     // --- App groups (behind the web door) ---
     for (id, title, detail, tone, guard) in GROUPS {
-        let members: Vec<&MapApp> = apps.iter().filter(|a| bucket_of(a, places) == id).collect();
+        let members: Vec<&MapApp> = apps
+            .iter()
+            .zip(&buckets)
+            .filter(|(_, b)| **b == id)
+            .map(|(a, _)| a)
+            .collect();
         if members.is_empty() {
             continue;
         }
-        let from: Vec<&str> = ORIGINS
-            .iter()
+        let from: Vec<&str> = origins()
             .map(|o| o.0)
             .filter(|oid| {
                 place_active(oid, places)
@@ -498,7 +486,14 @@ pub(super) fn build(
 
     let mut doors: Vec<DoorSpec> = Vec::new();
     if !web.is_empty() {
-        doors.push(("d-web".into(), "Web".into(), web, true, None, open_apps > 0));
+        doors.push(DoorSpec {
+            id: "d-web".into(),
+            title: "Web".into(),
+            ports: web,
+            web: true,
+            guard: None,
+            risky: open_apps > 0,
+        });
     }
     if !ssh_ports.is_empty() {
         let guard = if ssh.password_login {
@@ -514,14 +509,14 @@ pub(super) fn build(
                 help: format!("Server shell for {}", ssh.users.join(", ")),
             }
         };
-        doors.push((
-            "d-ssh".into(),
-            "SSH".into(),
-            ssh_ports.clone(),
-            false,
-            Some(guard),
-            ssh.password_login,
-        ));
+        doors.push(DoorSpec {
+            id: "d-ssh".into(),
+            title: "SSH".into(),
+            ports: ssh_ports.clone(),
+            web: false,
+            guard: Some(guard),
+            risky: ssh.password_login,
+        });
     }
     for (i, (key, ps)) in others.into_iter().enumerate() {
         let title = if ps.iter().all(|p| p.label == ps[0].label) && ps[0].described {
@@ -532,11 +527,25 @@ pub(super) fn build(
             "Unknown port".into()
         };
         let guard = guard_chip(&ps);
-        let risky = guard.tone == "error";
-        doors.push((format!("d-{i}"), title, ps, false, Some(guard), risky));
+        doors.push(DoorSpec {
+            id: format!("d-{i}"),
+            title,
+            risky: guard.tone == "error",
+            ports: ps,
+            web: false,
+            guard: Some(guard),
+        });
     }
 
-    for (id, title, ps, is_web, guard, risky) in doors {
+    for DoorSpec {
+        id,
+        title,
+        ports: ps,
+        web: is_web,
+        guard,
+        risky,
+    } in doors
+    {
         let mut from: Vec<&'static str> = Vec::new();
         for p in &ps {
             for o in port_origins(p, places, public) {
@@ -550,10 +559,9 @@ pub(super) fn build(
             from.insert(0, "web");
         }
         for o in &from {
-            let skips = ps.iter().any(|p| {
-                (p.firewall == "docker" || p.firewall == "off")
-                    && port_origins(p, places, public).contains(o)
-            });
+            let skips = ps
+                .iter()
+                .any(|p| p.firewall.skipped() && port_origins(p, places, public).contains(o));
             let (tone, dashed) = if *o == "web" && risky {
                 ("error", true)
             } else if *o == "web" {
@@ -594,7 +602,7 @@ pub(super) fn build(
 
     // --- Verdict ---
     let mut v = Vec::new();
-    if ports.iter().any(|p| p.firewall == "off") {
+    if ports.iter().any(|p| p.firewall == Firewall::Off) {
         v.push(Verdict {
             tone: "error",
             text: "The firewall is off: every port answers every network.".into(),
@@ -636,7 +644,8 @@ pub(super) fn build(
     }
     let paths = apps
         .iter()
-        .filter(|a| bucket_of(a, places) == "guarded" && a.login_on && a.open_paths > 0)
+        .zip(&buckets)
+        .filter(|(a, b)| **b == "guarded" && a.login_on && a.open_paths > 0)
         .count();
     if paths > 0 {
         v.push(Verdict {
@@ -715,7 +724,7 @@ mod tests {
         service: Option<&str>,
         port: u32,
         iface: Option<&str>,
-        firewall: &str,
+        firewall: Firewall,
     ) -> ReportPort {
         ReportPort {
             id: Some(id.into()),
@@ -726,7 +735,7 @@ mod tests {
             label: id.into(),
             service: service.map(str::to_string),
             login: "x".into(),
-            firewall: firewall.into(),
+            firewall,
             ..Default::default()
         }
     }
@@ -762,21 +771,39 @@ mod tests {
             netbird: true,
             ..Default::default()
         };
-        let mut dns = port("pihole-dns-tcp", Some("pihole"), 53, None, "allowed");
+        let mut dns = port(
+            "pihole-dns-tcp",
+            Some("pihole"),
+            53,
+            None,
+            Firewall::Allowed,
+        );
         dns.address = "192.168.1.5".into();
         dns.open = true;
         let ports = vec![
-            port("ssh", None, 22, None, "allowed"),
-            port("swag-https", Some("swag"), 443, None, "docker"),
+            port("ssh", None, 22, None, Firewall::Allowed),
+            port("swag-https", Some("swag"), 443, None, Firewall::Docker),
             dns,
-            port("pihole-dns-udp", Some("pihole"), 53, None, "allowed"),
-            port("netbird-wg", Some("netbird"), 51820, None, "allowed"),
+            port(
+                "pihole-dns-udp",
+                Some("pihole"),
+                53,
+                None,
+                Firewall::Allowed,
+            ),
+            port(
+                "netbird-wg",
+                Some("netbird"),
+                51820,
+                None,
+                Firewall::Allowed,
+            ),
             port(
                 "netbird-dns",
                 Some("netbird"),
                 5353,
                 Some("wt0"),
-                "interface",
+                Firewall::Interface,
             ),
         ];
         let ssh = ReportSsh {
@@ -825,7 +852,13 @@ mod tests {
         ];
         let m = build(
             &apps,
-            &[port("swag-https", Some("swag"), 443, None, "allowed")],
+            &[port(
+                "swag-https",
+                Some("swag"),
+                443,
+                None,
+                Firewall::Allowed,
+            )],
             &ReportPlaces::default(),
             &ssh,
         );
