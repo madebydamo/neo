@@ -95,9 +95,6 @@
 
     NeoUtil.markStandalone();
 
-    // Drop legacy deep-link cache from older navigator builds (one-shot cleanup).
-    NeoUtil.store('local').remove('neo-last-urls');
-
     // --- Mobile collapsible sidebar (drawer) ---
 
     function isMobileNav() {
@@ -214,31 +211,25 @@
     // A service can appear twice (its sidebar item and a copy in the recent list,
     // sidebar_tools.js): mark every copy. `neo:service-opened` feeds that list.
     function setActive(btn) {
-      const sub = btn && btn.dataset && btn.dataset.sub;
+      const sub = btn?.dataset.sub;
       document.querySelectorAll('.svc-btn').forEach(b => {
         const on = !!sub && b.dataset.sub === sub;
         b.classList.toggle('active', on);
         b.classList.toggle('text-primary-content', on);
       });
-      if (btn && btn.dataset && btn.dataset.name) {
+      if (btn?.dataset.name) {
         document.dispatchEvent(new CustomEvent('neo:service-opened', { detail: { name: btn.dataset.name } }));
       }
     }
 
-    function hideAllOverlays() {
-      const welcome = document.getElementById('welcome');
-      const blocked = document.getElementById('embedding-blocked');
-      if (welcome) welcome.style.display = 'none';
-      if (blocked) blocked.style.display = 'none';
-    }
-
-    function showWelcome() {
+    /** view: 'welcome', 'blocked' (the embedding-blocked notice) or 'viewer' (the iframes). */
+    function setView(view) {
       const welcome = document.getElementById('welcome');
       const blocked = document.getElementById('embedding-blocked');
       const host = getViewerHost();
-      if (welcome) welcome.style.display = '';
-      if (blocked) blocked.style.display = 'none';
-      if (host) host.style.visibility = 'hidden';
+      if (welcome) welcome.style.display = view === 'welcome' ? '' : 'none';
+      if (blocked) blocked.style.display = view === 'blocked' ? 'flex' : 'none';
+      if (host) host.style.visibility = view === 'viewer' ? 'visible' : 'hidden';
     }
 
     function hardEvictService(key) {
@@ -253,10 +244,7 @@
 
       if (currentKey === key) {
         currentKey = null;
-        const host = getViewerHost();
-        if (host) host.style.visibility = 'hidden';
-        showWelcome();
-
+        setView('welcome');
         setTopBarUrl('');
       }
     }
@@ -266,19 +254,10 @@
       const key = currentKey;
 
       hardEvictService(key);
-
-      // Recreate at the canonical root (not a remembered deep path)
       setTimeout(() => {
-        if (key === CONFIG_KEY) {
-          const btn = document.querySelector('.svc-btn[data-sub="neo"]');
-          const sub = (btn && btn.dataset && btn.dataset.sub) || 'neo';
-          const domain = (btn && btn.dataset && btn.dataset.domain) || '';
-          loadConfig(btn, sub, domain);
-        } else {
-          const btn = document.querySelector(`.svc-btn[data-sub="${key}"]`);
-          const domain = (btn && btn.dataset && btn.dataset.domain) || '';
-          loadService(key, domain, btn || null);
-        }
+        const sub = key === CONFIG_KEY ? 'neo' : key;
+        const btn = document.querySelector(`.svc-btn[data-sub="${sub}"]`);
+        loadService(sub, btn?.dataset.domain || '', btn);
       }, 10);
     }
 
@@ -321,17 +300,10 @@
 
     // Show exactly one iframe (or none), hide all others + overlays as appropriate
     function showOnly(key) {
-      const host = getViewerHost();
-      const welcome = document.getElementById('welcome');
-      const blocked = document.getElementById('embedding-blocked');
-
       Object.values(serviceIframes).forEach(f => {
         if (f) f.style.display = 'none';
       });
-
-      if (welcome) welcome.style.display = 'none';
-      if (blocked) blocked.style.display = 'none';
-      if (host) host.style.visibility = 'visible';
+      setView('viewer');
 
       if (key && serviceIframes[key]) {
         serviceIframes[key].style.display = '';
@@ -362,7 +334,7 @@
     // in every browser (a window.open() from a modified click is not: Safari ignored
     // it). refreshSidebarHref keeps the href on the warm iframe's URL.
     function refreshSidebarHref(btn) {
-      if (!btn || !btn.dataset) return;
+      if (!btn) return;
       const url = openTabUrlFor(btn.dataset.sub, btn.dataset.domain);
       if (url) btn.setAttribute('href', url);
       else btn.removeAttribute('href');
@@ -383,16 +355,14 @@
 
     function loadService(subdomain, domain, btn) {
       const key = subdomain;
-      const svcName = (btn && btn.dataset && btn.dataset.name) || '';
-      const isNeo = subdomain === 'neo' || svcName.toLowerCase() === 'neo';
-      domain = domain || (btn && btn.dataset && btn.dataset.domain) || '';
+      const isNeo = subdomain === 'neo' || (btn?.dataset.name || '').toLowerCase() === 'neo';
+      domain = domain || btn?.dataset.domain || '';
 
       if (!subdomain || (!isNeo && !domain)) {
-        win.NeoUtil.alert('Missing domain or subdomain configuration');
+        NeoUtil.alert('Missing domain or subdomain configuration');
         return;
       }
 
-      hideAllOverlays();
       currentBlockedUrl = '';
 
       if (isNeo) {
@@ -402,14 +372,11 @@
 
       const targetUrl = serviceRootUrl(subdomain, domain);
 
-      const iframeCompatibleAttr = (btn && btn.dataset && btn.dataset.iframeCompatible);
-      const isIframeCompatible = iframeCompatibleAttr == null || iframeCompatibleAttr !== 'false';
-      if (!isIframeCompatible) {
+      if (btn?.dataset.iframeCompatible === 'false') {
         showEmbeddingBlocked(targetUrl, btn, key);
         return;
       }
 
-      // Create the iframe for this service (src set only on first visit)
       const iframe = getOrCreateIframe(key, targetUrl);
       if (!iframe) return;
 
@@ -421,11 +388,9 @@
     }
 
     function loadConfig(btn, subdomain, domain) {
-      hideAllOverlays();
       currentBlockedUrl = '';
-
-      subdomain = subdomain || (btn && btn.dataset && btn.dataset.sub) || 'neo';
-      domain = domain || (btn && btn.dataset && btn.dataset.domain) || '';
+      subdomain = subdomain || btn?.dataset.sub || 'neo';
+      domain = domain || btn?.dataset.domain || '';
 
       const key = CONFIG_KEY;
       const targetUrl = configTargetUrl(subdomain, domain);
@@ -452,14 +417,7 @@
     }
 
     function showEmbeddingBlocked(url, btn, key) {
-      const blocked = document.getElementById('embedding-blocked');
-      const host = getViewerHost();
-
-      if (host) host.style.visibility = 'hidden';
-      const welcome = document.getElementById('welcome');
-      if (welcome) welcome.style.display = 'none';
-      if (blocked) blocked.style.display = 'flex';
-
+      setView('blocked');
       document.getElementById('blocked-url').textContent = url;
       currentBlockedUrl = url;
 
@@ -471,15 +429,6 @@
 
       setActive(btn);
       updateWarmIndicators();
-    }
-
-    function openBlockedInNewTab() {
-      if (currentBlockedUrl) win.open(currentBlockedUrl, '_blank');
-    }
-
-    function copyBlockedUrl() {
-      if (!currentBlockedUrl) return;
-      win.navigator.clipboard?.writeText(currentBlockedUrl).catch(() => {});
     }
 
     function reloadFrame() {
@@ -517,8 +466,7 @@
       'reload': reloadFrame,
       'hard-reset': hardResetCurrent,
       'open-tab': openInNewTab,
-      'open-blocked': openBlockedInNewTab,
-      'copy-blocked': copyBlockedUrl,
+      'open-blocked': openInNewTab,
     };
 
     // Sidebar items arrive via htmx and are moved around by sidebar_layout.js, so
