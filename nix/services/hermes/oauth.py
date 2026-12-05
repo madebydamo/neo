@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Hermes OAuth helper for the Neo providerAuth widget.
 
-Stdin JSON: {action, provider, session, code}
+Stdin JSON: {action, provider, session}
 Stdout JSON only. Never prints access tokens.
 
-Actions: status | login | poll | submit | refresh | poll-worker
+Actions: status | login | poll | refresh | poll-worker
 """
 from __future__ import annotations
 
@@ -141,9 +141,6 @@ def do_refresh(provider: str) -> None:
             hauth.resolve_qwen_runtime_credentials(refresh_if_expiring=True)
         elif provider == "minimax-oauth":
             hauth.get_minimax_oauth_auth_status()
-        elif provider == "anthropic":
-            # PKCE file + pool: status path is enough; there is no separate refresh CLI.
-            hauth.get_auth_status(provider)
         else:
             hauth.get_auth_status(provider)
     except Exception as exc:
@@ -179,42 +176,6 @@ def _spawn_worker(session_id: str) -> None:
     assert proc.stdin is not None
     proc.stdin.write(json.dumps({"action": "poll-worker", "session": session_id}).encode())
     proc.stdin.close()
-
-
-def login_anthropic(provider: str) -> None:
-    try:
-        from agent.anthropic_adapter import (
-            _OAUTH_CLIENT_ID,
-            _OAUTH_REDIRECT_URI,
-            _OAUTH_SCOPES,
-            _generate_pkce,
-        )
-    except ImportError:
-        _err("Anthropic OAuth adapter is not available")
-    verifier, challenge = _generate_pkce()
-    sess = _new_session(provider, "pkce")
-    sess["verifier"] = verifier
-    sess["state"] = verifier
-    _write_session(sess)
-    from urllib.parse import urlencode
-
-    params = {
-        "code": "true",
-        "client_id": _OAUTH_CLIENT_ID,
-        "response_type": "code",
-        "redirect_uri": _OAUTH_REDIRECT_URI,
-        "scope": _OAUTH_SCOPES,
-        "code_challenge": challenge,
-        "code_challenge_method": "S256",
-        "state": verifier,
-    }
-    auth_url = f"https://claude.ai/oauth/authorize?{urlencode(params)}"
-    _ok(
-        session_id=sess["session_id"],
-        flow="pkce",
-        auth_url=auth_url,
-        expires_in=SESSION_TTL,
-    )
 
 
 def login_nous(provider: str) -> None:
@@ -376,9 +337,7 @@ def login_codex(provider: str) -> None:
 
 
 def do_login(provider: str) -> None:
-    if provider == "anthropic":
-        login_anthropic(provider)
-    elif provider == "nous":
+    if provider == "nous":
         login_nous(provider)
     elif provider == "xai-oauth":
         login_xai(provider)
@@ -411,120 +370,6 @@ def do_poll(session_id: str) -> None:
         verification_url=sess.get("verification_url"),
         auth_url=sess.get("auth_url"),
     )
-
-
-def do_submit(session_id: str, code_input: str) -> None:
-    sess = _read_session(session_id)
-    if sess.get("provider") != "anthropic" or sess.get("flow") != "pkce":
-        _err("submit is only for Anthropic PKCE sessions")
-    if sess.get("status") != "pending":
-        _ok(status=sess.get("status"), message=sess.get("error_message"))
-    parts = (code_input or "").strip().split("#", 1)
-    code = parts[0].strip()
-    if not code:
-        _err("No code provided")
-    state_from_callback = parts[1] if len(parts) > 1 else ""
-    try:
-        from agent.anthropic_adapter import (
-            _OAUTH_CLIENT_ID,
-            _OAUTH_REDIRECT_URI,
-            _OAUTH_TOKEN_URLS,
-        )
-    except ImportError:
-        _err("Anthropic OAuth adapter is not available")
-    import urllib.request
-
-    exchange_data = json.dumps(
-        {
-            "grant_type": "authorization_code",
-            "client_id": _OAUTH_CLIENT_ID,
-            "code": code,
-            "state": state_from_callback or sess.get("state"),
-            "redirect_uri": _OAUTH_REDIRECT_URI,
-            "code_verifier": sess.get("verifier"),
-        }
-    ).encode()
-    result = None
-    last_exc = None
-    for endpoint in _OAUTH_TOKEN_URLS:
-        req = urllib.request.Request(
-            endpoint,
-            data=exchange_data,
-            headers={"Content-Type": "application/json", "User-Agent": "neo-hermes-auth/1.0"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                result = json.loads(resp.read().decode())
-            break
-        except Exception as exc:
-            last_exc = exc
-            continue
-    if result is None:
-        sess["status"] = "error"
-        sess["error_message"] = f"Token exchange failed: {last_exc}"
-        _write_session(sess)
-        _err(sess["error_message"], status="error")
-    access_token = result.get("access_token", "")
-    refresh_token = result.get("refresh_token", "")
-    expires_in = int(result.get("expires_in") or 3600)
-    if not access_token:
-        sess["status"] = "error"
-        sess["error_message"] = "No access token returned"
-        _write_session(sess)
-        _err(sess["error_message"], status="error")
-    expires_at_ms = int(time.time() * 1000) + (expires_in * 1000)
-    try:
-        from agent.anthropic_adapter import _get_hermes_oauth_file
-        from utils import atomic_json_write
-
-        oauth_file = _get_hermes_oauth_file()
-        atomic_json_write(
-            oauth_file,
-            {
-                "accessToken": access_token,
-                "refreshToken": refresh_token,
-                "expiresAt": expires_at_ms,
-            },
-            indent=2,
-            mode=0o600,
-        )
-        from agent.credential_pool import AUTH_TYPE_OAUTH, SOURCE_MANUAL, PooledCredential, load_pool
-        import uuid
-
-        pool = load_pool("anthropic")
-        existing = [
-            e
-            for e in pool.entries()
-            if str(getattr(e, "source", "")).startswith(f"{SOURCE_MANUAL}:dashboard_pkce")
-            or str(getattr(e, "source", "")).startswith(f"{SOURCE_MANUAL}:neo_pkce")
-        ]
-        for e in existing:
-            try:
-                pool.remove_entry(e.id)
-            except Exception:
-                pass
-        pool.add_entry(
-            PooledCredential(
-                provider="anthropic",
-                id=uuid.uuid4().hex[:6],
-                label="neo-pkce",
-                auth_type=AUTH_TYPE_OAUTH,
-                priority=0,
-                source=f"{SOURCE_MANUAL}:neo_pkce",
-                access_token=access_token,
-                refresh_token=refresh_token,
-                expires_at_ms=expires_at_ms,
-            )
-        )
-    except Exception as exc:
-        sess["status"] = "error"
-        sess["error_message"] = f"Save failed: {exc}"
-        _write_session(sess)
-        _err(sess["error_message"], status="error")
-    sess["status"] = "approved"
-    _write_session(sess)
-    _ok(status="approved")
 
 
 def _set_error(sess: dict[str, Any], message: str) -> None:
@@ -779,7 +624,6 @@ def main() -> None:
     action = str(req.get("action") or "").strip()
     provider = str(req.get("provider") or "").strip().lower()
     session = str(req.get("session") or req.get("session_id") or "").strip()
-    code = str(req.get("code") or "")
     if provider and not PROVIDER_RE.match(provider):
         _err("invalid provider id")
     try:
@@ -799,10 +643,6 @@ def main() -> None:
             if not session:
                 _err("session is required")
             do_poll(session)
-        elif action == "submit":
-            if not session:
-                _err("session is required")
-            do_submit(session, code)
         elif action == "poll-worker":
             if not session:
                 return
