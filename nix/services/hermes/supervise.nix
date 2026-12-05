@@ -113,99 +113,19 @@
     systemPromptFile = pkgs.writeText "neo-hermes-supervise-system-prompt.txt" (promptFor "system");
     dockerPromptFile = pkgs.writeText "neo-hermes-supervise-docker-prompt.txt" (promptFor "docker");
 
-    superviseScript = pkgs.writeShellScriptBin "neo-hermes-supervise" ''
-      set -euo pipefail
-      kind=''${1:-}
-      case "$kind" in
-        restart)
-          marker=${restartChecked}
-          unit=neo-auto-update-verify.service
-          prompt_file=${restartPromptFile}
-          ;;
-        system)
-          marker=${systemManifest}
-          unit=neo-auto-update.service
-          prompt_file=${systemPromptFile}
-          ;;
-        docker)
-          marker=${dockerManifest}
-          unit=neo-docker-updater.service
-          prompt_file=${dockerPromptFile}
-          ;;
-        *)
-          echo "usage: neo-hermes-supervise system|docker|restart" >&2
-          exit 2
-          ;;
-      esac
-
-      # restart: once per update run, after the boot that restart-check verified.
-      if [ "$kind" = restart ]; then
-        if [ ! -f "$marker" ]; then
-          echo "no restart check at $marker: skip Hermes"
-          exit 0
-        fi
-        key=$(${pkgs.jq}/bin/jq -r '"\(.run_id) \(.restart_check.boot_id // "")"' "$marker")
-        done_file="$HOME/.neo-supervise-restart-done"
-        if [ "$(cat "$done_file" 2>/dev/null || true)" = "$key" ]; then
-          echo "restart check $key already supervised: skip Hermes"
-          exit 0
-        fi
-      fi
-
-      changed=false
-      failed=false
-      in_progress=false
-      if [ -f "$marker" ]; then
-        changed=$(${pkgs.jq}/bin/jq -r '.changed // false' "$marker")
-        failed=$(${pkgs.jq}/bin/jq -r '.failed // false' "$marker")
-        in_progress=$(${pkgs.jq}/bin/jq -r '.in_progress // false' "$marker")
-        echo "marker $marker changed=$changed failed=$failed in_progress=$in_progress"
-        ${pkgs.jq}/bin/jq . "$marker" || true
-      else
-        echo "no marker at $marker"
-      fi
-
-      unit_failed=false
-      if ${pkgs.systemd}/bin/systemctl is-failed --quiet "$unit" 2>/dev/null; then
-        unit_failed=true
-        echo "$unit is failed"
-      fi
-
-      # The updater restarts the server in a minute: supervise the run after
-      # the restart (neo-hermes-supervise-after-restart), when it can be judged.
-      if [ "$kind" = system ] && [ "$failed" != true ] && [ "$in_progress" != true ] \
-        && [ "$(${pkgs.jq}/bin/jq -r '.reboot_scheduled // false' "$marker" 2>/dev/null)" = true ]; then
-        echo "restart scheduled: Hermes checks this run after the restart"
-        exit 0
-      fi
-
-      if [ "$kind" != restart ] && [ "$changed" != true ] && [ "$failed" != true ] && [ "$in_progress" != true ] && [ "$unit_failed" != true ]; then
-        echo "noop: skip Hermes"
-        exit 0
-      fi
-
-      # OnSuccess often fires while hermes-agent is still coming back from switch.
-      # Wait here (after noop) so clean timer ticks stay fast.
-      echo "Waiting for hermes-agent before supervise ($kind)"
-      waited=0
-      while ! ${pkgs.systemd}/bin/systemctl is-active --quiet hermes-agent.service 2>/dev/null; do
-        if [ "$waited" -ge 120 ]; then
-          echo "hermes-agent still not active after ''${waited}s; continuing" >&2
-          break
-        fi
-        sleep 2
-        waited=$((waited + 2))
-      done
-      # Settle so the model/provider path can come up after the unit is active.
-      sleep 5
-
-      echo "Launching Hermes supervisor for $kind"
-      ${hermesPkg}/bin/hermes --yolo chat -Q --source tool --max-turns 40 \
-        -s neo-update-supervisor --query-file "$prompt_file"
-      if [ "$kind" = restart ]; then
-        echo "$key" >"$done_file"
-      fi
-    '';
+    superviseScript = pkgs.writeShellApplication {
+      name = "neo-hermes-supervise";
+      runtimeInputs = [pkgs.jq pkgs.systemd pkgs.coreutils hermesPkg];
+      runtimeEnv = {
+        RESTART_MARKER = restartChecked;
+        SYSTEM_MARKER = systemManifest;
+        DOCKER_MARKER = dockerManifest;
+        RESTART_PROMPT = restartPromptFile;
+        SYSTEM_PROMPT = systemPromptFile;
+        DOCKER_PROMPT = dockerPromptFile;
+      };
+      text = builtins.readFile ./supervise.sh;
+    };
 
     # Restart covers transient gateway/model failures after switch (and ExecStart
     # overlays that only replace the supervise binary). StartLimitBurst bounds it.
@@ -245,7 +165,7 @@
         path = [pkgs.jq pkgs.systemd pkgs.sudo hermesPkg];
         environment = superviseEnv;
         unitConfig = superviseUnitConfig;
-        serviceConfig = superviseServiceConfig "${superviseScript}/bin/neo-hermes-supervise system";
+        serviceConfig = superviseServiceConfig "${lib.getExe superviseScript} system";
       };
 
       # After the boot an update restarted into (neo-auto-update-verify).
@@ -256,7 +176,7 @@
         path = [pkgs.jq pkgs.systemd pkgs.sudo hermesPkg];
         environment = superviseEnv;
         unitConfig = superviseUnitConfig;
-        serviceConfig = superviseServiceConfig "${superviseScript}/bin/neo-hermes-supervise restart";
+        serviceConfig = superviseServiceConfig "${lib.getExe superviseScript} restart";
       };
 
       systemd.services.neo-hermes-supervise-docker-update = {
@@ -266,7 +186,7 @@
         path = [pkgs.jq pkgs.systemd pkgs.sudo pkgs.docker hermesPkg];
         environment = superviseEnv;
         unitConfig = superviseUnitConfig;
-        serviceConfig = superviseServiceConfig "${superviseScript}/bin/neo-hermes-supervise docker";
+        serviceConfig = superviseServiceConfig "${lib.getExe superviseScript} docker";
       };
 
       # Same unit on success and failure is intentional (classify either outcome).
