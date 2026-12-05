@@ -17,10 +17,7 @@
         icon = lib.neo.ui.icons.key;
         rank = 50;
       };
-      tinyauthCfg = config.neo.services.tinyauth;
       docmostCfg = config.neo.services.docmost;
-      ssoActive = docmostCfg.sso && docmostCfg.auth.enabled && tinyauthCfg.enabled;
-      mcpActive = ssoActive && docmostCfg.mcp;
     in {
       options.neo.services.docmost = mkOption {
         type = types.submodule {
@@ -32,6 +29,32 @@
                 internal = true;
                 default = 3000;
                 description = "Internal port Docmost listens on (container port 3000)";
+              };
+              ssoPort = mkOption {
+                type = types.port;
+                internal = true;
+                default = 8080;
+                description = "Port of the docmost-sso sign-in bridge";
+              };
+              mcpPort = mkOption {
+                type = types.port;
+                internal = true;
+                default = 8081;
+                description = "Port of the docmost-mcp server";
+              };
+              ssoActive = mkOption {
+                type = types.bool;
+                internal = true;
+                readOnly = true;
+                default = docmostCfg.sso && docmostCfg.auth.enabled && config.neo.services.tinyauth.enabled;
+                description = "Whether the tinyauth sign-in bridge runs";
+              };
+              mcpActive = mkOption {
+                type = types.bool;
+                internal = true;
+                readOnly = true;
+                default = docmostCfg.ssoActive && docmostCfg.mcp;
+                description = "Whether the MCP server runs";
               };
               # APP_SECRET (32+ chars) for signing and encryption; Docmost refuses to
               # start with the image's placeholder. Changing it invalidates sessions
@@ -147,13 +170,13 @@
                 type = types.listOf types.str;
                 default =
                   ["docker-docmost" "docker-docmost-db" "docker-docmost-redis"]
-                  ++ optionals ssoActive ["docker-docmost-sso" "docmost-sso-setup" "docmost-space-admins"]
-                  ++ optionals mcpActive ["docker-docmost-mcp"];
+                  ++ optionals docmostCfg.ssoActive ["docker-docmost-sso" "docmost-sso-setup" "docmost-space-admins"]
+                  ++ optionals docmostCfg.mcpActive ["docker-docmost-mcp"];
                 internal = true;
                 description = "Systemd units of Docmost and, with tinyauth SSO, its sign-in bridge, space admin sync and MCP server.";
               };
             }
-            // lib.neo.mkSystemdTimers (optionals ssoActive ["docmost-space-admins"])
+            // lib.neo.mkSystemdTimers (optionals docmostCfg.ssoActive ["docmost-space-admins"])
             // lib.neo.mkAppdata "${config.neo.core.volumes.appdata}/docmost"
             // lib.neo.mkServiceMeta {
               ownLogin = "Docmost accounts";

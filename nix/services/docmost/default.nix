@@ -20,8 +20,7 @@
       domain = config.neo.services.swag.domain;
       dbPassword = cfg.dbPassword;
       tinyauthCfg = config.neo.services.tinyauth;
-      ssoActive = cfg.sso && cfg.auth.enabled && tinyauthCfg.enabled;
-      mcpActive = ssoActive && cfg.mcp;
+      inherit (cfg) ssoActive mcpActive;
       # Derived from appSecret: no extra secret to manage. Must match swag.nix.
       # Hashed at activation when appSecret is encrypted (lib.neo.secrets.sha256).
       ssoKey = lib.neo.secrets.sha256 "${cfg.appSecret}:docmost-sso";
@@ -31,8 +30,6 @@
       ssoKeyFile = config.neo.core.secrets.templates."docmost-sso-key".path;
       # Never a real mailbox, so no tinyauth user can map onto it.
       serviceEmail = "docmost-sso@neo.invalid";
-      ssoPort = 8080;
-      mcpPort = 8081; # Must match swag.nix.
       # A file here means Neo's SQL failed; sso.py then refuses every sign-in.
       # Holds no error text: psql errors can quote the SSO key.
       sqlStatusDir = "/run/neo/docmost";
@@ -46,6 +43,20 @@
         };
         text = builtins.readFile ./run-sql.sh;
       });
+      # docmost-sso and docmost-mcp both run sso.py (sign-in, Docmost login).
+      ssoEnv = {
+        DOCMOST_URL = "http://docmost:${toString cfg.port}";
+        SERVICE_EMAIL = serviceEmail;
+        MAIL_DOMAIN = domain;
+        ADMINS = concatStringsSep "," cfg.admins;
+        ADMIN_GROUPS = concatStringsSep "," cfg.adminGroups;
+        SYNC_GROUPS = concatStringsSep "," cfg.syncGroups;
+        SQL_STATUS_DIR = sqlStatusMount;
+      };
+      ssoSecretEnv = {
+        SSO_KEY = ssoKey;
+        SWAG_KEY = swagKey;
+      };
     in {
       config = mkIf cfg.enabled (mkMerge [
         {
@@ -108,17 +119,12 @@
             docmost-sso = mkIf ssoActive {
               image = cfg.containers."docmost-sso";
               cmd = ["python3" "/app/sso.py"];
-              environment = {
-                PORT = toString ssoPort;
-                DOCMOST_URL = "http://docmost:${toString cfg.port}";
-                SERVICE_EMAIL = serviceEmail;
-                MAIL_DOMAIN = domain;
-                LOGOUT_URL = "${lib.neo.publicUrl config tinyauthCfg}/logout";
-                ADMINS = concatStringsSep "," cfg.admins;
-                ADMIN_GROUPS = concatStringsSep "," cfg.adminGroups;
-                SYNC_GROUPS = concatStringsSep "," cfg.syncGroups;
-                SQL_STATUS_DIR = sqlStatusMount;
-              };
+              environment =
+                ssoEnv
+                // {
+                  PORT = toString cfg.ssoPort;
+                  LOGOUT_URL = "${lib.neo.publicUrl config tinyauthCfg}/logout";
+                };
               volumes = [
                 "${./sso.py}:/app/sso.py:ro"
                 "${sqlStatusDir}:${sqlStatusMount}:ro"
@@ -128,18 +134,12 @@
             docmost-mcp = mkIf mcpActive {
               image = cfg.containers."docmost-mcp";
               cmd = ["python3" "/app/mcp.py"];
-              environment = {
-                PORT = toString mcpPort;
-                PUBLIC_URL = lib.neo.publicUrl config cfg;
-                # sso.py (sign-in, Docmost login) reads these (keys: containerEnv).
-                DOCMOST_URL = "http://docmost:${toString cfg.port}";
-                SERVICE_EMAIL = serviceEmail;
-                MAIL_DOMAIN = domain;
-                ADMINS = concatStringsSep "," cfg.admins;
-                ADMIN_GROUPS = concatStringsSep "," cfg.adminGroups;
-                SYNC_GROUPS = concatStringsSep "," cfg.syncGroups;
-                SQL_STATUS_DIR = sqlStatusMount;
-              };
+              environment =
+                ssoEnv
+                // {
+                  PORT = toString cfg.mcpPort;
+                  PUBLIC_URL = lib.neo.publicUrl config cfg;
+                };
               volumes = [
                 "${./sso.py}:/app/sso.py:ro"
                 "${./mcp.py}:/app/mcp.py:ro"
@@ -157,17 +157,10 @@
               };
             }
             // lib.optionalAttrs ssoActive {
-              docmost-sso = {
-                SSO_KEY = ssoKey;
-                SWAG_KEY = swagKey;
-              };
+              docmost-sso = ssoSecretEnv;
             }
             // lib.optionalAttrs mcpActive {
-              docmost-mcp = {
-                MCP_KEY = mcpKey;
-                SSO_KEY = ssoKey;
-                SWAG_KEY = swagKey;
-              };
+              docmost-mcp = ssoSecretEnv // {MCP_KEY = mcpKey;};
             };
 
           systemd.tmpfiles.rules = mkIf ssoActive ["d ${sqlStatusDir} 0755 root root -"];

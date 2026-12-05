@@ -19,9 +19,7 @@
     ...
   }: let
     cfg = config.neo.services.docmost;
-    tinyauthCfg = config.neo.services.tinyauth;
-    ssoActive = cfg.sso && cfg.auth.enabled && tinyauthCfg.enabled;
-    mcpActive = ssoActive && cfg.mcp;
+    inherit (cfg) ssoActive mcpActive;
     # Must match default.nix.
     swagKey = lib.neo.secrets.sha256 "${cfg.appSecret}:docmost-sso-swag";
     # The key header is derived from appSecret: a rendered snippet (secrets).
@@ -34,22 +32,29 @@
       app = "docmost";
       port = cfg.port;
     };
-    mcpCore = ''
-      include /config/nginx/proxy.conf;
-      include /config/nginx/resolver.conf;
-      set $upstream_app docmost-mcp;
-      set $upstream_port 8081;
-      proxy_pass http://$upstream_app:$upstream_port;
+    mcpCore = extra:
+      lib.neo.swagUpstream {
+        app = "docmost-mcp";
+        port = cfg.mcpPort;
+        inherit extra;
+      };
+    # The signed-in user for the bridges, behind tinyauth.
+    remoteUser = ''
+      ${keyHeader.include}
+      proxy_set_header Remote-User $user;
+      proxy_set_header Remote-Email $email;
+      proxy_set_header Remote-Name $name;
+      proxy_set_header Remote-Groups $groups;
     '';
     mcpConf = ''
       location = /mcp {
-        ${mcpCore}
+        ${mcpCore ""}
         # Answers are single JSON bodies, but do not hold back streamed ones.
         proxy_buffering off;
       }
 
       location ~ ^/(\.well-known/oauth-(protected-resource(/mcp)?|authorization-server)|mcp/oauth/(register|token))$ {
-        ${mcpCore}
+        ${mcpCore ""}
       }
 
       location = /mcp/oauth/authorize {
@@ -64,12 +69,7 @@
         # matching mapping wins, so keep those as they are; "off" cannot be
         # combined with proxy.conf's mapping (nginx emerg: duplicate).
         proxy_redirect ~^(http://(localhost|127\.0\.0\.1|\[::1\])([:/?].*)?)$ $1;
-        ${mcpCore}
-        ${keyHeader.include}
-        proxy_set_header Remote-User $user;
-        proxy_set_header Remote-Email $email;
-        proxy_set_header Remote-Name $name;
-        proxy_set_header Remote-Groups $groups;
+        ${mcpCore remoteUser}
       }
     '';
     ssoConf = lib.neo.mkSwagServer {
@@ -89,16 +89,11 @@
 
           location @docmost_sso {
             internal;
-            include /config/nginx/proxy.conf;
-            include /config/nginx/resolver.conf;
-            set $upstream_app docmost-sso;
-            set $upstream_port 8080;
-            ${keyHeader.include}
-            proxy_set_header Remote-User $user;
-            proxy_set_header Remote-Email $email;
-            proxy_set_header Remote-Name $name;
-            proxy_set_header Remote-Groups $groups;
-            proxy_pass http://$upstream_app:$upstream_port;
+            ${lib.neo.swagUpstream {
+          app = "docmost-sso";
+          port = cfg.ssoPort;
+          extra = remoteUser;
+        }}
           }
 
           # Password sign-in, setup and invite acceptance: only the bridge
