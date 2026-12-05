@@ -1,6 +1,6 @@
 //! Settings proposals from the assistant: create (JSON), show as a card, and
 //! save / apply / reject on the user's click. Saving runs `apply_edit` and
-//! applying runs `apply_or_activate`, exactly like the form and Apply button.
+//! applying runs `apply_settings`, exactly like the form and Apply button.
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use rocket::{get, post, State};
 use rocket_dyn_templates::{Metadata, Template};
 use serde::Serialize;
 
-use super::changes::apply_or_activate;
+use super::changes::apply_settings;
 use super::pages::configuration_shell;
 use crate::commands::web::git::{collect_changes, DiffRange};
 use crate::commands::web::proposals::{
@@ -202,7 +202,7 @@ pub async fn proposal_apply(
     // Saved from here on: a restart during activation must not leave it
     // `Saving` (it would come back as interrupted).
     proposals::set_status(id, Status::Saved, "Saved. Applying…");
-    let (p, extra) = match apply_or_activate().await {
+    let (p, extra) = match apply_settings().await {
         Ok(out) => (
             proposals::set_status(
                 id,

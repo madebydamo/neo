@@ -308,8 +308,7 @@ async fn data_manage(ds: &str, snap: &str, action: SnapAction) -> String {
     data::manage(ds, snap, action).await
 }
 
-// Ranked after the static snapshot / restore / … routes.
-#[post("/versioning/zfs/<verb>?<ds>&<snap>", rank = 2)]
+#[post("/versioning/zfs/<verb>?<ds>&<snap>")]
 pub async fn versioning_zfs_verb(verb: SnapVerb, ds: &str, snap: &str) -> RawHtml<String> {
     RawHtml(data_manage(ds, snap, verb.0).await)
 }

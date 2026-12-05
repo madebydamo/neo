@@ -1,4 +1,3 @@
-// Full-page and HTMX partial routes for the navigator and configuration UI.
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -11,12 +10,11 @@ use crate::commands::web::navigator;
 use crate::commands::web::panes::load_pane;
 use crate::commands::web::routes::branches::branches_template;
 use crate::commands::web::types::{
-    AppConfig, ConfigurationPageContext, IndexContext, NavigatorContext, OptionPaneContext,
+    AppConfig, ConfigurationPageContext, IndexContext, NavigatorContext,
 };
 use crate::commands::web::util::Htmx;
 
-/// Web app manifest at a root URL with the correct MIME type (Seerr-style).
-/// Loaded from STATIC_DIR at runtime. FileServer also lacks a `.webmanifest` MIME map.
+/// FileServer has no `.webmanifest` MIME type.
 #[get("/site.webmanifest")]
 pub fn site_webmanifest() -> Option<(ContentType, String)> {
     let path = PathBuf::from(crate::commands::web::util::static_dir()).join("manifest.json");
@@ -24,7 +22,7 @@ pub fn site_webmanifest() -> Option<(ContentType, String)> {
     Some((ContentType::new("application", "manifest+json"), body))
 }
 
-/// Instant shell for the navigator — no nix-eval. Services load via `/nav-services` (htmx).
+/// No evaluation: services load via `/nav-services`.
 #[get("/")]
 pub fn index() -> Template {
     Template::render(
@@ -36,8 +34,7 @@ pub fn index() -> Template {
     )
 }
 
-/// Proxied service icons for the navigator sidebar (loaded after the page shell).
-/// Reads the running generation's build-time file; nix-eval only when it is absent.
+/// The running generation's build-time file; evaluation only when it is absent.
 #[get("/nav-services")]
 pub async fn nav_services(config: &State<Arc<AppConfig>>, icons: &State<Arc<IconSet>>) -> Template {
     if let Some(data) = navigator::from_build_file(icons) {
@@ -71,64 +68,57 @@ pub(super) async fn configuration_shell(
     Template::render("configuration", ctx)
 }
 
-async fn pane_context(
+/// Where a page sits in the configuration shell.
+pub(super) struct ShellSlot<'a> {
+    pub url: &'a str,
+    pub tab: &'a str,
+    pub detail: Option<String>,
+}
+
+/// `template` as an HTMX partial, else the full shell with it rendered in.
+pub(super) async fn page_or_partial<C: serde::Serialize>(
     config: &State<Arc<AppConfig>>,
-    is_core: bool,
-    name: &str,
-) -> OptionPaneContext {
-    load_pane(config, is_core, name).await
+    htmx: Htmx,
+    meta: &Metadata<'_>,
+    template: &'static str,
+    ctx: C,
+    slot: ShellSlot<'_>,
+) -> Template {
+    if htmx.is_htmx() {
+        return Template::render(template, ctx);
+    }
+    let html = meta.render(template, &ctx).map(|(_, h)| h);
+    configuration_shell(config, slot.url, slot.tab, slot.detail, html).await
 }
 
-async fn pane_template(config: &State<Arc<AppConfig>>, is_core: bool, name: &str) -> Template {
-    Template::render("option_pane", pane_context(config, is_core, name).await)
-}
-
-/// Render the option/core pane to HTML for embedding in a full-page shell (deep links).
-fn render_pane_html(meta: &Metadata<'_>, pane: &OptionPaneContext) -> Option<String> {
-    meta.render("option_pane", pane).map(|(_, html)| html)
-}
-
-async fn services_grid_template(config: &State<Arc<AppConfig>>) -> Template {
-    Template::render("services_grid", config.eval.services().await)
-}
-
-fn core_grid_template() -> Template {
-    Template::render("core_grid", IndexContext::default())
-}
-
-/// Shared body for `/configuration` and `/configuration/services` (identical UX).
 async fn configuration_services_body(config: &State<Arc<AppConfig>>, htmx: Htmx) -> Template {
     if htmx.is_htmx() {
-        services_grid_template(config).await
+        Template::render("services_grid", config.eval.services().await)
     } else {
         configuration_shell(config, "/configuration", "services", None, None).await
     }
 }
 
-/// Configuration home — full shell for browser navigation; services grid partial for HTMX.
-/// Canonical services URL is `/configuration` (breadcrumb / logo go here, not `/configuration/services`).
+/// Canonical services URL (breadcrumb, logo); configuration_core.js reads it.
 #[get("/configuration")]
 pub async fn configuration(config: &State<Arc<AppConfig>>, htmx: Htmx) -> Template {
     configuration_services_body(config, htmx).await
 }
 
-/// Services grid — full shell for browser navigation, partial for HTMX.
 #[get("/configuration/services")]
 pub async fn configuration_services(config: &State<Arc<AppConfig>>, htmx: Htmx) -> Template {
     configuration_services_body(config, htmx).await
 }
 
-/// Core settings grid — full shell or partial.
 #[get("/configuration/settings")]
 pub async fn configuration_settings(config: &State<Arc<AppConfig>>, htmx: Htmx) -> Template {
     if htmx.is_htmx() {
-        core_grid_template()
+        Template::render("core_grid", IndexContext::default())
     } else {
         configuration_shell(config, "/configuration/settings", "settings", None, None).await
     }
 }
 
-/// Versioning / branches — full shell or partial.
 #[get("/configuration/versioning")]
 pub async fn configuration_versioning(config: &State<Arc<AppConfig>>, htmx: Htmx) -> Template {
     if htmx.is_htmx() {
@@ -145,7 +135,6 @@ pub async fn configuration_versioning(config: &State<Arc<AppConfig>>, htmx: Htmx
     }
 }
 
-/// Service option pane — full shell (SSR pane) or HTMX partial.
 #[get("/configuration/option/<service>")]
 pub async fn configuration_option(
     config: &State<Arc<AppConfig>>,
@@ -153,25 +142,18 @@ pub async fn configuration_option(
     htmx: Htmx,
     meta: Metadata<'_>,
 ) -> Template {
-    let mut pane = pane_context(config, false, service).await;
+    let mut pane = load_pane(config, false, service).await;
     pane.guides = super::guides::guides_for_service(config, service).await;
     pane.assistant = crate::commands::web::agent::available();
-    if htmx.is_htmx() {
-        Template::render("option_pane", pane)
-    } else {
-        let html = render_pane_html(&meta, &pane);
-        configuration_shell(
-            config,
-            &format!("/configuration/option/{service}"),
-            "services",
-            Some(service.to_string()),
-            html,
-        )
-        .await
-    }
+    let url = format!("/configuration/option/{service}");
+    let slot = ShellSlot {
+        url: &url,
+        tab: "services",
+        detail: Some(service.to_string()),
+    };
+    page_or_partial(config, htmx, &meta, "option_pane", pane, slot).await
 }
 
-/// Core section option pane — full shell (SSR pane) or HTMX partial.
 #[get("/configuration/core/<section>")]
 pub async fn configuration_core(
     config: &State<Arc<AppConfig>>,
@@ -179,18 +161,12 @@ pub async fn configuration_core(
     htmx: Htmx,
     meta: Metadata<'_>,
 ) -> Template {
-    if htmx.is_htmx() {
-        pane_template(config, true, section).await
-    } else {
-        let pane = pane_context(config, true, section).await;
-        let html = render_pane_html(&meta, &pane);
-        configuration_shell(
-            config,
-            &format!("/configuration/core/{section}"),
-            "settings",
-            Some(section.to_string()),
-            html,
-        )
-        .await
-    }
+    let pane = load_pane(config, true, section).await;
+    let url = format!("/configuration/core/{section}");
+    let slot = ShellSlot {
+        url: &url,
+        tab: "settings",
+        detail: Some(section.to_string()),
+    };
+    page_or_partial(config, htmx, &meta, "option_pane", pane, slot).await
 }

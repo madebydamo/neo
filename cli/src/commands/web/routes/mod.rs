@@ -1,7 +1,6 @@
 pub(crate) mod access;
 mod access_map;
 mod access_ports;
-mod actions;
 mod activation;
 pub(crate) mod agent_tools;
 mod branches;
@@ -65,9 +64,9 @@ pub fn routes() -> Vec<rocket::Route> {
         changes::changes_summary,
         changes::revert_settings,
         changes::apply_settings,
-        actions::flake_update,
-        actions::actions_activate,
-        actions::actions_reset,
+        changes::flake_update,
+        changes::actions_activate,
+        changes::actions_reset,
         branches::versioning_tree,
         branches::versioning_services,
         branches::versioning_diff,
@@ -116,4 +115,21 @@ pub fn routes() -> Vec<rocket::Route> {
         settings_file::download_settings,
         settings_file::upload_settings,
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    #[rocket::async_test]
+    async fn routes_do_not_collide() {
+        let rocket = rocket::build()
+            .mount("/", super::routes())
+            .mount("/", crate::commands::web::chat::routes())
+            .mount("/", crate::commands::web::backup_store::routes());
+        if let Err(e) = rocket.ignite().await {
+            assert!(
+                !matches!(e.kind(), rocket::error::ErrorKind::Collisions(_)),
+                "{e}"
+            );
+        }
+    }
 }

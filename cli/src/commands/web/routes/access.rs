@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use toml_edit::DocumentMut;
 
-use super::pages::configuration_shell;
+use super::pages::{page_or_partial, ShellSlot};
 use crate::commands::web::guides::option_url;
 use crate::commands::web::nix::errors::eval_error_ui;
 use crate::commands::web::nix::sections::humanize;
@@ -768,18 +768,12 @@ pub async fn configuration_access(
     meta: Metadata<'_>,
 ) -> Template {
     let ctx = context(config, None).await;
-    if htmx.is_htmx() {
-        return Template::render("access", ctx);
-    }
-    let html = meta.render("access", &ctx).map(|(_, h)| h);
-    configuration_shell(
-        config,
-        "/configuration/access",
-        "settings",
-        Some("Access".into()),
-        html,
-    )
-    .await
+    let slot = ShellSlot {
+        url: "/configuration/access",
+        tab: "settings",
+        detail: Some("Access".into()),
+    };
+    page_or_partial(config, htmx, &meta, "access", ctx, slot).await
 }
 
 #[derive(FromForm)]

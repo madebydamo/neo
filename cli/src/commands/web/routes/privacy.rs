@@ -5,7 +5,7 @@ use rocket::{get, State};
 use rocket_dyn_templates::{Metadata, Template};
 use serde::{Deserialize, Serialize};
 
-use super::pages::configuration_shell;
+use super::pages::{page_or_partial, ShellSlot};
 use crate::commands::web::nix::errors::eval_error_ui;
 use crate::commands::web::types::{AppConfig, EvalErrorUi};
 use crate::commands::web::util::Htmx;
@@ -206,18 +206,12 @@ pub async fn configuration_privacy(
     meta: Metadata<'_>,
 ) -> Template {
     let ctx = context(config).await;
-    if htmx.is_htmx() {
-        return Template::render("privacy", ctx);
-    }
-    let html = meta.render("privacy", &ctx).map(|(_, h)| h);
-    configuration_shell(
-        config,
-        "/configuration/privacy",
-        "guides",
-        Some("Privacy map".into()),
-        html,
-    )
-    .await
+    let slot = ShellSlot {
+        url: "/configuration/privacy",
+        tab: "guides",
+        detail: Some("Privacy map".into()),
+    };
+    page_or_partial(config, htmx, &meta, "privacy", ctx, slot).await
 }
 
 #[cfg(test)]
