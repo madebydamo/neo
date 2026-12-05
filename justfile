@@ -7,13 +7,14 @@ ssh_opts := "-i tools/development_ed25519 -p 2222 -o StrictHostKeyChecking=no ro
 disk_image := "nixos.qcow2"
 # Persistent qcow2 chain for the disko VM (base/ + overlay). See vm-configuration.nix.
 disko_disk_dir := "nixos-disko"
+# [q] so a pgrep for it does not match itself.
+qemu_pat := "[q]emu-system.*-name nixos"
+widget_tests := "cli/templates/options/widgets/*.test.js cli/templates/options/widgets/test/*.test.js cli/static/*.test.js"
 
 build:
   #!/usr/bin/env bash
   set -euo pipefail
-  echo $(pwd)
   if [ ! -f ./settings.toml ]; then
-    PWD=$(pwd)
     # local follows this checkout. server.neoInput stays the default
     # github:madebydamo/neo so a guest init does not use this path.
     printf '[neo-cli.local]\nconfigPath = "%s/build"\nneoInput = "git+file:%s"\ntemplate = "%s#homeserver"\n\n[services.system-updater]\nenabled = false\n' \
@@ -30,8 +31,7 @@ build:
 shutdown:
   #!/usr/bin/env bash
   set -euo pipefail
-  # [q] so this script does not match itself.
-  qemu_pat='[q]emu-system.*-name nixos'
+  qemu_pat='{{qemu_pat}}'
   if ! pgrep -f "$qemu_pat" >/dev/null 2>&1; then
     echo "No running VM found"
     exit 0
@@ -101,15 +101,12 @@ launch: shutdown build
   shares=$(just host_virtfs)
   # Host libs (e.g. alsa-lib) built against another glibc break QEMU.
   unset LD_LIBRARY_PATH
+  export QEMU_NET_OPTS="hostfwd=tcp::2222-:22"
+  export QEMU_OPTS="-smp 4 -m 8G -monitor tcp:{{qemu_monitor}},server,nowait ${shares}"
   if [ -f ./build/result/bin/run-nixos-vm ]; then
-    QEMU_NET_OPTS="hostfwd=tcp::2222-:22" \
-    QEMU_OPTS="-smp 4 -m 8G -monitor tcp:{{qemu_monitor}},server,nowait ${shares}" \
     ./build/result/bin/run-nixos-vm &
   else
-    QEMU_NET_OPTS="hostfwd=tcp::2222-:22" \
-    QEMU_OPTS="-smp 4 -m 8G -monitor tcp:{{qemu_monitor}},server,nowait ${shares}" \
-    DISKO_VM_STATE_DIR="$PWD/{{disko_disk_dir}}" \
-    ./build/result/bin/disko-vm &
+    DISKO_VM_STATE_DIR="$PWD/{{disko_disk_dir}}" ./build/result/bin/disko-vm &
   fi
 
 web:
@@ -167,7 +164,7 @@ web:
 status:
   #!/usr/bin/env bash
   echo "== QEMU Process =="
-  pid=$(pgrep -f "[q]emu-system.*-name nixos" 2>/dev/null | head -1)
+  pid=$(pgrep -f "{{qemu_pat}}" 2>/dev/null | head -1)
   if [ -n "$pid" ]; then
     echo "running (pid $pid)"
     echo ""
@@ -218,9 +215,9 @@ test-widgets:
   #!/usr/bin/env bash
   set -euo pipefail
   if command -v node >/dev/null 2>&1; then
-    node --test cli/templates/options/widgets/*.test.js cli/templates/options/widgets/test/*.test.js cli/static/*.test.js
+    node --test {{widget_tests}}
   else
-    nix-shell -p nodejs --run 'node --test cli/templates/options/widgets/*.test.js cli/templates/options/widgets/test/*.test.js cli/static/*.test.js'
+    nix-shell -p nodejs --run 'node --test {{widget_tests}}'
   fi
 
 # Flakes only see tracked files: untracked ones under nix/, templates/ and cli/ are listed, not added.

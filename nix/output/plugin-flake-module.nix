@@ -25,16 +25,15 @@ in {
     ...
   }: let
     legacy = lib.attrValues (config.flake.modules.nixos or {});
-    module = instance: {
-      imports = [(neoLib.neo.plugin.instantiate instance config.neoPlugin.modules)] ++ legacy;
+    modulesOf = modules: instance: {
+      imports = [(neoLib.neo.plugin.instantiate instance modules)] ++ legacy;
     };
+    module = modulesOf config.neoPlugin.modules;
     prefixable = legacy == [];
     excluded = config.neoPlugin.checkExclude;
     unknownExcluded = lib.subtractLists (lib.attrNames config.neoPlugin.modules) excluded;
     # What the check evaluates; hosts always get every module.
-    checkedModule = instance: {
-      imports = [(neoLib.neo.plugin.instantiate instance (removeAttrs config.neoPlugin.modules excluded))] ++ legacy;
-    };
+    checkedModule = modulesOf (removeAttrs config.neoPlugin.modules excluded);
 
     nixpkgs = inputs.nixpkgs or neoNixpkgs;
     evalWith = instances: enable:
@@ -84,6 +83,7 @@ in {
         if lib.length parts == 2
         then lib.concatStrings parts
         else null;
+      prefixed = n: unprefix "neoa" n != null || unprefix "neob" n != null;
       # Images the plugin builds itself (neo.core.containerImages, or an old loader of its
       # own) are tagged with a Nix hash. Their name must carry the prefix: copies
       # that share a name remove each other's old tags.
@@ -95,7 +95,7 @@ in {
       sharedImages = lib.filter (n: let
         image = containers.${n}.image;
       in
-        nixBuilt image && unprefix "neoa" (repoOf image) == null && unprefix "neob" (repoOf image) == null)
+        nixBuilt image && !(prefixed (repoOf image)))
       ownContainers;
       imageProblems =
         lib.optional (sharedImages != [])
@@ -107,7 +107,7 @@ in {
           baseNames = lib.attrNames (get base);
           own = lib.subtractLists baseNames (lib.attrNames (get single));
           got = lib.subtractLists baseNames (lib.attrNames (get double));
-          leaked = lib.filter (n: unprefix "neoa" n == null && unprefix "neob" n == null) got;
+          leaked = lib.filter (n: !(prefixed n)) got;
           missing = lib.filter (n: !(lib.elem n (map (unprefix "neoa") got) && lib.elem n (map (unprefix "neob") got))) own;
         in
           lib.optional (leaked != []) "${what}: ${toString leaked} (the same in every copy)"

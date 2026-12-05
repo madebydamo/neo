@@ -56,44 +56,7 @@
     repairMissingStorePaths = pkgs.writeShellScript "repair-missing-store-paths" ''
       set -eu
       ${pkgs.systemd}/bin/systemctl stop nix-daemon.socket nix-daemon.service || true
-      ${pkgs.python3}/bin/python3 - << 'PY'
-      import os
-      import sqlite3
-      import sys
-
-      db = "/nix/var/nix/db/db.sqlite"
-      if not os.path.ismount("/nix/store"):
-          sys.exit("nix-db: /nix/store is not mounted; refusing")
-      con = sqlite3.connect(db)
-      con.execute("pragma foreign_keys = off")
-      missing = [
-          row[0]
-          for row in con.execute("select id, path from ValidPaths")
-          if not os.path.lexists(row[1])
-      ]
-      if not missing:
-          print("nix-db: no missing store paths")
-          sys.exit(0)
-      # A reboot drops guest builds that lived on the tmpfs store. If the
-      # store itself is missing, nearly every row looks gone; do not wipe it.
-      if len(missing) > 2000:
-          sys.exit(f"nix-db: {len(missing)} missing paths is more than a reboot should drop; refusing")
-      print(f"nix-db: dropping {len(missing)} missing store paths")
-
-      def chunks(items, size=400):
-          for i in range(0, len(items), size):
-              yield items[i : i + size]
-
-      for chunk in chunks(missing):
-          marks = ",".join("?" * len(chunk))
-          con.execute(
-              f"delete from Refs where referrer in ({marks}) or reference in ({marks})",
-              chunk + chunk,
-          )
-          con.execute(f"delete from DerivationOutputs where drv in ({marks})", chunk)
-          con.execute(f"delete from ValidPaths where id in ({marks})", chunk)
-      con.commit()
-      PY
+      ${pkgs.python3}/bin/python3 ${./repair-missing-store-paths.py}
       ${pkgs.systemd}/bin/systemctl start nix-daemon.socket nix-daemon.service
     '';
   in {
@@ -162,50 +125,15 @@
       # The image builder formats the pool inside its own QEMU. 1G OOMs on a 1TB vdev.
       disko.memSize = 2048;
       system.build.vmWithDisko = lib.mkForce (
-        pkgs.writers.writeDashBin "disko-vm" ''
-          set -eu
-          export PATH=${lib.makeBinPath [pkgs.coreutils pkgs.qemu]}
-
-          # Absolute: run-*-vm cds away before exec, and its drive path is "$tmp"/<name>.qcow2.
-          disk_dir=''${DISKO_VM_STATE_DIR:-$(pwd)/nixos-disko}
-          mkdir -p "$disk_dir/base"
-          tmp=$(cd "$disk_dir" && pwd)
-          export tmp
-          # Do not share the ext4 VM's nixos-efi-vars.fd.
-          export NIX_EFI_VARS="$tmp/efi-vars.fd"
-
-          images=${lib.escapeShellArg config.system.build.diskoImages}
-          vm_bin=${lib.escapeShellArg (config.system.build.vm + "/bin")}
-          found=0
-          for img in "$images"/*.qcow2; do
-            [ -f "$img" ] || continue
-            found=1
-            name=$(basename "$img")
-            overlay="$tmp/$name"
-            base="$tmp/base/$name"
-            if [ -f "$overlay" ]; then
-              if [ ! -f "$base" ]; then
-                echo "disko-vm: $overlay exists but backing file $base is missing." >&2
-                echo "disko-vm: refusing to format a new disk over an existing overlay." >&2
-                exit 1
-              fi
-              echo "disko-vm: reusing $overlay"
-              continue
-            fi
-            echo "disko-vm: creating $overlay (nixos.qcow2 is not used)"
-            rm -f "$base.new" "$overlay.new"
-            cp --reflink=auto --sparse=always "$img" "$base.new"
-            mv "$base.new" "$base"
-            # Backing path is relative to the overlay, so the directory can be moved.
-            qemu-img create -f qcow2 -b "base/$name" -F qcow2 "$overlay.new"
-            mv "$overlay.new" "$overlay"
-          done
-          if [ "$found" -eq 0 ]; then
-            echo "disko-vm: no qcow2 images in $images" >&2
-            exit 1
-          fi
-          exec "$vm_bin"/run-*-vm "$@"
-        ''
+        pkgs.writeShellApplication {
+          name = "disko-vm";
+          runtimeInputs = [pkgs.coreutils pkgs.qemu];
+          runtimeEnv = {
+            NEO_DISKO_IMAGES = config.system.build.diskoImages;
+            NEO_VM_BIN = config.system.build.vm + "/bin";
+          };
+          text = builtins.readFile ./disko-vm.sh;
+        }
       );
     });
   };

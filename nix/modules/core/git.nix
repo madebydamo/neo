@@ -42,19 +42,12 @@
     };
 
     # git credential helper protocol: answer `get` for hosts with a token.
-    credentialHelper = pkgs.writeShellScript "neo-git-credential" ''
-      [ "''${1:-}" = get ] || exit 0
-      host=""
-      while IFS='=' read -r key value; do
-        [ -n "$key" ] || break
-        if [ "$key" = host ]; then host=$value; fi
-      done
-      case "$host" in "" | */* | .*) exit 0 ;; esac
-      token_file=${tokenDir}/$host
-      [ -r "$token_file" ] || exit 0
-      echo username=x-access-token
-      echo "password=$(cat "$token_file")"
-    '';
+    credentialHelper = pkgs.writeShellApplication {
+      name = "neo-git-credential";
+      runtimeInputs = [pkgs.coreutils];
+      runtimeEnv.NEO_GIT_TOKEN_DIR = tokenDir;
+      text = builtins.readFile ./git-credential.sh;
+    };
 
     # knownHosts keys are `host` or `host:port`; ssh Match sees the bare host.
     splitHost = name: let
@@ -142,7 +135,7 @@
           name = cfg.userName;
           email = cfg.userEmail;
         };
-        credential.helper = lib.mkIf (cfg.tokens != {}) "${credentialHelper}";
+        credential.helper = lib.mkIf (cfg.tokens != {}) (lib.getExe credentialHelper);
       };
     };
 
