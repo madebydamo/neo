@@ -176,12 +176,7 @@
         dots._inflight = false;
         if (dots._again) { dots._again = false; dots.refresh(); }
       };
-      win.fetch('/status/services', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify(req.body),
-      })
+      NeoUtil.postJson('/status/services', req.body, { Accept: 'application/json' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (resp) {
           dots._last = resp;

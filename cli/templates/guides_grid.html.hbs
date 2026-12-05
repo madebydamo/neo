@@ -3,8 +3,7 @@
      data-neo-eval-keys="guides" data-neo-eval-gen="{{eval.gen}}" data-neo-eval-provisional="{{eval.provisional}}" data-neo-eval-url="/configuration/guides"
      x-data="{ q: '', tag: 'all',
                cardVisible(el) {
-                 const s = (el.dataset.search || '').toLowerCase();
-                 const okQ = !this.q || this.q.toLowerCase().split(/\s+/).every(w => s.includes(w));
+                 const okQ = NeoUtil.matchesWords(this.q, el.dataset.search);
                  const okT = this.tag === 'all' || (' ' + (el.dataset.tags || '')).includes(' ' + this.tag + ' ');
                  return okQ && okT;
                } }">

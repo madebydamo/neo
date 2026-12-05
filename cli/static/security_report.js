@@ -65,14 +65,7 @@
     }, POLL_MS);
   }
 
-  function post(path, body) {
-    return win.fetch(path, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  }
+  var post = NeoUtil.postJson;
 
   /** Accept / undo / review again, then reload on this finding. */
   function decide(id, action, reason) {

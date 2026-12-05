@@ -27,10 +27,7 @@
 
   /** True when every word of `query` is in one of `fields` (case-insensitive). */
   function matches(query, fields) {
-    var words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return true;
-    var hay = fields.filter(Boolean).join(' ').toLowerCase();
-    return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    return NeoUtil.matchesWords(query, fields.filter(Boolean).join(' '));
   }
 
   /** `name` first, without duplicates or junk, at most `keep` entries. */

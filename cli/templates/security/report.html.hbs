@@ -29,7 +29,7 @@
                      const okS = this.show === 'all'
                        || (this.show === 'new' ? el.dataset.new === 'true'
                          : this.show === 'open' ? s !== 'harmless' : s === this.show);
-                     const okQ = !this.q || this.q.toLowerCase().split(/\s+/).every(w => (el.dataset.search || '').includes(w));
+                     const okQ = NeoUtil.matchesWords(this.q, el.dataset.search);
                      return okS && okQ;
                    } }">
       <header class="navbar h-14 min-h-14 sm:h-16 sm:min-h-16 gap-2 bg-base-100/60 backdrop-blur-xs rounded-box mb-4 sm:mb-6 shadow sticky z-30"

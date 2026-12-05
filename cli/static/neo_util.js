@@ -160,6 +160,15 @@
     );
   }
 
+  /** True when every word of query is in text (case-insensitive); an empty query matches. */
+  function matchesWords(query, text) {
+    var words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+    var hay = String(text || '').toLowerCase();
+    return words.every(function (w) {
+      return hay.indexOf(w) >= 0;
+    });
+  }
+
   /** POST body as JSON (fetch Response promise); headers adds to Content-Type. */
   function postJson(url, body, headers) {
     return fetch(url, {
@@ -426,6 +435,7 @@
     reloadPane: reloadPane,
     readJson: readJson,
     postJson: postJson,
+    matchesWords: matchesWords,
     isContentSwap: isContentSwap,
     h: h,
     dialog: dialog,

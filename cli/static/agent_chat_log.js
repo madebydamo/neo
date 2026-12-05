@@ -160,14 +160,7 @@
 
   // ---- server calls ---------------------------------------------------------
 
-  function post(url, body) {
-    return fetch(url, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  }
+  var post = root.NeoUtil.postJson;
 
   function jsonOrThrow(r) {
     return root.NeoUtil.readJson(r, 'The assistant is not reachable');

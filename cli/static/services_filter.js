@@ -9,6 +9,8 @@
 (function (root) {
   'use strict';
 
+  var NeoUtil = root.NeoUtil || require('./neo_util.js');
+
   /**
    * @param {{enabled: boolean, cat: string, pluginIds: string[], search: string}} card
    * @param {{q?: string, status?: string, category?: string, plugin?: string}} filters
@@ -19,7 +21,6 @@
     var status = filters.status || 'all';
     var category = filters.category || 'all';
     var plugin = filters.plugin || 'all';
-    var q = (filters.q || '').trim().toLowerCase();
 
     if (status === 'installed' && !card.enabled) return false;
     if (status === 'available' && card.enabled) return false;
@@ -28,14 +29,7 @@
       var urls = card.pluginIds || [];
       if (plugin === 'core' ? urls.length !== 0 : urls.indexOf(plugin) === -1) return false;
     }
-    if (q) {
-      var hay = (card.search || '').toLowerCase();
-      var terms = q.split(/\s+/);
-      for (var i = 0; i < terms.length; i++) {
-        if (hay.indexOf(terms[i]) === -1) return false;
-      }
-    }
-    return true;
+    return NeoUtil.matchesWords(filters.q, card.search);
   }
 
   /** Adapt a `[data-svc]` element's `dataset` (or a plain lookalike) into a card. */
