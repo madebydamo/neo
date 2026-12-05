@@ -25,19 +25,18 @@
       # Users who may not access app `appName` under allow-by-default + USERS_BLOCK:
       # - blacklist mode: app is in block
       # - whitelist mode: allow is non-empty and app is not listed
-      usersBlockedFromApp = appName:
-        lib.sort (a: b: a < b) (
-          lib.filter (
-            username: let
-              entry = activeAccess.${username};
-              allow = entry.allow or [];
-              block = entry.block or [];
-            in
-              if allow != []
-              then !(elem appName allow)
-              else elem appName block
-          ) (attrNames activeAccess)
-        );
+      usersBlockedFromApp = appName: filter (username: !(grants activeAccess.${username} appName)) (attrNames activeAccess);
+
+      # An allow/block entry grants an app: allow lists the only apps, else block the excluded ones.
+      grants = entry: appName: let
+        allow = entry.allow or [];
+      in
+        if allow != []
+        then elem appName allow
+        else !(elem appName (entry.block or []));
+
+      # Tinyauth treats `_` as nested config keys (APPS_FOO_BAR → apps.foo.bar): drop hyphens (stirling-pdf → STIRLINGPDF).
+      envId = s: toUpper (replaceStrings ["-"] [""] s);
 
       providers = filterAttrs (_: p: p.enabled) cfg.oauth;
       oauthEnabled = providers != {};
@@ -46,33 +45,20 @@
 
       # OAuth groups that grant app `appName` (deny-by-default for OAuth users):
       # a listed group grants every app unless groupAccess narrows it.
-      groupsGrantingApp = appName:
-        filter (
-          group: let
-            entry = cfg.groupAccess.${group} or {};
-            allow = entry.allow or [];
-            block = entry.block or [];
-          in
-            if allow != []
-            then elem appName allow
-            else !(elem appName block)
-        )
-        cfg.oauthGroups;
+      groupsGrantingApp = appName: filter (group: grants (cfg.groupAccess.${group} or {}) appName) cfg.oauthGroups;
 
       # Tinyauth treats an empty OAUTH_GROUPS as "no restriction", so an app no
       # group grants gets a group name nobody is in.
       noGroup = "neo-no-oauth-group";
 
-      # Generate TINYAUTH_APPS_<NAME>_* env vars for services with publicPaths / domains / user ACLs.
-      # Tinyauth treats `_` as nested config keys (e.g. APPS_FOO_BAR → apps.foo.bar), so
-      # hyphenated service names must not become FOO_BAR — strip hyphens instead (stirling-pdf → STIRLINGPDF).
+      # TINYAUTH_APPS_<NAME>_* for services with publicPaths, domains or user ACLs.
       appAclEnvVars =
         foldlAttrs (
           acc: name: svc:
             acc
             // (
               let
-                appName = lib.toUpper (replaceStrings ["-"] [""] name);
+                appName = envId name;
                 blocked = usersBlockedFromApp name;
               in
                 optionalAttrs (svc.auth.publicPaths or [] != []) {
@@ -186,11 +172,10 @@
       unknownServiceRefs =
         filter (n: !(elem n knownServiceNames)) referencedServiceNames;
 
-      # OIDC server: clients other services registered (oidcClients). The env
-      # segment drops hyphens like appAclEnvVars (`_` nests config keys).
-      oidcClients = cfg.oidcClients;
+      # OIDC server: clients other services registered (oidcClients).
+      inherit (cfg) oidcClients;
       oidcEnabled = oidcClients != {};
-      oidcPrefix = id: "TINYAUTH_OIDC_CLIENTS_${toUpper (replaceStrings ["-"] [""] id)}";
+      oidcPrefix = id: "TINYAUTH_OIDC_CLIENTS_${envId id}";
       oidcEnv = foldlAttrs (acc: id: c:
         acc
         // {

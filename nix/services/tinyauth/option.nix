@@ -14,6 +14,26 @@
         icon = lib.neo.ui.icons.key;
         rank = 50;
       };
+      # allow/block lists of service names (ui.choices "authApps"); the texts differ for users and groups.
+      aclEntries = allowText: blockText:
+        types.attrsOf (types.submodule {
+          options = {
+            allow = mkOption {
+              type = types.listOf types.str;
+              default = [];
+              description = allowText;
+              rank = 0;
+              ui.choices = "authApps";
+            };
+            block = mkOption {
+              type = types.listOf types.str;
+              default = [];
+              description = blockText;
+              rank = 10;
+              ui.choices = "authApps";
+            };
+          };
+        });
     in {
       options.neo.services.tinyauth = mkOption {
         type = types.submodule {
@@ -33,24 +53,7 @@
               # allow/block list service names; UI multi-select via ui.choices = "authApps".
               # Presentation: exclusiveListPair widget (mode + single grid), keysFrom users.
               access = mkOption {
-                type = types.attrsOf (types.submodule {
-                  options = {
-                    allow = mkOption {
-                      type = types.listOf types.str;
-                      default = [];
-                      description = "Apps this user may open. When set, the user can open only these.";
-                      rank = 0;
-                      ui.choices = "authApps";
-                    };
-                    block = mkOption {
-                      type = types.listOf types.str;
-                      default = [];
-                      description = "Apps this user may not open. Only used when no allowed apps are set.";
-                      rank = 10;
-                      ui.choices = "authApps";
-                    };
-                  };
-                });
+                type = aclEntries "Apps this user may open. When set, the user can open only these." "Apps this user may not open. Only used when no allowed apps are set.";
                 default = {};
                 # Keys are usernames (before ":" in users). Orphan keys for deleted users are
                 # ignored at evaluation and dropped on save.
@@ -239,24 +242,7 @@
                 };
               };
               groupAccess = mkOption {
-                type = types.attrsOf (types.submodule {
-                  options = {
-                    allow = mkOption {
-                      type = types.listOf types.str;
-                      default = [];
-                      description = "Apps members of this group may open (only these).";
-                      rank = 0;
-                      ui.choices = "authApps";
-                    };
-                    block = mkOption {
-                      type = types.listOf types.str;
-                      default = [];
-                      description = "Apps this group does not grant. Only used when no allowed apps are set.";
-                      rank = 10;
-                      ui.choices = "authApps";
-                    };
-                  };
-                });
+                type = aclEntries "Apps members of this group may open (only these)." "Apps this group does not grant. Only used when no allowed apps are set.";
                 default = {};
                 description = "Which apps the members of each allowed group may open. A group without a rule grants every app.";
                 rank = 60;
