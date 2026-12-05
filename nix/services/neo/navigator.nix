@@ -20,14 +20,7 @@
     services = config.neo.services;
     etcPath = "neo-web/navigator.json";
 
-    proxiedNames =
-      builtins.filter (
-        n: let
-          v = services.${n};
-        in
-          (v.enabled or false) && (v.subdomain or null) != null
-      )
-      (builtins.attrNames services);
+    proxiedNames = builtins.attrNames (lib.neo.getProxiedServices config);
 
     entries =
       map (n: let

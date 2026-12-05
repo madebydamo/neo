@@ -18,6 +18,18 @@
     serverCfg = config.neo.neo-cli.server;
     # ZFS snapshots of service appdata (and machine restore) in the web UI.
     zfsEnabled = config.boot.zfs.enabled;
+    binaryEnv = {
+      NIX_BINARY_PATH = "${pkgs.nix}/bin/nix";
+      SUDO_BINARY_PATH = "/run/wrappers/bin/sudo";
+    };
+    helperPkgs = [
+      pkgs.bash
+      pkgs.coreutils
+      pkgs.openssl
+      pkgs.jq
+      pkgs.apacheHttpd # htpasswd
+      pkgs.whois # mkpasswd (bcrypt + sha-512)
+    ];
     # AppData is root:root 0755 (volume / ZFS dataset). homeserver cannot
     # mkdir a child there. This runs as root and chowns on every run, so a
     # directory left behind by a failed mkdir is repaired.
@@ -66,10 +78,7 @@
               pkgs.bash
               pkgs.jq
             ];
-            environment = {
-              NIX_BINARY_PATH = "${pkgs.nix}/bin/nix";
-              SUDO_BINARY_PATH = "/run/wrappers/bin/sudo";
-            };
+            environment = binaryEnv;
             serviceConfig = {
               Restart = "no";
               User = "homeserver";
@@ -129,56 +138,38 @@
             '';
           });
 
-          environment = {
-            NIX_BINARY_PATH = "${pkgs.nix}/bin/nix";
-            SUDO_BINARY_PATH = "/run/wrappers/bin/sudo";
-            JOURNALCTL_BINARY_PATH = "${pkgs.systemd}/bin/journalctl";
-            # neo-web PATH is a closed list (no /run/current-system/sw/bin).
-            # Container pull/inspect must not PATH-search a bare `docker`.
-            DOCKER_BINARY_PATH = "${config.virtualisation.docker.package}/bin/docker";
-            ROCKET_ADDRESS = "127.0.0.1";
-            ROCKET_PORT = toString cfg.port;
-            NEO_APPDATA = cfg.appdata;
-            # Full links in assistant tool replies (proposal pages).
-            NEO_PUBLIC_URL = lib.defaultTo "" (lib.neo.publicUrl config cfg);
-            NEO_HELPER_BASH = "${pkgs.bash}/bin/bash";
-            ZFS_BINARY_PATH = lib.optionalString zfsEnabled "${config.boot.zfs.package}/bin/zfs";
-            RSYNC_BINARY_PATH = lib.optionalString zfsEnabled "${pkgs.rsync}/bin/rsync";
-            # neo flake source this system was built from. neo-web's option extract
-            # overrides the host config's locked `neo` input with this path so the
-            # Settings UI matches the running generation (lab tests use
-            # --override-input without rewriting flake.lock; plain getFlake would
-            # still show the locked, pre-lab options).
-            NEO_FLAKE_PATH = toString self;
-            # Evaluate settings changes in a second repl while pages keep working.
-            NEO_WEB_EVAL_REPLS =
-              if cfg.backgroundEval
-              then "2"
-              else "1";
-            # Explicit tool dirs for option helpers (used ahead of ambient PATH).
-            NEO_HELPER_PATH = lib.makeBinPath [
-              pkgs.bash
-              pkgs.coreutils
-              pkgs.openssl
-              pkgs.jq
-              pkgs.apacheHttpd # htpasswd
-              pkgs.whois # mkpasswd (bcrypt + sha-512)
-            ];
-          };
+          environment =
+            binaryEnv
+            // {
+              JOURNALCTL_BINARY_PATH = "${pkgs.systemd}/bin/journalctl";
+              # neo-web PATH is a closed list (no /run/current-system/sw/bin).
+              # Container pull/inspect must not PATH-search a bare `docker`.
+              DOCKER_BINARY_PATH = "${config.virtualisation.docker.package}/bin/docker";
+              ROCKET_ADDRESS = "127.0.0.1";
+              ROCKET_PORT = toString cfg.port;
+              NEO_APPDATA = cfg.appdata;
+              # Full links in assistant tool replies (proposal pages).
+              NEO_PUBLIC_URL = lib.defaultTo "" (lib.neo.publicUrl config cfg);
+              NEO_HELPER_BASH = "${pkgs.bash}/bin/bash";
+              ZFS_BINARY_PATH = lib.optionalString zfsEnabled "${config.boot.zfs.package}/bin/zfs";
+              RSYNC_BINARY_PATH = lib.optionalString zfsEnabled "${pkgs.rsync}/bin/rsync";
+              # neo flake source this system was built from. neo-web's option extract
+              # overrides the host config's locked `neo` input with this path so the
+              # Settings UI matches the running generation (lab tests use
+              # --override-input without rewriting flake.lock; plain getFlake would
+              # still show the locked, pre-lab options).
+              NEO_FLAKE_PATH = toString self;
+              # Evaluate settings changes in a second repl while pages keep working.
+              NEO_WEB_EVAL_REPLS =
+                if cfg.backgroundEval
+                then "2"
+                else "1";
+              # Explicit tool dirs for option helpers (used ahead of ambient PATH).
+              NEO_HELPER_PATH = lib.makeBinPath helperPkgs;
+            };
 
-          path = [
-            pkgs.nix
-            pkgs.git
-            pkgs.coreutils
-            pkgs.bash
-            pkgs.openssl
-            pkgs.jq
-            # secrets.sops.yaml: encrypt (public keys only) and read metadata
-            pkgs.sops
-            pkgs.apacheHttpd
-            pkgs.whois
-            config.virtualisation.docker.package
-          ];
+          # sops: encrypt secrets.sops.yaml (public keys only) and read its metadata.
+          path = [pkgs.nix pkgs.git] ++ helperPkgs ++ [pkgs.sops config.virtualisation.docker.package];
         };
 
         # neo-web runs as homeserver and uses `sudo -n` for privileged ops.
