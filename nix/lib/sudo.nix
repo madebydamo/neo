@@ -1,28 +1,13 @@
-# Helpers for security.sudo.extraRules used by homeserver service modules.
-#
-# Services that need passwordless sudo for the homeserver (or other) user should
-# declare rules via mkSudoExtraRules instead of hand-rolling path triples.
-#
-# Path coverage (per binary) mirrors what sudo may resolve after rebuilds:
-#   1. Absolute path from the Nix package at eval time
-#   2. /run/current-system/sw/bin/<name> (secure_path / current system)
-#   3. /nix/store/*-<pname>-*/bin/<name> (versioned store paths / generations)
-#   4. /nix/store/*-<pname>/bin/<name> (unversioned, e.g. writeShellApplication)
-#
-# The globs rely on `Defaults fast_glob` (nix/modules/core/base.nix): without it
-# sudo reads all of /nix/store for each of them on every call.
+# Each binary gets its eval-time path, /run/current-system/sw/bin and /nix/store globs; the globs
+# rely on `Defaults fast_glob` (core/base.nix), else sudo reads all of /nix/store on every call.
 {lib, ...}: {
   libExtensions.sudo = {
     neo = rec {
-      # Default options for non-interactive service/agent sudo.
       # SETENV lets the caller pass VAR=value on the sudo command line
       # (HERMES_HOME, PATH, …). Do not wrap the allowed binary in env(1):
       # sudo then matches env, which is not in the rule and asks for a password.
       defaultSudoCommandOptions = ["NOPASSWD" "SETENV"];
 
-      # Expand one privileged binary into the command forms above.
-      # `name` is the binary basename (e.g. "systemctl"); `pname` defaults to
-      # package.pname for the store-path glob.
       mkSudoCommand = {
         package,
         name,
@@ -47,35 +32,6 @@
         }
       ];
 
-      # Build a security.sudo.extraRules value (list of one rule block).
-      #
-      # Usage:
-      #   security.sudo.extraRules = lib.neo.mkSudoExtraRules {
-      #     users = ["homeserver"];
-      #     commands = [
-      #       { package = pkgs.systemd; name = "systemctl"; }
-      #       { package = pkgs.nix; name = "nix-store"; }
-      #     ];
-      #   };
-      #
-      # Unrestricted (e.g. Hermes agent):
-      #   security.sudo.extraRules = lib.neo.mkSudoExtraRules {
-      #     users = ["hermes"];
-      #     all = true;
-      #   };
-      #
-      # Run as another user (homeserver → hermes for OAuth).
-      # `runAs` is NixOS security.sudo.extraRules.*.runAs: a string
-      # ("hermes", "hermes:users", ":group"), not a list.
-      #   security.sudo.extraRules = lib.neo.mkSudoExtraRules {
-      #     users = ["homeserver"];
-      #     runAs = "hermes";
-      #     commands = [{ package = neoHermesAuth; name = "neo-hermes-auth"; }];
-      #   };
-      #
-      # Each entry in `commands` is either:
-      #   { package, name, options?, pname? }  → expanded via mkSudoCommand
-      #   { command, options? }                → raw single sudo command entry
       mkSudoExtraRules = {
         users ? [],
         groups ? [],

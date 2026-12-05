@@ -1,17 +1,10 @@
-# Hermes skill helpers — declarative per-service skills collected by hermes/skills.nix.
-# Parallel to reverse-proxy: skills.nix sets skill.conf; hermes materializes SKILL.md trees.
 {lib, ...}: let
   neoUi = (import ./ui.nix {inherit lib;}).libExtensions.ui.neo.ui;
   inherit ((import ./reverseProxy/reverseProxy.nix {inherit lib;}).libExtensions.reverseProxy.neo) publicUrl;
 in {
   libExtensions.skills = {
     neo = rec {
-      # Options merged into neo.services.<name> (like mkReverseProxyOptions).
-      # Parent rank 200 places skill.* after customDomains (130) and before containers (300).
-      mkSkillOptions = {
-        # Default skill publication flag when the service is enabled.
-        enabled ? true,
-      }:
+      mkSkillOptions = {enabled ? true}:
         with lib; {
           skill =
             mkOption {
@@ -92,7 +85,6 @@ in {
             && (v.skill.conf or null) != null
         ) (config.neo.services or {});
 
-      # lib.neo.publicUrl, or a note for the skill text when it is unknown.
       skillPublicUrl = {
         subdomain,
         domain,
@@ -114,8 +106,7 @@ in {
         - Avoid pasting secrets into messaging platforms; use files under appdata when automation needs them.
       '';
 
-      # Auto-derived inventory from a neo.services.<name> cfg (+ optional domain).
-      # Safe to call with cfg=null for meta skills (neo-homeserver).
+      # cfg may be null (meta skills such as neo-homeserver).
       mkSkillDerivedSection = {
         cfg ? null,
         domain ? null,
@@ -226,8 +217,6 @@ in {
       in
         about + live;
 
-      # Build a complete SKILL.md from metadata + markdown body.
-      # Pass cfg (+ domain, service) to auto-include About + Live config + ops cheatsheet.
       mkSkillMd = {
         name,
         description,
@@ -236,7 +225,6 @@ in {
         version ? "1.0.0",
         platforms ? ["linux"],
         requiresToolsets ? ["terminal"],
-        # Optional service context for auto-derived sections
         cfg ? null,
         domain ? null,
         service ? null,
@@ -290,8 +278,6 @@ in {
         ${footer}
       '';
 
-      # Convenience: full skill.conf attr for a neo.services.<name> entry.
-      # skills.nix typically only needs: service, config, description, body.
       # cfg and domain come from config unless passed (a skill that also reads
       # them may still bind and pass its own).
       mkServiceSkill = {

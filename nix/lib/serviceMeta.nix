@@ -1,20 +1,12 @@
-# Service presentation metadata helper (follows the exact mk*Options pattern of mkReverseProxyOptions / mkVpnOptions).
-# Pass the values you want as defaults; they are automatically wired as the defaults for the `meta` submodule.
 {lib, ...}: {
   libExtensions.serviceMeta = {
     neo = {
       mkServiceMeta = {
         icon ? null,
-        # One short line for the services grid card (≤ ~80 chars, what you get).
-        # Empty: the card shows the first line of `description`.
         tagline ? "",
         description ? "",
-        # Operator facts (first login, paths that skip the login page, upgrade
-        # cautions); shown collapsed as "Good to know" in the pane.
         notes ? "",
-        # Familiar products this replaces ("Google Photos"); search + privacy map.
         replaces ? [],
-        # Privacy map categories (docs/design/descriptions-and-guides.md §4).
         privacy ? [],
         projectUrl ? null,
         githubUrl ? null,
@@ -22,18 +14,9 @@
         screenshots ? [],
         rank ? null,
         iframeCompatible ? true,
-        # Suggested values: Core, Network, Security, Media, Files, Monitoring, Utilities, AI, Other
         category ? "Other",
-        # Upstream license, linked from the pane: { spdx; url; openSource ? true; note ? ""; }.
-        # openSource = false labels the service "Not fully open source" (open-core,
-        # closed parts in the image, a closed service it depends on); `note` says what.
         license ? null,
-        # No longer supported: { reason; instead; alternatives ? []; }. Hidden from the
-        # services grid and the privacy map unless it is enabled.
         deprecated ? null,
-        # The app's own accounts, in plain words ("Immich accounts"); null when it
-        # has none. The Access page lists it next to the login page and SSO.
-        # A module may change it in config (e.g. off when only SSO is allowed).
         ownLogin ? null,
       } @ args:
         with lib; {
@@ -41,9 +24,7 @@
             type = types.submodule {
               options = {
                 icon = mkOption {
-                  # String first so a site path (`/static/…`) or `https://` URL stays a
-                  # string. A path (`./icon.svg`) is the other branch; eval's toJSON
-                  # copies it into the Nix store and the web UI serves that file.
+                  # str first: a site path or URL stays a string; a path is copied to the store and served.
                   type = types.nullOr (types.either types.str types.path);
                   default = icon;
                   description = "Icon shown in the web UI. A URL string, or a file path (for example ./icon.svg) that neo serves itself.";

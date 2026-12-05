@@ -1,24 +1,3 @@
-# Secret options (docs/design/secrets.md).
-#
-# A secret option is a plain string option tagged `secret = true` (web UI:
-# masked input). Its value is the secret itself on an unencrypted config, or a
-# placeholder `@NEO_SECRET:<path>@` once the value comes from an
-# encrypted file. Services never put a secret into the store-visible unit
-# environment directly; they go through neo.core.secrets (nix/modules/core/secrets.nix):
-#
-#   neo.core.secrets.containerEnv.<container> = { VAR = "${cfg.user}:${cfg.password}"; };
-#   neo.core.secrets.templates."<name>" = { content = …; owner = …; restartUnits = […]; };
-#   …config.neo.core.secrets.templates."<name>".path   # rendered at activation
-#
-# Placeholders are replaced from /run/neo-secrets/raw/<path> when templates are
-# rendered, so the same service code works for both backends.
-#
-# Usage in option.nix (same extra keys as lib.neo.mkOption):
-#   password = lib.neo.mkSecretOption {
-#     default = "";
-#     description = "WebDAV password";
-#     rank = 20;
-#   };
 {lib, ...}: let
   inherit ((import ./option.nix {inherit lib;}).libExtensions.option.neo) mkOption;
 in {
@@ -26,18 +5,9 @@ in {
     neo = rec {
       secretsDir = "/run/neo-secrets";
 
-      # True for a value that was filled in: neither null nor empty.
       # A placeholder (encrypted secret) counts as filled in.
       isSet = v: v != null && v != "";
 
-      # Assertions for the secrets a service cannot start without. Each entry is
-      # an option name, or { name; minLength ? null; forbid ? []; pattern ? null;
-      # requirement ? null; hint ? "use the Generate helper"; }.
-      # `forbid`: values that do not count as set (an example default such as
-      # "change-me"). `pattern`: regex a plain value must match (builtins.match);
-      # give `requirement` with it, the text after "must" ("be 32 letters or digits").
-      # An encrypted value (placeholder) only has to be present.
-      #   assertions = lib.neo.requireSecrets "myapp" cfg [ "dbPassword" { name = "secretKey"; minLength = 50; forbid = ["CHANGE_ME"]; } ];
       requireSecrets = service: cfg:
         map (spec: let
           entry =
@@ -75,20 +45,15 @@ in {
       mkSecretOption = args: mkOption ({type = lib.types.str;} // args) // {secret = true;};
 
       secrets = rec {
-        # Marker that every placeholder starts with (leak guard, web UI masking).
         placeholderPrefix = "@NEO_SECRET:";
 
-        # `path` mirrors the settings path below neo (services/dufs/password).
         mkPlaceholder = path: "${placeholderPrefix}${path}@";
 
         isPlaceholder = v: builtins.isString v && lib.hasPrefix placeholderPrefix v;
 
-        # Length check that an encrypted value passes: its text is a placeholder,
-        # so only the real secret could be measured, and that happens at activation.
+        # An encrypted value passes: only the real secret can be measured, at activation.
         isLongEnough = n: v: isPlaceholder v || builtins.stringLength v >= n;
 
-        # True when a string (any config text) still carries a placeholder
-        # (also the JSON variant below).
         hasPlaceholder = v: builtins.isString v && lib.hasInfix "@NEO_SECRET" v;
 
         # RFC 4648 base64 of a (byte) string; nixpkgs lib has no toBase64.
@@ -121,22 +86,16 @@ in {
         in
           concatStrings (builtins.genList chunk ((len + 2) / 3));
 
-        # Values derived from text that may hold secrets: computed now for plain
-        # text, else a placeholder the renderer computes after filling it in.
+        # Computed now for plain text, else a placeholder the renderer computes after filling it in.
         derived = fn: compute: text:
           if hasPlaceholder text
           then "@NEO_SECRET_${fn}:${toBase64 text}@"
           else compute text;
-        # Hex SHA-256 of text (e.g. keys derived from an app secret).
         sha256 = derived "SHA256" (builtins.hashString "sha256");
-        # Base64 of text (e.g. an HTTP Basic header).
         base64 = derived "BASE64" toBase64;
 
-        # nginx lines holding secrets for a SWAG conf: rendered as a snippet the
-        # conf includes. SWAG's preStart rewrites proxy-confs/ from the store on
-        # every start, but leaves nginx/neo-secrets/ alone. A change restarts SWAG.
-        #   s = lib.neo.secrets.swagSnippet config "dufs-auth" ''proxy_set_header …;'';
-        #   neo.core.secrets.templates = s.templates;   … ''${s.include} in the conf
+        # SWAG's preStart rewrites proxy-confs/ from the store on every start, but leaves
+        # nginx/neo-secrets/ alone, so secret lines go into a snippet there. A change restarts SWAG.
         swagSnippet = config: name: lines: let
           file = "neo-secrets/${name}.conf";
         in {
@@ -153,20 +112,14 @@ in {
           include = "include /config/nginx/${file};";
         };
 
-        # A secret as a JSON string literal (quotes included), for JSON or a
-        # <script>: toJSON of a plain value; for a placeholder the renderer
-        # inserts the JSON-escaped value ("</" escaped too).
+        # For a placeholder the renderer inserts the JSON-escaped value ("</" escaped too).
         jsonString = v:
           if isPlaceholder v
           then "@NEO_SECRET_JSON:${lib.removeSuffix "@" (lib.removePrefix placeholderPrefix v)}@"
           else builtins.replaceStrings ["</"] ["<\\/"] (builtins.toJSON v);
 
-        # Secret values (and the matching neo.core.secrets settings) for the
-        # deploy template's settings.nix, merged over settings.toml (a value in
-        # both wins from the secrets file):
-        #   secrets.yaml       plain values (unencrypted repo)
-        #   secrets.sops.yaml  placeholders; sops-nix decrypts at activation
-        # Only one of the two may exist.
+        # For the deploy template's settings.nix, over settings.toml (the secrets file wins).
+        # Only one of secrets.yaml (plain) and secrets.sops.yaml may exist.
         load = {
           plainFile ? null,
           sopsFile ? null,

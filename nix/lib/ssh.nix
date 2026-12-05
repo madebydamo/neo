@@ -1,20 +1,7 @@
-# Shared SSH connection options (host, user, key, extra flags) for backup, remote builds, etc.
-#
-# Ranks are level-dependent (siblings only). Use `rankBase` so the four fields sit
-# as a contiguous local band without inventing global numbers per call site:
-#   host = rankBase, user = +10, sshKey = +20, extraOptions = +30
-#
-# Merge into a submodule:
-#   options = { ... } // lib.neo.mkSshConnectionOptions {
-#     rankBase = 10;  # after enabled = 0
-#     hostDescription = "...";
-#   };
 {lib, ...}: {
   libExtensions.ssh = {
     neo = rec {
-      # Default path of the auto-generated homeserver ed25519 key (see modules/core/base.nix).
       defaultHomeserverSshKey = "/home/homeserver/.ssh/id_ed25519";
-      # Machine git identity key (see modules/core/git.nix), root:neo-git 0640.
       gitSshKey = "/var/lib/neo/git/id_ed25519";
 
       # `<name> [ensure|rotate]`: create an ed25519 keypair at `path` if missing
@@ -76,7 +63,6 @@
         '';
 
       mkSshConnectionOptions = {
-        # Local sibling band start (host). Other SSH fields step by 10.
         rankBase ? 10,
         defaultSshKey ? defaultHomeserverSshKey,
         hostDescription ? "Remote hostname or IP",

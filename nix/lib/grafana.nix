@@ -1,16 +1,3 @@
-# Grafana dashboard helpers: lib.neo.grafana.
-#
-# Build Grafana dashboard JSON models in Nix. Used by Neo's own dashboards
-# (nix/services/monitoring) and by app dashboards any service or plugin declares
-# in neo.monitoring.apps.<service>.dashboards (nix/modules/core/monitoring.nix).
-#
-#   with lib.neo.grafana; [
-#     (timeseries { title = "Requests"; targets = [(pq "sum(rate(x_total{${appSelector "immich"}}[5m]))" "requests")]; })
-#     (stat { title = "Users"; w = 6; h = 4; targets = [(pq "max(x_users{${appSelector "immich"}})" "")]; })
-#   ]
-#
-# Panels without gridPos are laid out automatically (w/h in 24-column grid units).
-# Datasources: `prom` (uid prometheus) and `loki` (uid loki), provisioned by monitoring.
 {lib, ...}: {
   libExtensions.grafana.neo.grafana = rec {
     prom = {
@@ -85,7 +72,6 @@
       title,
       type,
       gridPos ? null,
-      # Size for the automatic layout when gridPos is null (24 columns wide).
       w ? 12,
       h ? 8,
       targets,
@@ -105,7 +91,6 @@
       # says 30s (the scrape interval), so increase(x[$__interval]) would see a
       # single sample and draw nothing; 1m always holds two.
       interval ? "1m",
-      # Text shown instead of "No data".
       noValue ? null,
     }: {
       inherit title type datasource description options transformations interval;
@@ -385,7 +370,6 @@
       };
     };
 
-    # A section header. `y` may be null inside an automatic layout.
     row = title: y: {
       type = "row";
       inherit title;
@@ -495,22 +479,12 @@
         panels)
         .acc;
 
-    # A label selector for app dashboards: the service's series on the chosen servers.
     appSelector = service: ''service="${service}", host=~"$host"'';
 
-    # A selector for app alert rules: no $host variable there (rules see every
-    # server), so only the service.
     alertSelector = service: ''service="${service}"'';
 
-    # One Grafana alert rule (provisioning format, without folder and group).
-    # Query A (instant; Prometheus or a Loki metric query) → B (last value;
-    # summaries read $values.B) → C (B above `above`, or below `below`). Each
-    # series A returns is one alert instance, so return one series per thing
-    # that is wrong and keep its labels (host, …) for the summary.
-    # `recover`: a firing instance goes back to normal only when B is below it
-    # (an `above` rule) or above it (a `below` rule), Grafana's recovery
-    # threshold, so a value around the threshold does not flap Normal/Alerting
-    # every minute (an increase() count of 10 real events reads 9.3 or 10.3).
+    # One Grafana alert rule (provisioning format, without folder and group). Each series A returns
+    # is one instance; `recover` is Grafana's recovery threshold, so a value near it does not flap.
     alertRule = {
       uid,
       title,
@@ -663,7 +637,6 @@
           }
         ]
         ++ links;
-      # Panel ids in order.
       panels = lib.imap1 (i: p: p // {id = i;}) (layout panels);
     };
   };

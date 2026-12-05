@@ -1,12 +1,8 @@
-# Local/split-horizon DNS name lists and Pi-hole publish-port helpers.
-# Used by Pi-hole (LAN IP), Tailscale split DNS (tailnet IP) and NetBird's
-# DNS zones (set in its control plane; Neo only knows they were declared).
 {lib, ...}: let
   inherit ((import ./reverseProxy/reverseProxy.nix {inherit lib;}).libExtensions.reverseProxy.neo) getProxiedServices;
 in {
   libExtensions.dns = {
     neo = rec {
-      # FQDNs rewritten to a single A/AAAA target (LAN or Tailscale IP).
       localDnsNames = {
         domain,
         onlySubdomains ? true,
@@ -32,31 +28,24 @@ in {
           proxyPassDomains = lib.attrNames (swagCfg.proxyPass or {});
         };
 
-      # True only when the Tailscale split-DNS dnsmasq unit is actually enabled.
       splitDnsActive = config:
         (config.neo.services.tailscale.enabled or false)
         && (config.neo.services.tailscale.splitDns or false);
 
-      # True when the NetBird client says its network answers this server's
-      # app names (a DNS zone in the control plane, checked by netbird-check).
+      # The NetBird network answers this server's app names (a zone in its control plane).
       netbirdAppNamesActive = config:
         (config.neo.services.netbird.enabled or false)
         && (config.neo.services.netbird.appNames or false);
 
-      # True when the NetBird client runs its resolver and owns host DNS.
       netbirdDnsActive = config:
         (config.neo.services.netbird.enabled or false)
         && (config.neo.services.netbird.acceptDns or false);
 
-      # Address ranges of the NetBird network for SWAG's ingress class.
       netbirdRanges = config:
         lib.optional (config.neo.services.netbird.enabled or false)
         config.neo.services.netbird.networkRange;
 
-      # True when service hostnames resolve to a private address (LAN via
-      # Pi-hole rewrite, tailnet via split DNS, or NetBird's zones). Pi-hole only
-      # counts when localIP is set so those names actually rewrite off the public
-      # A record.
+      # Pi-hole only counts with localIP set, so the names rewrite off the public A record.
       privateHostnameDnsActive = config: let
         pihole = config.neo.services.pihole or {};
         ip = pihole.localIP or null;
@@ -64,7 +53,6 @@ in {
       in
         piholeRewrites || splitDnsActive config || netbirdAppNamesActive config;
 
-      # Docker -p specs for Pi-hole's host DNS port.
       piholeDnsPublishPorts = {
         splitDnsActive,
         localIP,

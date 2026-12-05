@@ -1,59 +1,4 @@
-# UI metadata constructors for the neo web config editor.
-# Like helpers/rank: declared on options, never executed during NixOS eval.
-# Extract serializes `ui` into the option schema; the form dispatches on ui.widget
-# and applies keysFrom / choices / save rules generically.
-#
-# ## Choice providers (resolved at extract time)
-#
-# Named strings under `ui.choices` map to dynamic lists in extract_service_options.nix:
-#   - "authApps" — enabled services with reverse-proxy auth (tinyauth ACL multi-select)
-# Inline `ui.choices = [ "a" "b" ]` is also allowed (static multi-select).
-#
-# ## Widgets
-#
-#   exclusiveListPair — attrsOf submodule with exclusive list fields + open mode
-#     (see tinyauth.access). Modes declare which list fields are active per mode.
-#   pluginList — attrsOf { url; prefix; } plugin instances (core.plugins): add with
-#     an optional prefix, edit address / branch in place, remove with an uninstall
-#     confirm. Ownership is inferred from option declarations (by instance id).
-#   primaryItemList — listOf scalars; first entry is the primary (badge from
-#     entryLabel, e.g. Hermes telegramAllowedUserId "Home channel").
-#   providerAuth — submodule of provider + (API key and/or OAuth) + model
-#     (+ optional base URL). Catalog rows declare hasApiKey / hasOauth /
-#     oauthFlow / needsBaseUrl. Child option descriptions render as ⓘ on
-#     each input (from type.fields). OAuth status/login/refresh goes
-#     through ui.oauth.script.
-#   proxyRouteList — attrsOf str mapping a public domain to a plain-http
-#     upstream (swag.proxyPass). Route cards (https://domain → TLS at SWAG →
-#     upstream) with inline hostname / http:// URL checks; rows with errors
-#     block save via widget.validate. entryLabel / emptyHint are optional.
-#
-# Browser JS for each widget is colocated with the Handlebars template
-# (`cli/templates/options/widgets/<name>.js`) and registers on NeoWidgets.
-#
-# ## Presentation (settings-page layout)
-#
-#   group        — section the option (and every option below it) renders in.
-#                  Use a catalog entry from `lib.neo.ui.groups` or `mkGroup`.
-#                  Ungrouped options render in the always-open "General" section;
-#                  groups render as collapsible sections ordered by `rank`.
-#   label        — human label (default: humanized last path segment).
-#   summary      — show this option's value as a chip on the collapsed group.
-#   choiceLabels — display names for enum / ui.choices values ({ web = "Internet"; }).
-#   visibleWhen  — sibling option rule: "enabled" hides the field while that bool is
-#                  false (e.g. auth.publicPaths only while auth.enabled);
-#                  "type=entra" hides it unless the sibling equals that value,
-#                  "format=files,encrypted" unless it equals one of them.
-#                  Also applies to fields of attrsOf submodule entries.
-#   emptyMeans   — what an empty (null / "") value does, shown as the field's
-#                  placeholder instead of "Not set" ("Nix decides", "Turned off").
-#                  For a default that is another setting use
-#                  lib.neo.mkInheritedOption instead.
-#
-# ## keysFrom
-#
-# attrsOf keys follow another option's derived values (e.g. usernames from users).
-# extract: "identity" | "beforeColon"
+# `ui` metadata of options for the web UI (fields, widgets, choice providers: docs/design/web-ui-options.md).
 {lib, ...}: let
   mkKeysFrom = {
     option,
@@ -94,9 +39,7 @@
     inherit pruneEmptyEntries omitIfEmpty;
   };
 
-  # Long-running OAuth actions for providerAuth (status / login / poll / refresh).
-  # `script` is an absolute store path; extract serializes it like helpers.
-  # `runAs` is a local username (e.g. hermes); the web UI sudoes the script.
+  # providerAuth OAuth actions; the web UI runs `script` with sudo as `runAs`.
   mkOauth = {
     script,
     runAs ? null,
@@ -109,16 +52,11 @@
       }
       // lib.optionalAttrs (runAs != null && runAs != "") {inherit runAs;};
 
-  # Built-in section icons: every nix/lib/icons/<name>.svg as icons.<name>.
   icons = lib.mapAttrs' (file: _: lib.nameValuePair (lib.removeSuffix ".svg" file) (./icons + "/${file}")) (
     lib.filterAttrs (file: kind: kind == "regular" && lib.hasSuffix ".svg" file) (builtins.readDir ./icons)
   );
 
-  # Collapsible settings section. Options inherit the group of their nearest
-  # ancestor that declares one; `rank` orders groups (General is always first).
-  # `icon` works like mkServiceMeta.icon: a file path (a catalog entry from
-  # `icons` or a plugin's own ./icon.svg) or a URL. SVGs are tinted with the
-  # theme text colour (drawn as a mask), other images render as-is.
+  # Options inherit the group of their nearest ancestor that declares one.
   mkGroup = {
     id,
     label,
@@ -136,8 +74,7 @@
       // lib.optionalAttrs (description != null) {inherit description;}
       // lib.optionalAttrs (icon != null) {inherit icon;};
 
-  # Shared groups for the option sets generated by lib.neo (reverse proxy, VPN,
-  # Hermes skill, container images). Plugins may reuse these or mkGroup their own.
+  # Groups of the option sets lib.neo generates; plugins may reuse them.
   groups = {
     access = mkGroup {
       id = "access";
@@ -162,7 +99,6 @@
     };
   };
 
-  # Full ui attrset; attach via mkOption { ui = lib.neo.ui.mkUi { ... }; }.
   mkUi = {
     widget ? null,
     choices ? null,

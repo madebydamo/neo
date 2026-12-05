@@ -6,10 +6,7 @@
 in {
   libExtensions.firewall = {
     neo = {
-      # Ports: list of host TCP ports listening on 127.0.0.1 that SWAG (or
-      # another container with lib.neo.docker.mkHostAccess) must reach via
-      # host.docker.internal.
-      # Only emits mergeable firewall rules (not route_localnet).
+      # Host TCP ports on 127.0.0.1 that containers on neo-host reach as host.docker.internal.
       mkDockerToLocalhostForward = ports:
         with lib; let
           portList = toList ports;
@@ -21,8 +18,7 @@ in {
           undnatLine = iface: port: ''
             iptables -t nat -D ${rule iface port} 2>/dev/null || true
           '';
-          # Only the neo-host bridge (lib.neo.docker.hostNetwork): SWAG and
-          # the few containers with mkHostAccess, not every app.
+          # Only the neo-host bridge: SWAG and the containers with mkHostAccess.
           ifaces = [hostNetwork];
           # Rules of older configs that forwarded from every bridge.
           # Remove after 2027-01: every server has switched once since 2026-11-14 (neo-host only).

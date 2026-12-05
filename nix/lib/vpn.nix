@@ -1,5 +1,3 @@
-# VPN helper types and getters for automatic VPN overlay.
-# Rank 110 places the vpn.* group after subdomain (100) and before auth (120).
 {lib, ...}: let
   neoUi = (import ./ui.nix {inherit lib;}).libExtensions.ui.neo.ui;
 in {
@@ -72,11 +70,8 @@ in {
             };
         };
 
-      # Returns attrset of services (name -> cfg) that have vpn.enabled = true
       getVpnServices = config:
         lib.filterAttrs (_: v: (v.enabled or false) && (v.vpn.enabled or false)) config.neo.services;
-      # Containers that actually run in gluetun's network namespace: the
-      # vpn.containers of services with vpn.enabled, while the VPN app is on.
       vpnRoutedContainers = config:
         lib.optionals (config.neo.services.vpn.enabled or false) (lib.unique (lib.concatMap (s: s.vpn.containers) (lib.attrValues (getVpnServices config))));
       getDockerNetworkServices = config:

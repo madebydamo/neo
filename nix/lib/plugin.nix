@@ -1,15 +1,9 @@
 # Plugin instances (docs/design/plugin-instances.md).
-#
-# `core.plugins` is a table of instances keyed by id. Each instance imports one
-# plugin flake; a plugin that exports `neoPlugin` (flakeModules.plugin) gets a
-# `plugin` module argument so it can be imported again under a prefix.
-#
 # label/sanitize/normalize live in the deploy template, whose flake
 # inputs are decided before the neo input exists.
 {lib, ...}: let
   inherit (import ../../templates/homeserver/modules/_plugin-ids.nix {inherit lib;}) label sanitize normalize;
 
-  # The `plugin` module argument of one instance.
   mkInstance = {
     id,
     url ? "",
@@ -17,7 +11,6 @@
     ...
   }: {
     inherit id url prefix;
-    # Service (and container, unit, appdata, subdomain) name of this instance.
     name = s:
       if prefix == ""
       then s

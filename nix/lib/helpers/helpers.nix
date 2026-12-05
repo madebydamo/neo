@@ -1,6 +1,4 @@
-# Option helper constructors and shared presets for the neo web config editor.
-# Helpers are UI-only metadata on options (like rank); they are never executed during
-# pure NixOS evaluation. The scripts next to this file resolve to store paths.
+# Option helpers (fill-assist buttons and forms of the web UI); the scripts sit next to this file.
 {lib, ...}: let
   scripts = ./.;
 
@@ -45,8 +43,7 @@ in {
           script = scripts + "/random-token.sh";
         };
 
-        # 16 random bytes as 32 hex characters (openssl rand -hex 16).
-        # Use for keys that must be exactly 32 hex chars (e.g. Activepieces AP_ENCRYPTION_KEY).
+        # For keys of exactly 32 hex characters (Activepieces AP_ENCRYPTION_KEY).
         randomToken32Hex = mkHelper {
           id = "random-token-32-hex";
           kind = "button";
@@ -54,8 +51,7 @@ in {
           script = scripts + "/random-token-32-hex.sh";
         };
 
-        # 32 random bytes, base64 (openssl rand -base64 32), for keys that
-        # must decode to 32 bytes (NetBird store.encryptionKey).
+        # For keys that must decode to 32 bytes (NetBird store.encryptionKey).
         randomKeyBase64 = mkHelper {
           id = "random-key-base64";
           kind = "button";

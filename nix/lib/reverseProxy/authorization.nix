@@ -1,9 +1,3 @@
-# Tinyauth snippets and standard SWAG subdomain server block helper.
-#
-# Uses SWAG's include-based integration so swag-dashboard can detect auth:
-#   TINYAUTH_REGEX = r"\n\s+include \/config\/nginx\/tinyauth-location\.conf;.*"
-# authBlock  → location-level include (tinyauth-location.conf)
-# authLocations → server-level include (tinyauth-server.conf)
 {lib, ...}: let
   authOn = config: cfg: cfg.auth.enabled && config.neo.services.tinyauth.enabled;
   inherit ((import ./geo.nix {inherit lib;}).libExtensions.geo.neo) geoAccessInclude;
@@ -14,10 +8,8 @@ in {
       # Location-block snippet. Leading "\n  " is required for the dashboard regex.
       authBlock = config: cfg: lib.optionalString (authOn config cfg) "\n    include /config/nginx/tinyauth-location.conf;";
 
-      # Server-block snippet: internal /tinyauth auth subrequest.
       authLocations = config: cfg: lib.optionalString (authOn config cfg) "\n  include /config/nginx/tinyauth-server.conf;";
 
-      # Materialized as /config/nginx/tinyauth-location.conf.
       # Redirect target comes from Tinyauth (X-Tinyauth-Location), including 403.
       tinyauthLocationConf = ''
         ## Send a subrequest to tinyauth to verify if the user is authenticated and has permission to access the resource
@@ -38,7 +30,6 @@ in {
         proxy_set_header Remote-User $user;
       '';
 
-      # Materialized as /config/nginx/tinyauth-server.conf.
       # Port stays neo's; the sample hardcodes 3000. No proxy.conf here:
       # that file's Host/Upgrade headers do not belong on the auth subrequest.
       mkTinyauthServerConf = config: let
@@ -71,19 +62,8 @@ in {
         }
       '';
 
-      # Lines of a location body that proxies to a container on the internal
-      # network. Variables make nginx resolve the name at request time, so SWAG
-      # starts while the container is down.
-      # `extra` goes before proxy_pass. proxyConf = false skips proxy.conf, for a
-      # location that sets its own headers (nginx appends, it does not override).
-      # webSocket = true (implies proxyConf = false): the WebSocket upgrade and
-      # forwarded headers proxy.conf would set, written out once, so `timeout`
-      # can set proxy_read/send_timeout (proxy.conf's 240 s cannot be set twice).
-      # Request headers SWAG's /config/nginx/proxy.conf sets. A location that
-      # includes proxy.conf must not set them again: nginx appends, so the
-      # upstream gets the header twice (Home Assistant / aiohttp: 400
-      # "Duplicate 'Host' header", hattori 2026-11-28; Upgrade twice: 426).
-      # Flake check swag-proxy-conf-duplicates reads this list.
+      # Headers SWAG's proxy.conf sets; setting one again sends it twice (Host: 400, Upgrade: 426).
+      # Check swag-proxy-conf-duplicates reads this list.
       proxyConfHeaders = [
         "Connection"
         "Early-Data"
@@ -105,13 +85,13 @@ in {
         "X-Real-IP"
       ];
 
-      # The proxy.conf headers `extra` sets again (case-insensitive, as nginx).
       proxyConfRepeats = extra:
         lib.filter (
           h: builtins.match "(.*[[:space:]])?proxy_set_header[[:space:]]+${lib.toLower h}[[:space:]].*" (lib.toLower (lib.replaceStrings ["\n"] [" "] extra)) != null
         )
         proxyConfHeaders;
 
+      # Variables make nginx resolve the upstream per request, so SWAG starts while it is down.
       swagUpstream = {
         app,
         port,
@@ -134,7 +114,6 @@ in {
           + extra
           + "proxy_pass $upstream_proto://$upstream_app:$upstream_port;\n";
 
-      # What proxy.conf sets for a WebSocket, for locations without it (swagUpstream webSocket).
       webSocketHeaders = ''
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
@@ -145,8 +124,6 @@ in {
         proxy_set_header X-Forwarded-Proto $scheme;
       '';
 
-      # The server block every vhost shares: TLS, HTTP/2, geo rules, body limit.
-      # `extra` holds more server-level directives and `body` the locations.
       mkSwagServer = {
         cfg,
         maxBodySize ? "0",
@@ -167,7 +144,6 @@ in {
         + "\n"
         + "}\n";
 
-      # Standard SWAG subdomain vhost: TLS + proxy.conf + optional tinyauth + geo.
       mkSubdomainProxyConf = {
         config,
         cfg,
