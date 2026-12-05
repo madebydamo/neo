@@ -24,14 +24,14 @@ use super::super::util::{service_name_ok, unit_name_valid};
 const SHOW_PROPERTIES: &str =
     "Id,LoadState,ActiveState,SubState,Type,RemainAfterExit,Result,ExecMainExitTimestampMonotonic";
 /// Upper bound on units per batched query (guards the argv and the cache).
-pub const MAX_UNITS: usize = 512;
+const MAX_UNITS: usize = 512;
 /// Upper bound on services per status request.
-pub const MAX_SERVICES: usize = 256;
+const MAX_SERVICES: usize = 256;
 /// A wedged systemd must not hang the status endpoint (or the cache lock) forever.
 const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
 /// Page-level status cache lifetime: short enough to feel live, long enough that
 /// many tabs / pollers collapse onto one systemctl call.
-pub const STATUS_CACHE_TTL: Duration = Duration::from_secs(3);
+const STATUS_CACHE_TTL: Duration = Duration::from_secs(3);
 
 const UNIT_SUFFIXES: &[&str] = &[
     "service",
@@ -48,7 +48,7 @@ const UNIT_SUFFIXES: &[&str] = &[
 ];
 
 /// Load/active/sub state of one systemd unit.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UnitStatus {
     /// ActiveState (`active`, `inactive`, `failed`, `activating`, …) or `unknown`.
     pub active: String,
@@ -57,16 +57,12 @@ pub struct UnitStatus {
     /// LoadState (`loaded`, `not-found`, …); empty when unknown.
     pub load: String,
     /// Service Type (`simple`, `oneshot`, `exec`, …); empty for non-services.
-    #[serde(skip)]
     pub unit_type: String,
     /// RemainAfterExit=yes.
-    #[serde(skip)]
     pub remain_after_exit: bool,
     /// Result of the last run (`success`, `exit-code`, …); empty when unknown.
-    #[serde(skip)]
     pub result: String,
     /// The main process has exited at least once since the unit was loaded.
-    #[serde(skip)]
     pub has_run: bool,
 }
 
@@ -239,7 +235,7 @@ fn block_status(block: &HashMap<&str, &str>) -> UnitStatus {
 /// primary mapping is positional; if the block count does not line up (partial output),
 /// fall back to matching `Id` against the canonical unit name. Anything unmatched is
 /// `unknown`.
-pub fn parse_show_output(stdout: &str, requested: &[String]) -> HashMap<String, UnitStatus> {
+fn parse_show_output(stdout: &str, requested: &[String]) -> HashMap<String, UnitStatus> {
     let mut blocks: Vec<HashMap<&str, &str>> = Vec::new();
     let mut cur: HashMap<&str, &str> = HashMap::new();
     for line in stdout.lines() {
@@ -350,7 +346,7 @@ impl Default for UnitStatusCache {
 }
 
 impl UnitStatusCache {
-    pub fn new(ttl: Duration) -> Self {
+    fn new(ttl: Duration) -> Self {
         Self {
             ttl,
             entries: AsyncMutex::new(HashMap::new()),
@@ -367,7 +363,7 @@ impl UnitStatusCache {
     }
 
     /// [`Self::get`] with an injectable batch fetcher (tests).
-    pub async fn get_with<F, Fut>(&self, units: &[String], fetch: F) -> HashMap<String, UnitStatus>
+    async fn get_with<F, Fut>(&self, units: &[String], fetch: F) -> HashMap<String, UnitStatus>
     where
         F: FnOnce(Vec<String>) -> Fut,
         Fut: Future<Output = HashMap<String, UnitStatus>>,
