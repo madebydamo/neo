@@ -18,14 +18,7 @@
       "valid" = cidr.isValid "10.213.0.0/16";
       "host-bits" = !(cidr.isNetwork "10.213.1.0/16") && cidr.isNetwork "10.213.0.0/16";
     };
-    failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
   in {
-    checks.cidr4 = pkgs.runCommand "cidr4" {} ''
-      ${lib.optionalString (failed != []) ''
-        echo "FAIL ${lib.concatStringsSep " " failed}" >&2
-        exit 1
-      ''}
-      touch "$out"
-    '';
+    checks.cidr4 = (import ../output/_check.nix {inherit lib;}).casesCheck pkgs "cidr4" cases;
   };
 }

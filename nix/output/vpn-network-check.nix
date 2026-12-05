@@ -15,19 +15,15 @@
   neoLib = config.flake.lib;
   inherit (neoLib.neo) docker;
 
+  e = import ./_eval.nix {
+    inherit inputs lib;
+    neoFlake = config.flake;
+  };
+  check = import ./_check.nix {inherit lib;};
   evalWith = vpnOn:
-    inputs.nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      specialArgs.lib = neoLib;
+    e.evalNeo {
       modules = [
-        config.flake.nixosModules.default
         ({lib, ...}: {
-          boot.isContainer = true;
-          fileSystems."/" = {
-            device = "x";
-            fsType = "ext4";
-          };
-          system.stateVersion = "24.11";
           neo.services = {
             swag = {
               enabled = true;
@@ -175,10 +171,6 @@
     ++ lib.optional (((lib.head (group.rules or [{}])).labels.service or null) != "oldplug") "alert rule lacks the service label";
 in {
   perSystem = {pkgs, ...}: {
-    checks.vpn-networks = pkgs.runCommand "vpn-networks" {} ''
-      ${lib.concatMapStrings (p: "echo ${lib.escapeShellArg "FAIL ${p}"} >&2\n") problems}
-      ${lib.optionalString (problems != []) "exit 1"}
-      echo ok > $out
-    '';
+    checks.vpn-networks = check.problemsCheck pkgs "vpn-networks" "ok" problems;
   };
 }

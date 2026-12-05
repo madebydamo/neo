@@ -12,43 +12,12 @@
 }: let
   neoLib = config.flake.lib;
   inherit (neoLib.neo) docker;
-  names = lib.attrNames (lib.filterAttrs (_: t: t == "directory") (builtins.readDir ../services));
-
-  eval = inputs.nixpkgs.lib.nixosSystem {
-    system = "x86_64-linux";
-    specialArgs.lib = neoLib;
-    modules = [
-      config.flake.nixosModules.default
-      {
-        boot.isContainer = true;
-        fileSystems."/" = {
-          device = "x";
-          fsType = "ext4";
-        };
-        system.stateVersion = "24.11";
-        neo.services =
-          lib.genAttrs names (_: {enabled = true;})
-          // {
-            swag = {
-              enabled = true;
-              domain = "example.com";
-              email = "admin@example.com";
-              crowdsec.enabled = true;
-            };
-            searxng = {
-              enabled = true;
-              vpn.enabled = true;
-            };
-            changedetection = {
-              enabled = true;
-              vpn.enabled = true;
-            };
-          };
-      }
-    ];
+  e = import ./_eval.nix {
+    inherit inputs lib;
+    neoFlake = config.flake;
   };
-
-  cfg = eval.config;
+  check = import ./_check.nix {inherit lib;};
+  cfg = (e.allEnabled {modules = [{neo.services.changedetection.vpn.enabled = true;}];}).eval.config;
   containers = cfg.virtualisation.oci-containers.containers;
   owner = docker.containerService cfg;
   links = cfg.neo.core.docker.links;
@@ -138,14 +107,10 @@
     "gluetun has no searxng alias on app-searxng: ${gluetun}"
     ++ lib.optional (lib.hasInfix "--network-alias" (lib.concatStringsSep " " (containers.vpn.extraOptions or [])))
     "gluetun uses --network-alias, which Docker applies to the first network only";
-
-  all = problems ++ aliasProblems ++ hostProblems;
 in {
   perSystem = {pkgs, ...}: {
-    checks.docker-network-isolation = pkgs.runCommand "docker-network-isolation" {} ''
-      ${lib.concatMapStrings (p: "echo ${lib.escapeShellArg "FAIL ${p}"} >&2\n") all}
-      ${lib.optionalString (all != []) "exit 1"}
-      echo "${toString (lib.length networks)} networks, ${toString (lib.length (lib.attrNames containers))} containers isolated" > $out
-    '';
+    checks.docker-network-isolation =
+      check.problemsCheck pkgs "docker-network-isolation" "${toString (lib.length networks)} networks, ${toString (lib.length (lib.attrNames containers))} containers isolated"
+      (problems ++ aliasProblems ++ hostProblems);
   };
 }

@@ -7,13 +7,7 @@
   }: let
     ingress = (import ./ingress.nix {inherit lib;}).libExtensions.ingress.neo;
 
-    expectTrue = name: cond:
-      if cond
-      then ""
-      else ''
-        echo "FAIL ${name}" >&2
-        fail=1
-      '';
+    inherit (import ../../output/_check.nix {inherit lib;}) expectTrue;
 
     localOnly = {
       pastebin = {

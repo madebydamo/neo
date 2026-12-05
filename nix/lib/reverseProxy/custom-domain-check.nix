@@ -23,13 +23,7 @@
     redirectConf = conf "kpi.dev.example.com" true;
     proxyConf = conf "www.example.org" false;
 
-    expectTrue = name: cond:
-      if cond
-      then ""
-      else ''
-        echo "FAIL ${name}" >&2
-        fail=1
-      '';
+    inherit (import ../../output/_check.nix {inherit lib;}) expectTrue;
 
     body = lib.concatStrings [
       (expectTrue "login-foreign-domain-redirects" (redirects "kpi.dev.example.com" true))

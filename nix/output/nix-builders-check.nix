@@ -6,25 +6,16 @@
   lib,
   ...
 }: let
+  e = import ./_eval.nix {
+    inherit inputs lib;
+    neoFlake = config.flake;
+  };
+  check = import ./_check.nix {inherit lib;};
   evalWith = builders:
-    (inputs.nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      specialArgs.lib = config.flake.lib;
-      modules = [
-        config.flake.nixosModules.default
-        config.flake.nixosModules.base
-        {
-          boot.isContainer = true;
-          fileSystems."/" = {
-            device = "x";
-            fsType = "ext4";
-          };
-          system.stateVersion = "24.11";
-          neo.core.nix.builders = lib.mkForce builders;
-        }
-      ];
-    })
-    .config;
+    (e.evalNeo {
+      base = true;
+      modules = [{neo.core.nix.builders = lib.mkForce builders;}];
+    }).config;
 
   emptyCfg = evalWith {};
 
@@ -84,10 +75,6 @@
     ++ lib.optional (lib.hasInfix "10.0.0.30" sshCfg) "paused builder must not appear in ssh_config";
 in {
   perSystem = {pkgs, ...}: {
-    checks.nix-builders = pkgs.runCommand "nix-builders" {} ''
-      ${lib.concatMapStrings (p: "echo ${lib.escapeShellArg "FAIL ${p}"} >&2\n") problems}
-      ${lib.optionalString (problems != []) "exit 1"}
-      echo "nix-builders ok" > $out
-    '';
+    checks.nix-builders = check.problemsCheck pkgs "nix-builders" "nix-builders ok" problems;
   };
 }

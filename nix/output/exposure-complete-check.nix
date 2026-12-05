@@ -8,18 +8,16 @@
   lib,
   ...
 }: let
-  all = import ./_all-enabled.nix {
+  e = import ./_eval.nix {
     inherit inputs lib;
     neoFlake = config.flake;
   };
+  check = import ./_check.nix {inherit lib;};
+  all = e.allEnabled {};
   report = all.eval.config.neo.exposure.report;
   problems = map (p: "${p} is open but no module describes it in neo.exposure.ports") report.undescribed;
 in {
   perSystem = {pkgs, ...}: {
-    checks.exposure-complete = pkgs.runCommand "exposure-complete" {} ''
-      ${lib.concatMapStrings (p: "echo ${lib.escapeShellArg "FAIL ${p}"} >&2\n") problems}
-      ${lib.optionalString (problems != []) "exit 1"}
-      echo "${toString (lib.length report.ports)} open ports, all described" > $out
-    '';
+    checks.exposure-complete = check.problemsCheck pkgs "exposure-complete" "${toString (lib.length report.ports)} open ports, all described" problems;
   };
 }

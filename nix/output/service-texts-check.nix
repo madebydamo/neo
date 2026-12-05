@@ -13,10 +13,12 @@
   lib,
   ...
 }: let
-  all = import ./_all-enabled.nix {
+  e = import ./_eval.nix {
     inherit inputs lib;
     neoFlake = config.flake;
   };
+  check = import ./_check.nix {inherit lib;};
+  all = e.allEnabled {};
   inherit (all.eval) options;
   cfg = all.eval.config;
 
@@ -28,39 +30,7 @@
     "services.webtop.additionalMountPoints.*.localPath" = "example folder";
   };
 
-  isOption = o: builtins.isAttrs o && (o._type or null) == "option";
-  # Visible options below `o` as { path; text; }; into submodules, also behind
-  # attrsOf / listOf / nullOr. Internal and invisible options are skipped whole.
-  walk = path: o:
-    if isOption o
-    then
-      lib.optionals (!(o.internal or false) && (o.visible or true) != false) (
-        [
-          {
-            path = lib.concatStringsSep "." path;
-            text = let
-              d = o.description or "";
-            in
-              if builtins.isString d
-              then d
-              else d.text or "";
-          }
-        ]
-        ++ sub path (o.type or null)
-      )
-    else if builtins.isAttrs o
-    then lib.concatMap (k: walk (path ++ [k]) o.${k}) (lib.filter (k: !(lib.hasPrefix "_" k)) (lib.attrNames o))
-    else [];
-  sub = path: t:
-    if t == null
-    then []
-    else if t.name == "submodule"
-    then walk path (t.getSubOptions [])
-    else if t.name == "nullOr"
-    then sub path t.nestedTypes.elemType
-    else if lib.elem t.name ["attrsOf" "lazyAttrsOf" "listOf"]
-    then sub (path ++ ["*"]) t.nestedTypes.elemType
-    else [];
+  walk = e.visibleOptions {};
 
   rules = {
     "an environment variable" = "(.*[^A-Za-z0-9_])?([A-Z][A-Z0-9]*_[A-Z0-9_]+|[A-Z][A-Z0-9_]{2,}=)([^A-Za-z0-9_].*)?";
@@ -89,10 +59,6 @@
   problems = metaProblems ++ optionProblems;
 in {
   perSystem = {pkgs, ...}: {
-    checks.service-texts = pkgs.runCommand "service-texts" {} ''
-      ${lib.concatMapStrings (p: "echo ${lib.escapeShellArg "FAIL ${p}"} >&2\n") problems}
-      ${lib.optionalString (problems != []) "exit 1"}
-      echo "${toString (lib.length all.names)} services: texts ok" > $out
-    '';
+    checks.service-texts = check.problemsCheck pkgs "service-texts" "${toString (lib.length all.names)} services: texts ok" problems;
   };
 }

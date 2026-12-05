@@ -78,14 +78,7 @@
           })
           true)).success;
     };
-    failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
   in {
-    checks.grafana-lib = pkgs.runCommand "grafana-lib" {} ''
-      ${lib.optionalString (failed != []) ''
-        echo "FAIL ${lib.concatStringsSep " " failed}" >&2
-        exit 1
-      ''}
-      touch "$out"
-    '';
+    checks.grafana-lib = (import ../output/_check.nix {inherit lib;}).casesCheck pkgs "grafana-lib" cases;
   };
 }

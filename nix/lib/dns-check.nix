@@ -7,17 +7,7 @@
   }: let
     dns = (import ./dns.nix {inherit lib;}).libExtensions.dns.neo;
 
-    expectEq = name: actual: expected: let
-      ok = actual == expected;
-    in
-      if ok
-      then ""
-      else ''
-        echo "FAIL ${name}" >&2
-        echo "  expected: ${lib.generators.toPretty {} expected}" >&2
-        echo "  actual:   ${lib.generators.toPretty {} actual}" >&2
-        fail=1
-      '';
+    inherit (import ../output/_check.nix {inherit lib;}) expectEq;
 
     namesSub = dns.localDnsNames {
       domain = "damo4mf20.ch";

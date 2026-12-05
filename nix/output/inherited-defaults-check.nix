@@ -14,9 +14,12 @@
 }: let
   host = "inheritsentinelhost";
   domain = "inheritsentineldomain.test";
-  all = import ./_all-enabled.nix {
+  e = import ./_eval.nix {
     inherit inputs lib;
     neoFlake = config.flake;
+  };
+  check = import ./_check.nix {inherit lib;};
+  all = e.allEnabled {
     modules = [
       {
         neo.core.hostname = lib.mkForce host;
@@ -25,37 +28,7 @@
     ];
   };
   inherit (all.eval) options;
-
-  # Option path → why its default may carry a sentinel without inheriting.
-  allowed = {
-  };
-
-  isOption = o: builtins.isAttrs o && (o._type or null) == "option";
-  walk = path: o:
-    if isOption o
-    then
-      lib.optionals (!(o.internal or false) && (o.visible or true) != false && !(o.readOnly or false)) (
-        [
-          {
-            path = lib.concatStringsSep "." path;
-            inherit o;
-          }
-        ]
-        ++ sub path (o.type or null)
-      )
-    else if builtins.isAttrs o
-    then lib.concatMap (k: walk (path ++ [k]) o.${k}) (lib.filter (k: !(lib.hasPrefix "_" k)) (lib.attrNames o))
-    else [];
-  sub = path: t:
-    if t == null
-    then []
-    else if t.name == "submodule"
-    then walk path (t.getSubOptions [])
-    else if t.name == "nullOr"
-    then sub path t.nestedTypes.elemType
-    else if lib.elem t.name ["attrsOf" "lazyAttrsOf" "listOf"]
-    then sub (path ++ ["*"]) t.nestedTypes.elemType
-    else [];
+  walk = e.visibleOptions {skipReadOnly = true;};
 
   # Strings in a default (scalars, lists, attrs), [] when it does not evaluate.
   strings = v: let
@@ -74,37 +47,28 @@
     then lib.concatMap (k: strings r.value.${k}) (lib.attrNames r.value)
     else [];
 
-  description = o: let
-    d = o.description or "";
-  in
-    if builtins.isString d
-    then d
-    else d.text or "";
   fallbackText = "(.*[^A-Za-z])?([Ee]mpty uses|[Ll]eave (it )?empty to use|[Ee]mpty: use|[Ee]mpty = use).*";
 
   problems =
     lib.concatMap ({
       path,
       o,
+      text,
     }: let
       inherits = o ? inherits;
       emptyMeans = (o.ui or {}) ? emptyMeans;
       derived = lib.any (s: lib.hasInfix host s || lib.hasInfix domain s) (strings (o.default or null));
-      text = lib.replaceStrings ["\n"] [" "] (description o);
+      oneLine = lib.replaceStrings ["\n"] [" "] text;
     in
-      lib.optional (derived && !inherits && !(allowed ? ${path}))
+      lib.optional (derived && !inherits)
       "${path}: the default comes from the server name or domain; declare it with lib.neo.mkInheritedOption"
-      ++ lib.optional (builtins.match fallbackText text != null && !inherits && !emptyMeans)
+      ++ lib.optional (builtins.match fallbackText oneLine != null && !inherits && !emptyMeans)
       "${path}: the description names what empty falls back to; use lib.neo.mkInheritedOption or ui.emptyMeans")
     (walk ["services"] options.neo.services
       ++ walk ["core"] options.neo.core
       ++ walk ["access"] (options.neo.access or {}));
 in {
   perSystem = {pkgs, ...}: {
-    checks.inherited-defaults = pkgs.runCommand "inherited-defaults" {} ''
-      ${lib.concatMapStrings (p: "echo ${lib.escapeShellArg "FAIL ${p}"} >&2\n") problems}
-      ${lib.optionalString (problems != []) "exit 1"}
-      echo "inherited defaults ok" > $out
-    '';
+    checks.inherited-defaults = check.problemsCheck pkgs "inherited-defaults" "inherited defaults ok" problems;
   };
 }

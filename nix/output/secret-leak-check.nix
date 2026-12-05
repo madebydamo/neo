@@ -12,7 +12,6 @@
   lib,
   ...
 }: let
-  isOption = o: builtins.isAttrs o && (o._type or null) == "option";
   isAttrsOf = t: lib.elem (t.name or "") ["attrsOf" "lazyAttrsOf"];
   sentinel = path: "NEO-SENTINEL-${lib.concatStringsSep "." path}";
   set = lib.mkOverride 50;
@@ -24,7 +23,7 @@
       t = o.type;
       elem = t.nestedTypes.elemType;
     in
-      if isOption o
+      if lib.isOption o
       then
         if (o.secret or false) && t.check (sentinel p)
         then set (sentinel p)
@@ -37,7 +36,7 @@
         then let
           inner = secretValues (p ++ ["*"]) (elem.getSubOptions []);
         in
-          # One entry; its other required fields come from _all-enabled.nix.
+          # One entry; its other required fields come from allEnabled.
           lib.optionalAttrs (inner != {}) {example = inner;}
         else {}
       else if builtins.isAttrs o && !(lib.hasPrefix "_" k)
@@ -45,9 +44,12 @@
       else {})
     opts);
 
-  all = import ./_all-enabled.nix {
+  e = import ./_eval.nix {
     inherit inputs lib;
     neoFlake = config.flake;
+  };
+  check = import ./_check.nix {inherit lib;};
+  all = e.allEnabled {
     modules = [
       ({options, ...}: {neo = secretValues [] (removeAttrs options.neo ["_module"]);})
     ];
@@ -79,10 +81,8 @@
     ++ lib.optional (used == []) "no secret template holds a sentinel: the settings did not reach the services";
 in {
   perSystem = {pkgs, ...}: {
-    checks.secret-leak = pkgs.runCommand "secret-leak" {} ''
-      ${lib.concatMapStrings (p: "echo ${lib.escapeShellArg "FAIL ${p}: pass it through neo.core.secrets.containerEnv or neo.core.secrets.templates"} >&2\n") problems}
-      ${lib.optionalString (problems != []) "exit 1"}
-      echo "${toString (lib.length secretPaths)} secret settings, none in the store" > $out
-    '';
+    checks.secret-leak =
+      check.problemsCheck pkgs "secret-leak" "${toString (lib.length secretPaths)} secret settings, none in the store"
+      (map (p: "${p}: pass it through neo.core.secrets.containerEnv or neo.core.secrets.templates") problems);
   };
 }

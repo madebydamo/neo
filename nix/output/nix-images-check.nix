@@ -18,7 +18,6 @@
   lib,
   ...
 }: let
-  neoLib = config.flake.lib;
   system = "x86_64-linux";
   n2c = inputs.nix2container.packages.${system}.nix2container;
   pkgs = inputs.nixpkgs.legacyPackages.${system};
@@ -39,21 +38,14 @@
     config.Cmd = ["${pkgs.busybox}/bin/echo"];
   };
 
+  e = import ./_eval.nix {
+    inherit inputs lib;
+    neoFlake = config.flake;
+  };
   evalWith = extra:
-    (inputs.nixpkgs.lib.nixosSystem {
-      inherit system;
-      specialArgs.lib = neoLib;
+    (e.evalNeo {
       modules = [
-        config.flake.nixosModules.default
-        {
-          boot.isContainer = true;
-          fileSystems."/" = {
-            device = "x";
-            fsType = "ext4";
-          };
-          system.stateVersion = "24.11";
-          neo.services.swag.domain = "example.com";
-        }
+        {neo.services.swag.domain = "example.com";}
         extra
       ];
     }).config;

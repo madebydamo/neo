@@ -37,14 +37,7 @@
       # The limit is below six hours: a restart must not trip it.
       "data-missing-for" = alerts.data-gps-missing.for == "6h";
     };
-    failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
   in {
-    checks.app-telemetry-alerts = pkgs.runCommand "app-telemetry-alerts" {} ''
-      ${lib.optionalString (failed != []) ''
-        echo "FAIL ${lib.concatStringsSep " " failed}" >&2
-        exit 1
-      ''}
-      touch "$out"
-    '';
+    checks.app-telemetry-alerts = (import ../output/_check.nix {inherit lib;}).casesCheck pkgs "app-telemetry-alerts" cases;
   };
 }

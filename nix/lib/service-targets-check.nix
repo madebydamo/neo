@@ -7,17 +7,7 @@
   }: let
     plan = (import ./service-targets.nix {inherit lib;}).libExtensions.service-targets.neo.planServiceTargets;
 
-    expectEq = name: actual: expected: let
-      ok = actual == expected;
-    in
-      if ok
-      then ""
-      else ''
-        echo "FAIL ${name}" >&2
-        echo "  expected: ${lib.generators.toPretty {} expected}" >&2
-        echo "  actual:   ${lib.generators.toPretty {} actual}" >&2
-        fail=1
-      '';
+    inherit (import ../output/_check.nix {inherit lib;}) expectEq;
 
     fixture = plan {
       services = [
