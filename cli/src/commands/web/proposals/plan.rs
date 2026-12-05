@@ -4,14 +4,15 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use super::check::option_target;
 use super::check::{
     ask_input, display, fingerprint, key_diff, locate, refused, resolve, saved_value, secret_keys,
     strip_null, type_check, without_nulls, Target,
 };
 use super::store::{new_id, put};
 use super::types::{
-    AskInput, ChangeOp, ChangeRequest, ChangeView, Planned, Proposal, ProposalRequest, SourceRef,
-    Status,
+    dotted, AskInput, ChangeOp, ChangeRequest, ChangeView, Planned, Proposal, ProposalRequest,
+    SourceRef, Status,
 };
 use crate::commands::web::panes::load_options;
 use crate::commands::web::redact::{
@@ -52,7 +53,7 @@ impl Source {
 }
 
 /// Example of setting one field of an entry, for error messages.
-pub(super) fn field_example(path: &str, key: &str) -> String {
+fn field_example(path: &str, key: &str) -> String {
     format!(
         r#"{{"op":"set","path":"{path}","key":"{key}","field":"username","value":"…"}} and {{"op":"ask","path":"{path}","key":"{key}","field":"password"}}"#
     )
@@ -94,17 +95,10 @@ pub(super) fn plan_change(
     let mut view = ChangeView {
         service: pane.to_string(),
         label: tg.label(),
-        path: std::iter::once(ch.path.as_str())
-            .chain(ch.key.as_deref())
-            .chain(ch.field.as_deref())
-            .collect::<Vec<_>>()
-            .join("."),
-        action: String::new(),
+        path: dotted(&ch.path, ch.key.as_deref(), ch.field.as_deref()),
         old,
-        new: String::new(),
         secret: tg.secret,
-        warnings: vec![],
-        notes: vec![],
+        ..Default::default()
     };
     let cx = ChangeCx {
         ch,
@@ -132,19 +126,19 @@ pub(super) fn plan_change(
 }
 
 /// One change being planned: the request and the setting it resolved to.
-pub(super) struct ChangeCx<'a> {
-    pub(super) ch: &'a ChangeRequest,
-    pub(super) tg: Target,
-    pub(super) was_set: bool,
+struct ChangeCx<'a> {
+    ch: &'a ChangeRequest,
+    tg: Target,
+    was_set: bool,
 }
 
 impl ChangeCx<'_> {
-    pub(super) fn at(&self, m: String) -> String {
+    fn at(&self, m: String) -> String {
         format!("{}: {m}", self.ch.path)
     }
 
     /// Position inside the option for messages: `tmr.password`.
-    pub(super) fn inside(&self, sub: &str) -> String {
+    fn inside(&self, sub: &str) -> String {
         let mut parts: Vec<&str> = Vec::new();
         parts.extend(self.ch.key.as_deref().filter(|k| !k.is_empty()));
         parts.extend(self.ch.field.as_deref().filter(|f| !f.is_empty()));
@@ -154,7 +148,7 @@ impl ChangeCx<'_> {
         parts.join(".")
     }
 
-    pub(super) fn never(&self, sub: &str) -> String {
+    fn never(&self, sub: &str) -> String {
         let what = self.inside(sub);
         let what = if what.is_empty() {
             "this setting".to_string()
@@ -166,7 +160,7 @@ impl ChangeCx<'_> {
         ))
     }
 
-    pub(super) fn set_action(&self, view: &mut ChangeView) {
+    fn set_action(&self, view: &mut ChangeView) {
         view.action = if self.tg.new_entry && self.ch.field.is_none() {
             "add"
         } else if self.was_set {
@@ -174,10 +168,10 @@ impl ChangeCx<'_> {
         } else {
             "set"
         }
-        .to_string();
+        .into();
     }
 
-    pub(super) fn type_check_value(&self, value: &Value) -> Result<(), String> {
+    fn type_check_value(&self, value: &Value) -> Result<(), String> {
         type_check(&self.tg.t, value).map_err(|e| {
             let w = self.inside("");
             self.at(if w.is_empty() { e } else { format!("{w}: {e}") })
@@ -185,7 +179,7 @@ impl ChangeCx<'_> {
     }
 
     /// The source's card row when it moves.
-    pub(super) fn plan_copy(
+    fn plan_copy(
         &self,
         source: Option<&Source>,
         pane: &str,
@@ -257,16 +251,11 @@ impl ChangeCx<'_> {
             old: display(&shown),
             new: format!("moved to {}", view.label),
             secret: src.has_secret(),
-            warnings: vec![],
-            notes: vec![],
+            ..Default::default()
         }))
     }
 
-    pub(super) fn plan_generate(
-        &self,
-        view: &mut ChangeView,
-        plan: &mut Plan,
-    ) -> Result<(), String> {
+    fn plan_generate(&self, view: &mut ChangeView, plan: &mut Plan) -> Result<(), String> {
         let tg = &self.tg;
         let h = tg
             .helper
@@ -286,7 +275,7 @@ impl ChangeCx<'_> {
         Ok(())
     }
 
-    pub(super) fn plan_ask(
+    fn plan_ask(
         &self,
         index: usize,
         pane: &str,
@@ -322,7 +311,7 @@ impl ChangeCx<'_> {
         Ok(())
     }
 
-    pub(super) fn plan_set(&self, view: &mut ChangeView, plan: &mut Plan) -> Result<(), String> {
+    fn plan_set(&self, view: &mut ChangeView, plan: &mut Plan) -> Result<(), String> {
         let (ch, tg) = (self.ch, &self.tg);
         let Some(value) = ch.value.clone() else {
             return Err(self.at("set needs a value (use unset to remove)".into()));
@@ -378,7 +367,7 @@ impl ChangeCx<'_> {
         Ok(())
     }
 
-    pub(super) fn plan_unset(
+    fn plan_unset(
         &self,
         o: &OptionSchema,
         view: &mut ChangeView,
@@ -418,11 +407,7 @@ impl ChangeCx<'_> {
         Ok(())
     }
 
-    pub(super) fn plan_add_remove(
-        &self,
-        view: &mut ChangeView,
-        plan: &mut Plan,
-    ) -> Result<(), String> {
+    fn plan_add_remove(&self, view: &mut ChangeView, plan: &mut Plan) -> Result<(), String> {
         let (ch, tg) = (self.ch, &self.tg);
         let Some(value) = ch.value.clone() else {
             return Err(self.at("add/remove need a value".into()));
@@ -488,7 +473,7 @@ pub(super) async fn load_pane_once(
 }
 
 /// Find what a copy or move reads. The options are already in `panes`.
-pub(super) fn find_source(
+fn find_source(
     panes: &HashMap<(bool, String), Vec<OptionSchema>>,
     doc: &toml_edit::DocumentMut,
     keys: &Tree,
@@ -499,12 +484,8 @@ pub(super) fn find_source(
     let opts = panes
         .get(&(is_core, pane.clone()))
         .ok_or_else(|| at("could not read settings".into()))?;
-    let o = opts
-        .iter()
-        .find(|o| o.name == name)
-        .ok_or_else(|| at("no such setting".into()))?;
-    let mut path = prefix;
-    path.extend(name.split('.').map(str::to_string));
+    let (o, path) =
+        option_target(opts, &name, prefix).ok_or_else(|| at("no such setting".into()))?;
     let tg = resolve(o, path, from.key.as_deref(), from.field.as_deref()).map_err(at)?;
     let value = saved_value(doc, keys, &tg.path).unwrap_or_else(|| without_nulls(&tg.current));
     Ok(Source {
@@ -586,12 +567,10 @@ pub async fn create(config: &AppConfig, req: ProposalRequest) -> Result<Proposal
         let Some(opts) = panes.get(&(is_core, pane.clone())) else {
             continue;
         };
-        let Some(o) = opts.iter().find(|o| o.name == name) else {
+        let Some((o, path)) = option_target(opts, &name, prefix) else {
             errors.push(format!("{}: no such setting", ch.path));
             continue;
         };
-        let mut path: Vec<String> = prefix;
-        path.extend(name.split('.').map(str::to_string));
         if let Err(e) = plan_change(ch, index, &pane, o, path, source.as_ref(), &mut plan) {
             errors.push(e);
         }
@@ -604,9 +583,8 @@ pub async fn create(config: &AppConfig, req: ProposalRequest) -> Result<Proposal
     let Plan {
         views,
         planned,
-        asks,
+        mut asks,
     } = plan;
-    let mut asks = asks;
     for a in asks.iter_mut() {
         if a.used_for.len() < 2 {
             a.used_for.clear();

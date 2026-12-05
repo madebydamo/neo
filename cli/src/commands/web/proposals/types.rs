@@ -28,13 +28,18 @@ pub struct SourceRef {
     pub field: Option<String>,
 }
 
+/// `path.key.field`, leaving out what is not given.
+pub(super) fn dotted(path: &str, key: Option<&str>, field: Option<&str>) -> String {
+    std::iter::once(path)
+        .chain(key)
+        .chain(field)
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
 impl SourceRef {
     pub(super) fn dotted(&self) -> String {
-        std::iter::once(self.path.as_str())
-            .chain(self.key.as_deref())
-            .chain(self.field.as_deref())
-            .collect::<Vec<_>>()
-            .join(".")
+        dotted(&self.path, self.key.as_deref(), self.field.as_deref())
     }
 }
 
@@ -87,8 +92,7 @@ impl Status {
     }
 }
 
-/// What the card shows for one change.
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct ChangeView {
     pub service: String,
     /// Where the change lands, e.g. `Accounts › tmr › Password`.

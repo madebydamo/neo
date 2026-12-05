@@ -4,14 +4,14 @@
 use serde_json::Value;
 
 use super::types::Planned;
-use crate::commands::web::redact::{Field, SET, UNSET};
+pub(super) use crate::commands::web::redact::strip_null;
+use crate::commands::web::redact::{field, SET, UNSET};
 use crate::commands::web::settings::save::load_settings_doc;
 use crate::commands::web::settings::toml_item_to_json;
 use crate::commands::web::types::{AppConfig, OptionHelper, OptionSchema, OptionType};
-use crate::commands::web::util::service_name_ok;
+use crate::commands::web::util::{service_name_ok, TOP_SECTIONS};
 use crate::utils::secrets_yaml::{self, Backend, Node, Tree};
-
-use crate::commands::web::util::TOP_SECTIONS;
+use crate::utils::settings::item_at;
 
 /// Settings the assistant may not change: they could lock the user out or
 /// rewrite the machine. The user changes them in the UI.
@@ -129,12 +129,9 @@ pub fn type_check(t: &OptionType, value: &Value) -> Result<(), String> {
         ("submodule", V::Object(map)) => {
             let fields = t.fields.as_deref().unwrap_or_default();
             for (k, v) in map {
-                match crate::commands::web::redact::field(fields, k) {
-                    Field::One(f) => type_check(&f.r#type, v),
-                    Field::Group(g) => type_check(&g, v),
-                    Field::Unknown => {
-                        Err(format!("unknown field (fields: {})", field_names(fields)))
-                    }
+                match field(fields, k).parts() {
+                    Some((t, _)) => type_check(&t, v),
+                    None => Err(format!("unknown field (fields: {})", field_names(fields))),
                 }
                 .map_err(|m| format!("{k}: {m}"))?;
             }
@@ -144,7 +141,7 @@ pub fn type_check(t: &OptionType, value: &Value) -> Result<(), String> {
     }
 }
 
-pub(super) fn kind_name(kind: &str) -> &str {
+fn kind_name(kind: &str) -> &str {
     match kind {
         "bool" => "true/false value",
         "int" | "port" => "whole number",
@@ -156,7 +153,7 @@ pub(super) fn kind_name(kind: &str) -> &str {
     }
 }
 
-pub(super) fn field_names(fields: &[OptionSchema]) -> String {
+fn field_names(fields: &[OptionSchema]) -> String {
     fields
         .iter()
         .map(|f| f.name.as_str())
@@ -195,15 +192,31 @@ pub(super) fn display(v: &Value) -> String {
     }
 }
 
-pub(super) fn current_of(o: &OptionSchema) -> Value {
+fn current_of(o: &OptionSchema) -> Value {
     o.current.clone().unwrap_or_else(|| o.default.clone())
 }
 
-pub(super) fn strip_null(t: &OptionType) -> &OptionType {
-    match (t.kind.as_str(), t.elem.as_deref()) {
-        ("nullOr", Some(e)) => strip_null(e),
-        _ => t,
+fn label_or_name(o: &OptionSchema) -> String {
+    if o.label.is_empty() {
+        o.name.clone()
+    } else {
+        o.label.clone()
     }
+}
+
+/// The option `name` among `opts` and its settings path below `prefix`.
+pub(super) fn option_target<'a>(
+    opts: &'a [OptionSchema],
+    name: &str,
+    mut prefix: Vec<String>,
+) -> Option<(&'a OptionSchema, Vec<String>)> {
+    let o = opts.iter().find(|o| o.name == name)?;
+    prefix.extend(name.split('.').map(str::to_string));
+    Some((o, prefix))
+}
+
+fn doc_item<'a>(doc: &'a toml_edit::DocumentMut, path: &[String]) -> Option<&'a toml_edit::Item> {
+    item_at(doc, &path.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 /// What one change addresses: the option, one entry of it, or a field.
@@ -279,11 +292,7 @@ impl Target {
                     self.secret |= f.secret;
                     self.helper = f.helper.clone();
                     self.default = f.default.clone();
-                    self.labels.push(if f.label.is_empty() {
-                        f.name.clone()
-                    } else {
-                        f.label.clone()
-                    });
+                    self.labels.push(label_or_name(f));
                     rest = rest[f.name.len()..].strip_prefix('.').unwrap_or_default();
                 }
                 "attrsOf" => {
@@ -310,11 +319,7 @@ pub(super) fn resolve(
         t: o.r#type.clone(),
         secret: o.secret,
         helper: o.helper.clone(),
-        labels: vec![if o.label.is_empty() {
-            o.name.clone()
-        } else {
-            o.label.clone()
-        }],
+        labels: vec![label_or_name(o)],
         path,
         current: current_of(o),
         default: o.default.clone(),
@@ -395,10 +400,7 @@ pub(super) fn fingerprint_of(doc: &toml_edit::DocumentMut, planned: &[Planned]) 
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for path in planned.iter().flat_map(Planned::paths) {
-        let mut item = Some(doc.as_item());
-        for seg in path {
-            item = item.and_then(|i| i.get(seg));
-        }
+        let item = doc_item(doc, path);
         path.hash(&mut hasher);
         item.map(|i| i.to_string()).hash(&mut hasher);
     }
@@ -430,12 +432,8 @@ pub(super) fn saved_value(
             }
         }
     }
-    let mut item = Some(doc.as_item());
-    for seg in path {
-        item = item.and_then(|i| i.get(seg));
-    }
     overlay(
-        item.and_then(toml_item_to_json),
+        doc_item(doc, path).and_then(toml_item_to_json),
         secrets_yaml::lookup(tree, path),
     )
 }

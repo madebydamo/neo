@@ -6,7 +6,8 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::check::{
-    fingerprint, locate, resolve, saved_value, secret_keys, stale_secrets, without_nulls,
+    fingerprint, locate, option_target, resolve, saved_value, secret_keys, stale_secrets,
+    without_nulls,
 };
 use super::types::{Planned, Proposal, SourceRef, Status};
 use crate::commands::web::helper_exec::{parse_helper_value, run_helper_script};
@@ -175,9 +176,7 @@ pub(super) async fn copied_value(
             let opts = load_options(config, is_core, &pane)
                 .await
                 .map_err(|e| (Status::Failed, e))?;
-            opts.iter().find(|o| o.name == name).and_then(|o| {
-                let mut path = prefix;
-                path.extend(name.split('.').map(str::to_string));
+            option_target(&opts, &name, prefix).and_then(|(o, path)| {
                 let tg = resolve(o, path, from.key.as_deref(), from.field.as_deref()).ok()?;
                 (!tg.new_entry && is_set(&tg.current)).then_some(tg.current)
             })

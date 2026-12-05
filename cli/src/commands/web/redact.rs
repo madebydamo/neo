@@ -4,6 +4,8 @@
 //! option) or deep inside (`accounts.<name>.password`, a submodule field with
 //! `lib.neo.mkSecretOption`); `OptionType.fields` carry `secret` per field.
 
+use std::borrow::Cow;
+
 use serde_json::{json, Value};
 
 use crate::commands::web::types::{OptionSchema, OptionType};
@@ -30,6 +32,24 @@ pub enum Field<'a> {
     One(&'a OptionSchema),
     Group(OptionType),
     Unknown,
+}
+
+impl<'a> Field<'a> {
+    /// Type and secret flag of a known field.
+    pub fn parts(self) -> Option<(Cow<'a, OptionType>, bool)> {
+        match self {
+            Field::One(f) => Some((Cow::Borrowed(&f.r#type), f.secret)),
+            Field::Group(g) => Some((Cow::Owned(g), false)),
+            Field::Unknown => None,
+        }
+    }
+}
+
+pub fn strip_null(t: &OptionType) -> &OptionType {
+    match (t.kind.as_str(), t.elem.as_deref()) {
+        ("nullOr", Some(e)) => strip_null(e),
+        _ => t,
+    }
 }
 
 pub fn field<'a>(fields: &'a [OptionSchema], name: &str) -> Field<'a> {
@@ -89,10 +109,9 @@ pub fn redact_value(t: &OptionType, secret: bool, v: &Value) -> Value {
             Value::Object(
                 m.iter()
                     .map(|(k, x)| {
-                        let r = match field(fields, k) {
-                            Field::One(f) => redact_value(&f.r#type, f.secret, x),
-                            Field::Group(g) => redact_value(&g, false, x),
-                            Field::Unknown => redact_plain(x),
+                        let r = match field(fields, k).parts() {
+                            Some((t, s)) => redact_value(&t, s, x),
+                            None => redact_plain(x),
                         };
                         (k.clone(), r)
                     })
@@ -167,10 +186,9 @@ pub fn secret_in(t: &OptionType, secret: bool, v: &Value) -> Option<String> {
             }
             ("submodule", Value::Object(m)) => {
                 let fields = t.fields.as_deref().unwrap_or_default();
-                m.iter().find_map(|(k, x)| match field(fields, k) {
-                    Field::One(f) => rec(&f.r#type, f.secret, x, &join(at, k)),
-                    Field::Group(g) => rec(&g, false, x, &join(at, k)),
-                    Field::Unknown => None,
+                m.iter().find_map(|(k, x)| {
+                    let (t, s) = field(fields, k).parts()?;
+                    rec(&t, s, x, &join(at, k))
                 })
             }
             _ => None,
@@ -199,19 +217,6 @@ pub fn secret_leak(
     dst_secret: bool,
     v: &Value,
 ) -> Option<String> {
-    fn unwrap(t: &OptionType) -> &OptionType {
-        match (t.kind.as_str(), t.elem.as_deref()) {
-            ("nullOr", Some(e)) => unwrap(e),
-            _ => t,
-        }
-    }
-    fn part(fields: &[OptionSchema], k: &str) -> Option<(OptionType, bool)> {
-        match field(fields, k) {
-            Field::One(f) => Some((f.r#type.clone(), f.secret)),
-            Field::Group(g) => Some((g, false)),
-            Field::Unknown => None,
-        }
-    }
     fn rec(
         s: &OptionType,
         ss: bool,
@@ -229,7 +234,7 @@ pub fn secret_leak(
         if matches!(v, Value::String(x) if is_placeholder(x)) {
             return Some(at.to_string());
         }
-        let (s, d) = (unwrap(s), unwrap(d));
+        let (s, d) = (strip_null(s), strip_null(d));
         if s.kind != d.kind {
             return secret_in(s, false, v).map(|sub| join(at, &sub));
         }
@@ -245,9 +250,9 @@ pub fn secret_leak(
                 let sf = s.fields.as_deref().unwrap_or_default();
                 let df = d.fields.as_deref().unwrap_or_default();
                 m.iter().find_map(|(k, x)| {
-                    let (st, sec) = part(sf, k)?;
+                    let (st, sec) = field(sf, k).parts()?;
                     let here = join(at, k);
-                    match part(df, k) {
+                    match field(df, k).parts() {
                         Some((dt, dsec)) => rec(&st, sec, &dt, dsec, x, &here),
                         None if sec => is_set(x).then_some(here),
                         None => secret_in(&st, false, x).map(|sub| join(&here, &sub)),
@@ -298,10 +303,8 @@ pub fn dropped_secrets(t: &OptionType, secret: bool, current: &Value, new: &Valu
                 let fields = t.fields.as_deref().unwrap_or_default();
                 for (k, old) in c {
                     let x = new.get(k).unwrap_or(&Value::Null);
-                    match field(fields, k) {
-                        Field::One(f) => rec(&f.r#type, f.secret, old, x, &join(at, k), out),
-                        Field::Group(g) => rec(&g, false, old, x, &join(at, k), out),
-                        Field::Unknown => {}
+                    if let Some((t, s)) = field(fields, k).parts() {
+                        rec(&t, s, old, x, &join(at, k), out);
                     }
                 }
             }

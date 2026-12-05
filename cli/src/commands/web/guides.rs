@@ -103,7 +103,7 @@ pub struct RenderCtx<'a> {
     pub assistant: bool,
 }
 
-pub fn slug(text: &str) -> String {
+fn slug(text: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
     for c in text.chars().flat_map(char::to_lowercase) {
