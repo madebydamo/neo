@@ -2,7 +2,7 @@
 #
 # Server and worker both serve Prometheus metrics on :9300 (any path), always on,
 # no auth, reachable only on the authentik Docker network. Names checked against
-# goauthentik/authentik version/2026.8.5:
+# goauthentik/authentik version/2026.8.7:
 #   - Rust front (src/server, src/metrics): authentik_main_request_duration_seconds{dest}.
 #     metrics-exporter-prometheus without buckets renders histograms as a
 #     summary (quantile label, _sum, _count), so no histogram_quantile on it.
