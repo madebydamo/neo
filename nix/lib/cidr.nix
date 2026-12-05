@@ -39,13 +39,14 @@
     if ra == null || rb == null
     then false
     else (ra.addr - lib.mod ra.addr size) == (rb.addr - lib.mod rb.addr size);
+  # The address part is the block's first address (no host bits set).
+  isNetwork = s: let r = parse s; in r != null && base r == r.addr;
 in {
   libExtensions.cidr = {
     neo.cidr4 = {
-      inherit parse overlaps;
+      inherit parse overlaps isNetwork;
       isValid = s: parse s != null;
-      # The address part is the block's first address (no host bits set).
-      isNetwork = s: let r = parse s; in r != null && base r == r.addr;
+      type = lib.types.addCheck (lib.types.strMatching "[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}") isNetwork;
     };
   };
 }

@@ -13,7 +13,6 @@
         ["netbird"]
         ++ optional (cfg.setupKey != null) "netbird-login"
         ++ ["netbird-check"];
-      ipv4Cidr = types.addCheck (types.strMatching "[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}") lib.neo.cidr4.isNetwork;
     in {
       options.neo.services.netbird = mkOption {
         type = types.submodule {
@@ -42,7 +41,7 @@
                 ui = lib.neo.ui.mkUi {label = "Network address";};
               };
               networkRange = lib.neo.mkInheritedOption {
-                type = ipv4Cidr;
+                type = lib.neo.cidr4.type;
                 from = "services.netbird-server.networkRange";
                 fromLabel = "NetBird server's range";
                 default = server.networkRange or "10.213.0.0/16";

@@ -45,9 +45,12 @@ state_dir=${STATE_DIRECTORY:-/var/lib/neo-backup}
 
 log() { echo "backup${NEO_NAME:+ [$NEO_NAME]}: $*"; }
 die() {
-  echo "backup${NEO_NAME:+ [$NEO_NAME]}: $*" >&2
+  log "$*" >&2
   exit 1
 }
+
+# Neo's snapshot names in `zfs list -o name` output.
+snap_names() { sed -n "s|^.*@\($PREFIX.*\)\$|\1|p"; }
 
 # Commands at the destination: over SSH, or here for a disk.
 at_dest() {
@@ -198,8 +201,8 @@ backup_zfs() {
   # Newest snapshot both sides have: base of the incremental send.
   local remote base="" s
   if remote=$(at_dest zfs list -H -t snapshot -o name -s createtxg -d 1 "$NEO_DEST_DATASET" 2>/dev/null); then
-    remote=$(printf '%s\n' "$remote" | sed -n "s|^.*@\($PREFIX.*\)\$|\1|p")
-    for s in $(zfs list -H -t snapshot -o name -S createtxg -d 1 "$NEO_DATASET" | sed -n "s|^.*@\($PREFIX.*\)\$|\1|p"); do
+    remote=$(printf '%s\n' "$remote" | snap_names)
+    for s in $(zfs list -H -t snapshot -o name -S createtxg -d 1 "$NEO_DATASET" | snap_names); do
       if printf '%s\n' "$remote" | grep -qx "$s"; then
         base=$s
         break
@@ -232,7 +235,7 @@ backup_zfs() {
   echo "$snap" >"$state_dir/zfs-base-$NEO_NAME"
   # There: what the retention keeps (the new one always).
   local names keep
-  names=$(at_dest zfs list -H -t snapshot -o name -s createtxg -d 1 "$NEO_DEST_DATASET" | sed -n "s|^.*@\($PREFIX.*\)\$|\1|p" | sort -r)
+  names=$(at_dest zfs list -H -t snapshot -o name -s createtxg -d 1 "$NEO_DEST_DATASET" | snap_names | sort -r)
   keep=$(zfs_keep <<<"$names")
   for s in $names; do
     grep -qx -- "$s" <<<"$keep" || at_dest zfs destroy "$NEO_DEST_DATASET@$s" || true
@@ -525,7 +528,7 @@ backup_encrypted() {
   [ ! -e "$marker" ] || index_leftovers "the last backup here broke off"
   touch "$marker"
   # A dropped connection (exit 1, or 11 for a lock) is tried again.
-  local attempt=1 attempts=${NEO_ATTEMPTS:-3}
+  local attempt=1 attempts=3
   while :; do
     rc=0
     (cd "$src" && restic_cmd "${args[@]}" .) >>"$NEO_LOG" 2>&1 || rc=$?
@@ -534,8 +537,8 @@ backup_encrypted() {
       tail -n 40 "$NEO_LOG" >&2
       die "restic backup failed, see $NEO_LOG"
     fi
-    log "restic backup broke off (exit $rc, attempt $attempt of $attempts): trying again in ${NEO_RETRY_WAIT:-60} s"
-    sleep "${NEO_RETRY_WAIT:-60}"
+    log "restic backup broke off (exit $rc, attempt $attempt of $attempts): trying again in 60 s"
+    sleep 60
     restic_cmd unlock >>"$NEO_LOG" 2>&1 || true
     index_leftovers "attempt $attempt broke off"
     attempt=$((attempt + 1))
@@ -599,7 +602,7 @@ prune_snapshots() {
   while IFS= read -r n; do
     [ -z "$n" ] || [ -e "$state_dir/zfs-base-$n" ] || unknown=1
   done <<<"${NEO_ZFS_ACTIVE:-}"
-  for s in $(zfs list -H -t snapshot -o name -d 1 "$NEO_DATASET" | sed -n "s|^.*@\($PREFIX.*\)\$|\1|p"); do
+  for s in $(zfs list -H -t snapshot -o name -d 1 "$NEO_DATASET" | snap_names); do
     if grep -qx -- "$s" <<<"$keep"; then
       continue
     elif [ "$s" = "$snap" ] || [ "$unknown" = 0 ]; then

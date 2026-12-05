@@ -5,9 +5,7 @@
     ...
   }:
     with lib;
-    with {inherit (lib.neo) mkOption mkEnableOption;}; let
-      ipv4Cidr = types.addCheck (types.strMatching "[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}") lib.neo.cidr4.isNetwork;
-    in {
+    with {inherit (lib.neo) mkOption mkEnableOption;}; {
       options.neo.services.netbird-server = mkOption {
         type = types.submodule {
           options =
@@ -66,7 +64,7 @@
                 ui = lib.neo.ui.mkUi {label = "Join this server";};
               };
               networkRange = mkOption {
-                type = ipv4Cidr;
+                type = lib.neo.cidr4.type;
                 default = "10.213.0.0/16";
                 # network_range of the account, written by the bootstrap before any device joins.
                 description = "The addresses the network gives its devices. Set when the network is created; a later change here does nothing. Change it in the dashboard and in NetBird's Network address range together, and every device gets a new address.";
