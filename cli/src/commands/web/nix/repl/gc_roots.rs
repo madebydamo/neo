@@ -1,5 +1,3 @@
-//! Indirect GC roots for the flake sources a repl evaluated, so
-//! `nix-collect-garbage` never deletes what it reads lazily.
 use std::fs;
 use std::path::Path;
 use std::process::Stdio;
@@ -108,7 +106,7 @@ fn collect_paths(v: &serde_json::Value, out: &mut Vec<String>) {
     }
 }
 
-/// Remove the GC roots of repl `serial` (or every repl's with `None`).
+/// `None` removes every repl's roots.
 pub(crate) fn remove_roots_matching(dir: &Path, serial: Option<u64>) {
     let Ok(rd) = fs::read_dir(dir) else {
         return;

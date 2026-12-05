@@ -1,8 +1,5 @@
-//! The chat drawer's side of the local Hermes gateway: chat session ids and
-//! contexts here, the replayable history and run state in history.rs, the HTTP
-//! client in gateway.rs. The gateway address and key come from the Hermes
-//! module: `NEO_HERMES_URL`, `NEO_HERMES_TOKEN_FILE`. Without them the
-//! assistant is not available and its buttons are not rendered.
+//! Without `NEO_HERMES_URL` and `NEO_HERMES_TOKEN_FILE` (from the Hermes module) the assistant
+//! is not available and its buttons are not rendered.
 
 mod gateway;
 mod history;
@@ -49,7 +46,6 @@ pub fn valid_run_id(id: &str) -> bool {
     id.starts_with("run_") && id.len() <= 64 && id[4..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// Whether `t` is the timestamp suffix of a fresh chat id.
 fn is_stamp(t: &str) -> bool {
     t.len() >= 9 && t.chars().all(|c| c.is_ascii_digit())
 }
@@ -84,7 +80,6 @@ pub fn in_context(id: &str, context: &str) -> bool {
             .is_some_and(is_stamp)
 }
 
-/// Longest title text taken from the first message (before the context prefix).
 const TITLE_CHARS: usize = 60;
 
 /// Chat title from the first message: whitespace collapsed, the reference

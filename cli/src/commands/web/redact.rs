@@ -1,8 +1,5 @@
-//! Secrets inside option values, by the option type: redaction for everything
-//! the assistant or a proposal card shows, and checks that no secret value
-//! travels through the assistant. A secret may sit at the top (`secret` on the
-//! option) or deep inside (`accounts.<name>.password`, a submodule field with
-//! `lib.neo.mkSecretOption`); `OptionType.fields` carry `secret` per field.
+//! Redaction of everything the assistant or a proposal card shows, and checks that no secret value
+//! travels through the assistant. A secret may sit on the option or deep inside (`OptionType.fields`).
 
 use std::borrow::Cow;
 
@@ -35,7 +32,6 @@ pub enum Field<'a> {
 }
 
 impl<'a> Field<'a> {
-    /// Type and secret flag of a known field.
     pub fn parts(self) -> Option<(Cow<'a, OptionType>, bool)> {
         match self {
             Field::One(f) => Some((Cow::Borrowed(&f.r#type), f.secret)),
@@ -136,7 +132,6 @@ fn redact_plain(v: &Value) -> Value {
     }
 }
 
-/// Current value of an option, redacted.
 pub fn redacted_current(o: &OptionSchema) -> Value {
     redact_value(
         &o.r#type,
@@ -145,7 +140,7 @@ pub fn redacted_current(o: &OptionSchema) -> Value {
     )
 }
 
-/// Default value of an option, redacted (a secret's default is never shown).
+/// A secret's default is never shown.
 pub fn redacted_default(o: &OptionSchema) -> Value {
     if o.secret {
         Value::Null

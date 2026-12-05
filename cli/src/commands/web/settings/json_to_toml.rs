@@ -33,7 +33,6 @@ pub fn json_to_toml_value(v: &serde_json::Value) -> Option<Value> {
             }
             Some(Value::from(tarr))
         }
-        // Nested objects as values (e.g. array-of-submodule items, dotted inserts).
         serde_json::Value::Object(obj) => Some(json_object_to_inline_table(obj)),
     }
 }
@@ -61,13 +60,11 @@ pub fn layout_value(mut v: Value) -> Value {
     v
 }
 
-/// [`json_to_toml_value`] for a key's own value, laid out by [`layout_value`].
 pub fn json_to_toml_field(v: &serde_json::Value) -> Option<Value> {
     json_to_toml_value(v).map(layout_value)
 }
 
-/// Convert JSON to a TOML item. Objects become nested tables; other values
-/// reuse [`json_to_toml_value`].
+/// Objects become nested tables.
 pub fn json_to_toml_item(v: &serde_json::Value) -> Option<Item> {
     match v {
         serde_json::Value::Null => None,
@@ -84,7 +81,6 @@ pub fn json_to_toml_item(v: &serde_json::Value) -> Option<Item> {
     }
 }
 
-/// A settings.toml item as JSON (`None` for an empty item).
 pub fn toml_item_to_json(item: &Item) -> Option<serde_json::Value> {
     fn table<'a>(
         entries: impl Iterator<Item = (&'a str, Option<serde_json::Value>)>,

@@ -1,5 +1,3 @@
-//! What proposals are made of: the changes the assistant sends, what a card
-//! shows, and the plan Save carries out.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -43,7 +41,6 @@ impl SourceRef {
     }
 }
 
-/// One change as the assistant sends it.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct ChangeRequest {
     pub op: ChangeOp,
@@ -60,7 +57,6 @@ pub struct ChangeRequest {
     /// `ask` changes with the same group share one input on the card.
     #[serde(default)]
     pub group: Option<String>,
-    /// What `copy` / `move` read.
     #[serde(default)]
     pub from: Option<SourceRef>,
 }
@@ -113,7 +109,7 @@ pub struct ChangeView {
     pub notes: Vec<String>,
 }
 
-/// A password input on the card (op `ask`), shared by changes of one group.
+/// Op `ask`, shared by changes of one group.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct AskInput {
     /// Form field name (`ask_<group>`).
@@ -150,7 +146,6 @@ pub(super) enum Planned {
 }
 
 impl Planned {
-    /// Settings this change depends on.
     pub(super) fn paths(&self) -> Vec<&[String]> {
         match self {
             Planned::Patch(PatchOp::Set { path, .. })
@@ -173,6 +168,5 @@ pub struct Proposal {
     pub(super) fingerprint: String,
     pub status: Status,
     pub message: String,
-    /// Unix seconds.
     pub(super) created: u64,
 }

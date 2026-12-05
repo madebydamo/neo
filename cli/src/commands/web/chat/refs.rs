@@ -1,14 +1,5 @@
-//! `@` references in the chat drawer (static/agent_chat.js).
-//!
-//! `GET /agent/refs` lists what can be referenced (services, settings, guides,
-//! privacy categories); the drawer matches them fuzzily on the client. A sent
-//! message's `@tokens` are resolved here into a short context block appended
-//! to the message, so the assistant sees what each reference is and its
-//! current value (secrets redacted, like the settings tools). The block is
-//! cut off again when the chat history is shown.
-//!
-//! Tokens: `@nextcloud` (service), `@nextcloud.subdomain` / `@core.timeZone`
-//! (setting), `@guide:<id>`, `@privacy:<id>`.
+//! `@` references: a sent message's tokens become a context block appended for the assistant
+//! (secrets redacted) and cut off again when the history is shown.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -24,22 +15,17 @@ use crate::commands::web::routes::privacy::PrivacyCategory;
 use crate::commands::web::types::{AppConfig, OptionSchema, Service};
 use crate::commands::web::util::service_name_ok;
 
-/// Start of the context block appended to a sent message.
 pub const BLOCK_START: &str = "\n\n<neo-references>";
 const BLOCK_END: &str = "</neo-references>";
 /// References resolved per message (more are left as plain text).
 const MAX_REFS: usize = 8;
-/// Settings listed for a referenced service.
 const MAX_SERVICE_SETTINGS: usize = 40;
-/// Longest value (as JSON text) copied into the block.
 const MAX_VALUE_CHARS: usize = 400;
 
-/// One candidate in the `@` popup.
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct RefItem {
     /// `service` | `option` | `guide` | `privacy`
     pub kind: &'static str,
-    /// What follows `@` in the message.
     pub token: String,
     pub label: String,
     /// Second line: tagline, owning service, guide summary.
@@ -49,7 +35,6 @@ pub struct RefItem {
     pub icon: Option<String>,
     /// Service installed (for a setting: its service is).
     pub enabled: bool,
-    /// Web UI page of the item (chip link).
     pub url: String,
     /// Plumbing (`ui.group = advanced`): ranked last.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -187,7 +172,6 @@ pub fn parse_refs(text: &str) -> Vec<String> {
     out
 }
 
-/// What a token names, before looking it up.
 #[derive(Debug, PartialEq)]
 pub enum RefTarget<'a> {
     Service(&'a str),
@@ -218,7 +202,6 @@ pub fn target(token: &str) -> Option<RefTarget<'_>> {
     }
 }
 
-/// Text before the context block (what the user typed).
 pub fn strip_block(content: &str) -> &str {
     match content.find(BLOCK_START) {
         Some(i) => &content[..i],
@@ -226,7 +209,6 @@ pub fn strip_block(content: &str) -> &str {
     }
 }
 
-/// A value small enough for the block: long text and big lists are cut.
 fn compact(v: &Value) -> Value {
     let s = v.to_string();
     if s.chars().count() <= MAX_VALUE_CHARS {
@@ -236,8 +218,6 @@ fn compact(v: &Value) -> Value {
     json!(format!("{cut}… (truncated)"))
 }
 
-/// Current value with secrets redacted, also nested ones (same rule as the
-/// settings tools).
 fn redacted_current(o: &OptionSchema) -> Value {
     compact(&redact::redacted_current(o))
 }
@@ -248,7 +228,6 @@ fn advanced(o: &OptionSchema) -> bool {
         .is_some_and(|g| g.id == "advanced")
 }
 
-/// Context for one setting.
 pub fn option_context(root: &str, o: &OptionSchema) -> Value {
     let path = format!("{root}.{}", o.name);
     let settings_path = if root == "core" {
@@ -270,8 +249,7 @@ pub fn option_context(root: &str, o: &OptionSchema) -> Value {
     })
 }
 
-/// Context for one service: what it is, whether it is installed, and its
-/// everyday settings (plumbing left out).
+/// Plumbing settings are left out.
 pub fn service_context(s: &Service, opts: &[OptionSchema]) -> Value {
     let settings: Vec<Value> = opts
         .iter()
@@ -319,7 +297,6 @@ pub fn privacy_context(c: &PrivacyCategory) -> Value {
     })
 }
 
-/// The block appended to the message, or `None` without resolved references.
 pub fn block(items: &[Value]) -> Option<String> {
     if items.is_empty() {
         return None;
@@ -334,7 +311,7 @@ pub fn block(items: &[Value]) -> Option<String> {
     Some(out)
 }
 
-/// Resolve the message's references (unknown ones are skipped).
+/// Unknown references are skipped.
 pub async fn context_for(config: &AppConfig, message: &str) -> Option<String> {
     use crate::commands::web::panes::load_options;
     let tokens = parse_refs(message);

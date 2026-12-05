@@ -1,4 +1,3 @@
-//! One evaluation of the config repo ("generation") and its cached results.
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -34,7 +33,6 @@ impl Generation {
         }
     }
 
-    /// Where this generation's copy of the settings files lives.
     pub(super) fn dir(&self) -> &std::path::Path {
         &self.dir
     }
@@ -64,7 +62,7 @@ impl Generation {
         );
     }
 
-    /// Cached keys, most recently used first.
+    /// Most recently used first.
     pub(super) fn keys_mru(&self) -> Vec<QueryKey> {
         let c = self.cache();
         let mut keys: Vec<_> = c.iter().map(|(k, e)| (k.clone(), e.used)).collect();

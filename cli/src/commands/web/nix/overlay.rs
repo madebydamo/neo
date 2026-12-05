@@ -56,7 +56,7 @@ fn apply_delta(cur: &mut Map<String, Value>, old: &Map<String, Value>, new: &Map
     }
 }
 
-/// New `current` of `o`, or `None` when its settings did not change.
+/// `None` when its settings did not change.
 fn patched_current(o: &OptionSchema, old: Option<&Value>, new: Option<&Value>) -> Option<Value> {
     if old == new {
         return None;
@@ -72,7 +72,7 @@ fn patched_current(o: &OptionSchema, old: Option<&Value>, new: Option<&Value>) -
     })
 }
 
-/// Lay `new` settings over a pane evaluated from `old`. True when anything changed.
+/// True when anything changed.
 pub fn pane(pane: &mut OptionPaneContext, old: &Value, new: &Value) -> bool {
     let prefix = pane_prefix(pane.is_core, &pane.service);
     if get(old, &prefix) == get(new, &prefix) {

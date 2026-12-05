@@ -1,4 +1,3 @@
-//! Turning the requested changes into what the card shows and what Save will do.
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 
@@ -24,7 +23,6 @@ use crate::commands::web::types::{AppConfig, OptionSchema};
 use crate::utils::command::now_secs;
 use crate::utils::secrets_yaml::Tree;
 
-/// The setting a copy or move reads, as found when proposing.
 #[derive(Debug)]
 pub(super) struct Source {
     pub(super) pane: String,
@@ -59,7 +57,6 @@ fn field_example(path: &str, key: &str) -> String {
     )
 }
 
-/// Card rows, planned writes and secret inputs of a proposal being built.
 #[derive(Default, Debug)]
 pub(super) struct Plan {
     pub(super) views: Vec<ChangeView>,
@@ -67,8 +64,7 @@ pub(super) struct Plan {
     pub(super) asks: Vec<AskInput>,
 }
 
-/// Plan one change against its option. Errors are plain sentences the
-/// assistant can act on.
+/// Errors are plain sentences the assistant can act on.
 pub(super) fn plan_change(
     ch: &ChangeRequest,
     index: usize,
@@ -125,7 +121,6 @@ pub(super) fn plan_change(
     Ok(())
 }
 
-/// One change being planned: the request and the setting it resolved to.
 struct ChangeCx<'a> {
     ch: &'a ChangeRequest,
     tg: Target,
@@ -444,7 +439,6 @@ impl ChangeCx<'_> {
     }
 }
 
-/// Card lines for entries an attrsOf gains, changes or loses.
 pub(super) fn note_entries(
     view: &mut ChangeView,
     added: &[String],
@@ -459,7 +453,6 @@ pub(super) fn note_entries(
         .extend(removed.iter().map(|k| format!("Removes entry {k}")));
 }
 
-/// Options of a pane, read once per proposal.
 pub(super) async fn load_pane_once(
     config: &AppConfig,
     panes: &mut HashMap<(bool, String), Vec<OptionSchema>>,
@@ -472,7 +465,7 @@ pub(super) async fn load_pane_once(
     Ok(())
 }
 
-/// Find what a copy or move reads. The options are already in `panes`.
+/// The options are already in `panes`.
 fn find_source(
     panes: &HashMap<(bool, String), Vec<OptionSchema>>,
     doc: &toml_edit::DocumentMut,
@@ -496,7 +489,6 @@ fn find_source(
     })
 }
 
-/// Check `req` against the option schemas and store it as a pending proposal.
 /// Errors are plain sentences the assistant can act on.
 pub async fn create(config: &AppConfig, req: ProposalRequest) -> Result<Proposal, Vec<String>> {
     let mut errors = Vec::new();
@@ -505,7 +497,6 @@ pub async fn create(config: &AppConfig, req: ProposalRequest) -> Result<Proposal
         errors.push("a proposal needs at least one change".to_string());
     }
     let mut panes: HashMap<(bool, String), Vec<OptionSchema>> = HashMap::new();
-    // What copies and moves read: only touched when a change has `from`.
     let saved = if req.changes.iter().any(|c| c.from.is_some()) {
         match (
             load_settings_doc(&config.settings_path),

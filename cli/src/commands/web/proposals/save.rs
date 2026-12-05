@@ -1,5 +1,3 @@
-//! Save: turn a proposal's plan into patch operations, reading what copies and
-//! moves need at that moment.
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -19,10 +17,8 @@ use crate::commands::web::types::AppConfig;
 use crate::utils::secrets_store;
 use crate::utils::secrets_yaml::{self, Backend, Tree};
 
-/// Patch ops for saving `p` now with the values the user entered on the card
-/// (`asked`, by input name): refuses when an asked secret is empty (the card
-/// stays pending) or when the touched settings changed since proposing
-/// (stale); fills generated secrets and reads what copies and moves carry.
+/// Refuses when an asked secret is empty (the card stays pending) or when the touched settings
+/// changed since proposing (stale).
 pub async fn ops_for_save(
     config: &AppConfig,
     p: &Proposal,
@@ -123,7 +119,6 @@ pub(super) fn stale_unsets(stale: Vec<(Vec<String>, usize)>, ops: &[PatchOp]) ->
         .collect()
 }
 
-/// Saved settings for the copies of one save.
 pub(super) struct Saved {
     pub(super) doc: toml_edit::DocumentMut,
     /// Secrets file, decrypted only when a copy needs a secret from it.

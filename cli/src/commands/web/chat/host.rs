@@ -1,4 +1,3 @@
-//! What differs per page that shows the chat drawer.
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -8,7 +7,7 @@ use super::refs::RefItem;
 
 pub type BoxFut<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// The page-specific half of the chat.
+/// What differs per page that shows the chat drawer.
 pub trait ChatHost: Send + Sync {
     /// The chat context for a `data-neo-agent` value (`general`,
     /// `service:<name>`, …), normalized, or None when this page has no such
@@ -20,11 +19,9 @@ pub trait ChatHost: Send + Sync {
     fn labels(&self) -> BoxFut<'_, HashMap<String, (String, Option<String>)>>;
     /// Instructions sent with the first message of a chat of `context`.
     fn instructions<'a>(&'a self, context: &'a str) -> BoxFut<'a, String>;
-    /// Candidates for the `@` popup.
     fn refs(&self) -> BoxFut<'_, Result<Arc<Vec<RefItem>>, String>>;
     /// The `<neo-references>` block for a message's `@tokens`, if any resolve.
     fn ref_block<'a>(&'a self, message: &'a str) -> BoxFut<'a, Option<String>>;
-    /// Assistant Markdown → HTML.
     fn render<'a>(&'a self, text: &'a str) -> BoxFut<'a, String>;
 }
 

@@ -72,12 +72,10 @@ pub fn load_settings_doc(path: &Path) -> Result<DocumentMut, SaveError> {
     })
 }
 
-/// Write settings.toml sorted and atomically ([`settings::save`]).
 pub fn write_settings_doc(path: &Path, doc: &mut DocumentMut) -> Result<(), SaveError> {
     settings::save(path, doc).map_err(|e| SaveError::internal(format!("write settings: {e:#}")))
 }
 
-/// Apply a JSON object payload into a TOML table (supports dotted leaf keys).
 pub fn apply_payload_to_table(
     table: &mut Table,
     payload: &serde_json::Map<String, serde_json::Value>,
@@ -93,19 +91,13 @@ pub fn apply_payload_to_table(
     }
 }
 
-/// Evaluate changed settings in the background after settings.toml changes
-/// (save or restore); pages keep being served meanwhile, with the new values laid
-/// over (docs/design/eval-latency.md). The action-bar watcher notices the change
-/// by itself. Safe to call from routes that rewrite settings without going
-/// through [`finish_save`].
+/// For routes that rewrite settings without [`finish_save`].
 pub fn refresh_after_settings_change(config: &AppConfig) {
     config.eval.note_change("settings saved");
 }
 
-/// Move secret settings out of `doc` once the config repo keeps them in a
-/// secrets file (docs/design/secrets.md §3.3). Without one they stay inline, as
-/// before. `scope` is the table this save replaced: a secret missing from it
-/// was cleared in the form and leaves secrets.yaml too.
+/// `scope` is the table this save replaced: a secret missing from it was cleared in the form and
+/// leaves secrets.yaml too.
 pub async fn route_secrets(
     config: &AppConfig,
     doc: &mut DocumentMut,
@@ -146,8 +138,6 @@ pub async fn route_secrets(
                 .map_err(|e| SaveError::internal(format!("Writing secrets failed: {e:#}")))
         }
         secrets_yaml::Backend::Sops(_) => {
-            // Placeholders (unchanged values) are dropped; changed or cleared
-            // secrets are re-encrypted (decrypting needs the root helper).
             let scope = scope.map(<[String]>::to_vec);
             let mut owned = std::mem::take(doc);
             let (owned, saved) = proc::blocking(move || {

@@ -1,11 +1,5 @@
-//! Chat drawer routes (static/agent_chat.js): a proxy to the local Hermes
-//! gateway, shared by every page that shows the drawer. Behind tinyauth; the
-//! gateway key stays on the server.
-//!
-//! What differs per server (neo web, the security report) is a [`ChatHost`]:
-//! which chat contexts exist, the instructions a chat starts with, the `@`
-//! candidates and how a message's references are resolved. The server manages
-//! a [`Host`] and mounts [`routes`].
+//! Chat drawer routes: a proxy to the local Hermes gateway (the key stays on the server). What
+//! differs per server (neo web, the security report) is its [`ChatHost`].
 
 use std::collections::HashMap;
 
@@ -42,7 +36,6 @@ pub fn routes() -> Vec<rocket::Route> {
     ]
 }
 
-/// Server-sent events with no proxy buffering.
 pub struct Sse<R>(R);
 
 impl<'r, 'o: 'r, R: Responder<'r, 'o>> Responder<'r, 'o> for Sse<R> {
@@ -105,20 +98,17 @@ async fn labels_by_session(host: &dyn ChatHost) -> HashMap<String, (String, Opti
         .collect()
 }
 
-/// Every open without `session_id` is a new chat (an old client's `fresh`
-/// flag is ignored like any unknown field).
+/// Every open without `session_id` is a new chat.
 #[derive(Deserialize)]
 pub struct OpenReq {
     #[serde(default)]
     context: String,
-    /// Reopen this past chat instead of starting a new one.
     #[serde(default)]
     session_id: Option<String>,
 }
 
-/// Start a new chat (an id only: Hermes gets the session with the first
-/// message, so opening the drawer leaves no empty chats) or reopen a past one
-/// with its latest messages.
+/// A new chat is an id only: Hermes gets the session with the first message, so opening the
+/// drawer leaves no empty chats.
 #[post("/agent/open", data = "<req>")]
 pub async fn agent_open(host: &State<Host>, req: Json<OpenReq>) -> ApiResult {
     let gw = gateway()?;
@@ -145,9 +135,7 @@ pub async fn agent_open(host: &State<Host>, req: Json<OpenReq>) -> ApiResult {
     })))
 }
 
-/// Past chats started on this page's server, newest first, with their
-/// context's label and icon. `here` marks the chats of `context` (the page
-/// the drawer was opened from).
+/// `here` marks the chats of `context` (the page the drawer was opened from).
 #[get("/agent/sessions?<context>")]
 pub async fn agent_sessions(host: &State<Host>, context: Option<String>) -> ApiResult {
     let gw = gateway()?;
@@ -193,8 +181,7 @@ pub async fn agent_session_delete(id: &str) -> ApiResult {
     }
 }
 
-/// State of a running turn (the drawer polls it after a reload or a broken
-/// stream): `status`, `done`, pending approval prompts.
+/// Polled by the drawer after a reload or a broken stream.
 #[get("/agent/run/<run_id>")]
 pub async fn agent_run(run_id: &str) -> ApiResult {
     let gw = gateway()?;
@@ -218,12 +205,10 @@ pub struct ChatReq {
     message: String,
     #[serde(default)]
     context: String,
-    /// First message of the chat: send the context instructions with it.
     #[serde(default)]
     first: bool,
 }
 
-/// One turn, streamed: Hermes' session SSE events passed through as-is.
 #[post("/agent/chat", data = "<req>")]
 pub async fn agent_chat(host: &State<Host>, req: Json<ChatReq>) -> Sse<ByteStream![Vec<u8>]> {
     let req = req.into_inner();
@@ -241,7 +226,6 @@ pub async fn agent_chat(host: &State<Host>, req: Json<ChatReq>) -> Sse<ByteStrea
             let ctx = host
                 .context(&req.context)
                 .unwrap_or_else(|| "general".to_string());
-            // The chat starts with its first message, titled after it.
             let prefix = if ctx == "general" {
                 None
             } else {
@@ -259,8 +243,6 @@ pub async fn agent_chat(host: &State<Host>, req: Json<ChatReq>) -> Sse<ByteStrea
         } else {
             None
         };
-        // `@` references: what each one is, appended for the assistant (and
-        // cut off again when the history is shown).
         let message = match host.ref_block(message).await {
             Some(block) => format!("{message}{block}"),
             None => message.to_string(),
@@ -279,7 +261,6 @@ pub async fn agent_chat(host: &State<Host>, req: Json<ChatReq>) -> Sse<ByteStrea
             loop {
                 match resp.chunk().await {
                     Ok(Some(b)) => {
-                        // Nobody listening any more: keep draining.
                         let _ = tx.send(b.to_vec());
                     }
                     Ok(None) => break,
@@ -311,7 +292,6 @@ pub async fn agent_chat(host: &State<Host>, req: Json<ChatReq>) -> Sse<ByteStrea
     })
 }
 
-/// Candidates for the drawer's `@` popup (matched on the client).
 #[get("/agent/refs")]
 pub async fn agent_ref_list(host: &State<Host>) -> ApiResult {
     gateway()?;
@@ -326,7 +306,6 @@ pub async fn agent_ref_list(host: &State<Host>) -> ApiResult {
 pub struct ApproveReq {
     run_id: String,
     choice: String,
-    /// The prompt being answered (`approval.request` event `request_id`).
     request_id: Option<String>,
     /// The run generation that raised the prompt; Hermes' session runs refuse answers without it.
     execution_generation: Option<i64>,
@@ -358,8 +337,7 @@ pub async fn agent_approve(req: Json<ApproveReq>) -> ApiResult {
     Ok(Json(json!({"ok": true})))
 }
 
-/// A refused approval answer in plain words; `ended` tells the drawer the
-/// prompt is over (timed out, answered elsewhere, or its turn ended).
+/// `ended` tells the drawer the prompt is over (timed out, answered elsewhere, or its turn ended).
 fn approval_refused(r: &agent::Refusal) -> ApiError {
     if r.ended() {
         return ApiError(
@@ -403,7 +381,6 @@ pub struct RenderReq {
     text: String,
 }
 
-/// Assistant Markdown → HTML.
 #[post("/agent/render", data = "<req>")]
 pub async fn agent_render(host: &State<Host>, req: Json<RenderReq>) -> RawHtml<String> {
     RawHtml(host.render(&req.text).await)

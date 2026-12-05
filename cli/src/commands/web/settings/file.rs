@@ -1,5 +1,3 @@
-//! Import and export working-tree `settings.toml` (web upload/download).
-
 use std::fs;
 use std::path::Path;
 
@@ -20,7 +18,6 @@ pub fn parse_settings_upload(raw: &str) -> Result<DocumentMut, String> {
     Ok(doc)
 }
 
-/// Read working-tree `settings.toml` for download.
 pub fn export_settings_toml(path: &Path) -> Result<String, String> {
     if !path.is_file() {
         return Err(format!("settings.toml not found at {}", path.display()));

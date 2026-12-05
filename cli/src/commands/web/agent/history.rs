@@ -1,5 +1,3 @@
-//! Pure transforms of what Hermes returns into what the drawer shows: the
-//! replayable history of a session, a run's state and the past chats list.
 use serde_json::Value;
 
 use super::{context_of, valid_session_id};
@@ -15,7 +13,7 @@ fn clip(s: &str) -> String {
     format!("{cut}\n… (cut, {} characters in all)", s.chars().count())
 }
 
-/// Text of a message `content` (a string, or OpenAI-style parts).
+/// A string, or OpenAI-style parts.
 fn content_text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
@@ -111,7 +109,7 @@ pub fn history(raw: &[Value]) -> Vec<Value> {
     out
 }
 
-/// Most messages one history read returns (Hermes' page limit).
+/// Hermes' page limit.
 pub(super) const HISTORY_PAGE: usize = 500;
 
 /// Raw messages in conversation order: by Hermes' row id when every message has

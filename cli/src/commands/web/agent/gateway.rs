@@ -1,5 +1,3 @@
-//! HTTP client for the local Hermes gateway API (session chat, approvals),
-//! used by the chat drawer routes.
 use std::sync::LazyLock;
 
 use anyhow::{anyhow, Context, Result};
@@ -21,7 +19,6 @@ async fn send(rb: RequestBuilder) -> Result<Response> {
     rb.send().await.context("assistant not reachable")
 }
 
-/// The gateway, when Hermes is on and its chat key is readable.
 pub fn gateway() -> Option<Gateway> {
     let base = std::env::var("NEO_HERMES_URL")
         .ok()
@@ -32,7 +29,6 @@ pub fn gateway() -> Option<Gateway> {
     })
 }
 
-/// Whether the chat drawer and AI buttons should be shown.
 pub fn available() -> bool {
     gateway().is_some()
 }
@@ -171,7 +167,7 @@ impl Gateway {
         })
     }
 
-    /// The chats neo-web started (`neo-…` ids with messages), newest first.
+    /// Newest first.
     pub async fn sessions(&self) -> Result<Vec<Value>> {
         let v: Value = send(self.get("/api/sessions?limit=200"))
             .await?
@@ -213,7 +209,6 @@ impl Gateway {
         Ok(Some(run_view(&v)))
     }
 
-    /// Start one streamed turn; the caller forwards the SSE body.
     pub async fn chat_stream(
         &self,
         id: &str,

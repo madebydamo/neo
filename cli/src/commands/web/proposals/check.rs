@@ -1,6 +1,3 @@
-//! Reading settings for a proposal: resolving a path to an option, type checks and
-//! the values a card shows.
-
 use serde_json::Value;
 
 use super::types::Planned;
@@ -161,7 +158,6 @@ fn field_names(fields: &[OptionSchema]) -> String {
         .join(", ")
 }
 
-/// A (redacted) value as plain text for the card.
 pub(super) fn display(v: &Value) -> String {
     fn inner(v: &Value) -> String {
         match v {
@@ -219,7 +215,6 @@ fn doc_item<'a>(doc: &'a toml_edit::DocumentMut, path: &[String]) -> Option<&'a 
     item_at(doc, &path.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
-/// What one change addresses: the option, one entry of it, or a field.
 #[derive(Debug)]
 pub(super) struct Target {
     pub(super) t: OptionType,
@@ -308,7 +303,6 @@ impl Target {
     }
 }
 
-/// Resolve `(option, key?, field?)` to the place a change writes.
 pub(super) fn resolve(
     o: &OptionSchema,
     path: Vec<String>,
@@ -387,9 +381,8 @@ pub(super) fn key_diff(current: &Value, new: &Value) -> (Vec<String>, Vec<String
     (added, changed, removed)
 }
 
-/// Hash of the touched settings in settings.toml, to notice edits made between
-/// proposing and saving. Only a hash: without a secrets file these settings
-/// hold secret values, and proposals are written to disk.
+/// Notices edits between proposing and saving. Only a hash: without a secrets file these
+/// settings hold secret values, and proposals are written to disk.
 pub(super) fn fingerprint(config: &AppConfig, planned: &[Planned]) -> String {
     load_settings_doc(&config.settings_path)
         .map(|doc| fingerprint_of(&doc, planned))
@@ -407,8 +400,7 @@ pub(super) fn fingerprint_of(doc: &toml_edit::DocumentMut, planned: &[Planned]) 
     format!("{:016x}", hasher.finish())
 }
 
-/// Saved value at `path`: settings.toml with the secrets file laid over it.
-/// `None` when neither has one (the setting is on its default).
+/// settings.toml with the secrets file laid over it; `None` when the setting is on its default.
 pub(super) fn saved_value(
     doc: &toml_edit::DocumentMut,
     tree: &Tree,
@@ -438,8 +430,7 @@ pub(super) fn saved_value(
     )
 }
 
-/// Secret paths stored at or below `path` that `value` (now written there)
-/// no longer has: they leave the secrets file.
+/// Secret paths at or below `path` that `value` no longer has: they leave the secrets file.
 pub(super) fn stale_secrets(keys: &Tree, path: &[String], value: &Value) -> Vec<Vec<String>> {
     fn walk(node: &Node, at: &mut Vec<String>, value: Option<&Value>, out: &mut Vec<Vec<String>>) {
         match node {
@@ -475,8 +466,7 @@ pub(super) fn without_nulls(v: &Value) -> Value {
     }
 }
 
-/// The secrets file with its key structure: an encrypted file has encrypted
-/// values here, which is enough to see what exists without decrypting.
+/// An encrypted file has encrypted values here: enough to see what exists without decrypting.
 pub(super) fn secret_keys(config: &AppConfig) -> anyhow::Result<Tree> {
     match secrets_yaml::backend_for(&config.settings_path) {
         Backend::Inline => Ok(Tree::new()),

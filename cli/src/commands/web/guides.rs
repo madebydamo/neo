@@ -1,5 +1,4 @@
-//! Guides (`neo.guides`): extract types, Markdown rendering with neo links and
-//! callouts, related guides. See docs/design/descriptions-and-guides.md §3.
+//! See docs/design/descriptions-and-guides.md §3.
 
 use std::collections::HashMap;
 
@@ -10,7 +9,6 @@ use serde::{Deserialize, Serialize};
 
 use super::util::{escape_html, TOP_SECTIONS};
 
-/// A service a guide uses, with its state on this machine.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct GuideService {
     pub name: String,
@@ -72,7 +70,6 @@ impl Guide {
     }
 }
 
-/// Shape returned by `extract_guides.nix`.
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct GuidesExtract {
@@ -89,7 +86,6 @@ fn yes() -> bool {
     true
 }
 
-/// One H2 of a rendered guide (table of contents).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct TocEntry {
     pub id: String,
@@ -99,7 +95,6 @@ pub struct TocEntry {
 pub struct RenderCtx<'a> {
     /// `scheme:target` links that do not resolve on this machine.
     pub broken: &'a [String],
-    /// Service name → icon URL for service chips.
     pub service_icons: &'a HashMap<String, String>,
     /// Show `neo-check` blocks (only useful when the assistant is on).
     pub assistant: bool,
@@ -150,7 +145,7 @@ pub(crate) fn option_url(target: &str) -> String {
     }
 }
 
-/// Opening tag for a link, or `None` to leave a plain link untouched.
+/// `None` leaves a plain link untouched.
 fn link_open(dest: &str, ctx: &RenderCtx) -> Option<String> {
     let (scheme, target) = dest.split_once(':')?;
     let neo = matches!(scheme, "service" | "option" | "guide" | "privacy");
@@ -249,7 +244,7 @@ fn rewrite_checks(md: &str) -> String {
     out
 }
 
-/// Render a guide body to HTML. Raw HTML in the Markdown is shown as text.
+/// Raw HTML in the Markdown is shown as text.
 pub fn render(md: &str, ctx: &RenderCtx) -> (String, Vec<TocEntry>) {
     let source = rewrite_checks(md);
     let opts = Options::ENABLE_TABLES
@@ -258,7 +253,6 @@ pub fn render(md: &str, ctx: &RenderCtx) -> (String, Vec<TocEntry>) {
         | Options::ENABLE_GFM;
     let mut events: Vec<Event> = Parser::new_ext(&source, opts).collect();
 
-    // Heading ids (and the H2 table of contents).
     let mut toc = Vec::new();
     let mut used: HashMap<String, usize> = HashMap::new();
     let mut i = 0;
@@ -390,7 +384,6 @@ pub fn related<'a>(guide: &Guide, all: &'a [Guide], limit: usize) -> Vec<&'a Gui
     scored.into_iter().take(limit).map(|(_, g)| g).collect()
 }
 
-/// Guides that touch `service` (for the service pane).
 pub fn for_service<'a>(service: &str, all: &'a [Guide]) -> Vec<&'a Guide> {
     all.iter()
         .filter(|g| g.mentions.iter().any(|m| m == service))

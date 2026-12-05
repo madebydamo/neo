@@ -1,7 +1,4 @@
-//! One write path for settings.toml: the settings form (`/save/…`), agent
-//! proposals and (later) `neo settings set` all go through [`apply_edit`],
-//! which takes the settings lock, edits the document, routes secrets and
-//! finishes the save (sorted write, rekey, evaluator + action bar refresh).
+//! The one write path for settings.toml: the form, proposals and uploads go through [`apply_edit`].
 
 use std::fs;
 
@@ -22,7 +19,6 @@ use crate::utils::plugins::{
 };
 use crate::utils::settings::ensure_table;
 
-/// A change to settings.toml.
 pub enum Edit {
     /// The settings form: replace `[services.<service>]` with the payload.
     ReplaceService {
@@ -45,7 +41,6 @@ pub enum Edit {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PatchOp {
-    /// Write the value (a full TOML-able JSON value).
     Set {
         path: Vec<String>,
         value: serde_json::Value,
@@ -63,7 +58,6 @@ fn settings_lock() -> Result<LockGuard, Blocked> {
     )
 }
 
-/// Apply `edit` to settings.toml under the settings lock.
 pub async fn apply_edit(config: &AppConfig, edit: Edit) -> Result<(), SaveError> {
     let _lock = settings_lock()?;
     match edit {
@@ -85,7 +79,6 @@ async fn save_file_inner(config: &AppConfig, mut doc: DocumentMut) -> Result<(),
     finish_save(&config.settings_path, &mut doc, config).await
 }
 
-/// Non-empty JSON object payload, if any.
 fn payload_map(payload: &serde_json::Value) -> Option<&serde_json::Map<String, serde_json::Value>> {
     payload.as_object().filter(|m| !m.is_empty())
 }
@@ -115,7 +108,6 @@ async fn save_service_inner(
         ));
     };
 
-    // Replace [services.<service>] entirely (clean slate for this service's overrides).
     services_table.remove(service);
     if let Some(tbl) = payload_map(payload).and_then(payload_table) {
         services_table.insert(service, Item::Table(tbl));
@@ -137,8 +129,6 @@ async fn save_core_section_inner(
     let old_plugins = plugins_from_doc(&doc);
     let old_plugins_item = doc.get("core").and_then(|c| c.get("plugins")).cloned();
 
-    // Remove possible old top-level location (for renames/migrations).
-    // For the aggregate "core" we merge deltas instead of replacing/removing.
     if section != "core" {
         doc.remove(section);
     }
@@ -146,7 +136,6 @@ async fn save_core_section_inner(
     if CORE_NESTED_SECTIONS.contains(&section) {
         apply_core_nested_section(&mut doc, section, payload)?;
     } else if let Some(tbl) = payload_map(payload).and_then(payload_table) {
-        // Top-level sections: neo-cli, disko
         doc.insert(section, Item::Table(tbl));
     }
 
@@ -156,7 +145,6 @@ async fn save_core_section_inner(
         if !errs.is_empty() {
             return Err(SaveError::Refused(Status::BadRequest, errs.join("; ")));
         }
-        // [core.plugins.<id>] tables; the form sends one object, an old config a list.
         // Rewrite onto the previous tables so unchanged entries keep their place.
         if let Some(core) = doc.get_mut("core").and_then(|c| c.as_table_mut()) {
             match old_plugins_item {
@@ -200,7 +188,6 @@ fn apply_core_nested_section(
         core_table.remove(section);
     }
     let Some(payload_map) = payload_map(payload) else {
-        // Empty payload: nested key cleared above; drop an empty [core].
         if core_table.is_empty() {
             doc.remove("core");
         }
@@ -208,23 +195,19 @@ fn apply_core_nested_section(
     };
 
     // Scalars under core (timeZone, uid, …) arrive as a single-key payload named after the section.
-    // Aggregate "core" and nested tables (ssh, volumes) use multi-key / table payloads.
     if payload_map.len() == 1 && payload_map.contains_key(section) {
-        // A single-key payload named "core" is not a scalar: no-op.
         if section != "core" {
             if let Some(tval) = payload_map.get(section).and_then(json_to_toml_field) {
                 core_table.insert(section, Item::Value(tval));
             }
         }
     } else if section == "core" {
-        // Merge aggregate core deltas (scalars + dotted sub keys) into `[core]`.
         let mut tbl = Table::new();
         apply_payload_to_table(&mut tbl, payload_map);
         for (k, item) in tbl.iter() {
             core_table.insert(k, item.clone());
         }
     } else if let Some(tbl) = payload_table(payload_map) {
-        // Nested table under `[core].<section>` (ssh, volumes).
         core_table.insert(section, Item::Table(tbl));
     }
     Ok(())
@@ -275,7 +258,7 @@ fn remove_at(doc: &mut DocumentMut, path: &[String]) {
     rec(doc.as_table_mut(), path);
 }
 
-/// Apply patch operations to an in-memory document (no secrets routing).
+/// No secrets routing.
 pub fn apply_ops(doc: &mut DocumentMut, ops: &[PatchOp]) -> Result<(), String> {
     for op in ops {
         match op {

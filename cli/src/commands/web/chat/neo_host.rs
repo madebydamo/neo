@@ -1,7 +1,3 @@
-//! neo web's half of the chat drawer (the shared routes are in `web/chat/mod.rs`):
-//! contexts `general`, `service:<name>`, `guide:<id>`, instructions with the
-//! service's settings or the guide skill, `@` references to apps, settings,
-//! guides and privacy categories.
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -18,7 +14,6 @@ use crate::commands::web::util::{read_token_file, service_name_ok};
 
 const STYLE: &str = "You are answering in the chat panel of the neo web UI. The person may not be technical: use plain words and short numbered steps, one step at a time, and keep tool use to what the question needs. Refer to settings by their label. To point at a setting, write a Markdown link like [Home network address](option:pihole.localIP); for an app [Pi-hole](service:pihole); for a guide [title](guide:<id>). Never show a password, token or key in the chat or in commands you run (write *** instead), never ask the user to paste one into the chat, and never make one up yourself.";
 
-/// How settings changes work, depending on whether the neo tools are connected.
 fn settings_rules() -> &'static str {
     // Same test as the tools endpoint (routes/agent_tools.rs): an empty token file means no tools.
     if read_token_file("NEO_AGENT_TOKEN_FILE").is_some() {
@@ -37,8 +32,6 @@ fn parse_context(ctx: &str) -> Option<(&str, &str)> {
     }
 }
 
-/// Display label and icon of each chat context, keyed by context
-/// (`service:pihole`): apps and guides from the `@` candidates.
 async fn context_labels(config: &AppConfig) -> HashMap<String, (String, Option<String>)> {
     let mut out = HashMap::new();
     if let Ok(items) = refs::cached_candidates(config).await {
@@ -54,8 +47,6 @@ async fn context_labels(config: &AppConfig) -> HashMap<String, (String, Option<S
     out
 }
 
-/// Instructions for the first turn of a context (settings snapshot for a
-/// service, the guide skill for a guide).
 async fn instructions(config: &AppConfig, kind: &str, name: &str) -> String {
     match kind {
         "service" => {
@@ -82,7 +73,6 @@ async fn instructions(config: &AppConfig, kind: &str, name: &str) -> String {
     }
 }
 
-/// Assistant Markdown → HTML with neo links (same renderer as guides).
 async fn render_md(config: &AppConfig, text: &str) -> String {
     let icons: HashMap<String, String> = load_guides(config)
         .await
@@ -105,7 +95,6 @@ async fn render_md(config: &AppConfig, text: &str) -> String {
     html
 }
 
-/// The chat host of neo web.
 pub struct NeoHost(pub Arc<AppConfig>);
 
 impl ChatHost for NeoHost {

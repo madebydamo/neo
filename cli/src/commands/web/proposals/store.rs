@@ -1,5 +1,4 @@
-//! The proposal store: in memory, mirrored to a state file so cards survive the
-//! neo-web restart of Save & apply. Holds no secret values.
+//! Mirrored to a state file so cards survive the neo-web restart of Save & apply.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -10,10 +9,8 @@ use super::types::{Proposal, Status};
 use crate::commands::web::util::{state_dir, state_file};
 use crate::utils::command::now_secs;
 
-/// Proposals expire after a day (seconds).
 pub(super) const TTL: u64 = 24 * 3600;
 
-/// File in the neo-web state directory.
 const FILE: &str = "proposals.json";
 
 pub(super) fn live(p: &Proposal) -> bool {
@@ -28,8 +25,7 @@ fn store_path() -> Option<PathBuf> {
     state_dir().map(|d| d.join(FILE))
 }
 
-/// Proposals from the state file, expired ones dropped. Unreadable → none
-/// (the store then lives in memory only).
+/// Unreadable → none (the store then lives in memory only).
 fn load_store() -> HashMap<String, Proposal> {
     store_path().map(|p| load_from(&p)).unwrap_or_default()
 }
@@ -45,10 +41,8 @@ fn load_from(path: &Path) -> HashMap<String, Proposal> {
         .collect()
 }
 
-/// A proposal still `Saving` in the state file was cut off by a neo-web
-/// restart mid-save: whether its write landed is unknown. It becomes `Failed`
-/// (actionable again, so it never sticks) with a hint to check first, because
-/// a retry runs the save again (e.g. generates a new secret).
+/// Still `Saving` after a restart: whether its write landed is unknown. It becomes `Failed` with a
+/// hint to check first, because a retry runs the save again (e.g. generates a new secret).
 pub(super) fn interrupted(p: &mut Proposal) {
     if p.status == Status::Saving {
         p.status = Status::Failed;
@@ -106,10 +100,8 @@ pub(super) fn put(p: Proposal) {
     }
 }
 
-/// Take an actionable proposal for saving: checks and marks it `Saving` in one
-/// critical section, so of two concurrent clicks only one gets it (the other
-/// gets `None` and shows the card as it is). The caller sets the final status
-/// with [`set_status`], also on failure (back to an actionable one).
+/// Checks and marks `Saving` in one critical section, so of two concurrent clicks only one gets
+/// it. The caller sets the final status with [`set_status`], also on failure.
 pub fn claim(id: &str) -> Option<Proposal> {
     let mut store = STORE.lock().ok()?;
     store.retain(|_, p| live(p));
