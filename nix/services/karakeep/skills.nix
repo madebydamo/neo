@@ -30,7 +30,7 @@
           - `nextauthSecret`, `meiliMasterKey` — required when enabled; generate with the Neo UI helper (assertions fail otherwise).
           - `openaiApiKey` — optional; without it, crawl/search work but auto-tagging is skipped.
           - `openaiBaseUrl` (default `https://api.x.ai/v1`), `inferenceTextModel` / `inferenceImageModel` (default `grok-latest`) — OpenAI-compatible provider (xAI, OpenAI, Ollama `/v1`, OpenRouter, …).
-          - `disableSignups` — default true after you create the first user.
+          - `disableSignups` — default false; turn it on after you create the first user.
           - `vpn.enabled` — put app + chrome behind VPN (default false).
         - **Public URL**: `${publicUrl}` — set `KARAKEEP_SERVER_ADDR` to this for the CLI.
         - **Appdata**: bookmarks DB + assets under appdata; Meilisearch index under `meilisearch/`. Do not clear without confirmation.
@@ -41,7 +41,7 @@
         - Changing `nextauthSecret` invalidates existing app sessions.
         - Double login is expected: tinyauth first, then Karakeep user account.
         - Create API keys in Karakeep UI (Settings) for CLI/extension — Neo does not store them.
-        - VPN on without a healthy `docker-vpn` breaks crawl and outbound API; Meilisearch should still be reachable on `internal`.
+        - VPN on without a healthy `docker-vpn` breaks crawl and outbound API; Meilisearch should still be reachable on `app-karakeep`.
 
         ### Quick verification
 

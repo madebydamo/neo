@@ -16,7 +16,7 @@
         Location history, the map, trips, visits, stats, phone tracking, container health.
 
         ## Architecture notes
-        - Containers: `dawarich` (Rails, port 3000), `dawarich-sidekiq` (jobs), `dawarich-db` (PostGIS 17), `dawarich-redis` (Redis 7.4)
+        - Containers: `dawarich` (Rails, port 3000), `dawarich-sidekiq` (jobs), `dawarich-db` (PostGIS 17), `dawarich-redis` (Redis 8)
         - Images `containers.dawarich` and `containers.dawarich-sidekiq` must be the same tag. Default is `freikin/dawarich:1.15.3` (pinned). Upstream says to read release notes before upgrading. Do not flip either container to `latest` on its own
         - Public URL is `https://<subdomain>.<domain>`. Neo sets `APPLICATION_PROTOCOL=https`, `DOMAIN` to that host, and `APPLICATION_HOSTS` to localhost, 127.0.0.1, ::1, that host, and any custom domains. Hostnames only, no scheme
         - `TIME_ZONE` follows `neo.core.timeZone`
