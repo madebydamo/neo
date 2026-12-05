@@ -9,7 +9,7 @@
       <div class="min-w-0 flex-1">
         <div class="text-xs whitespace-pre-wrap break-words font-mono">{{error}}</div>
         <div class="mt-3 flex flex-wrap gap-2">
-          {{> partials/eval_error_actions size="btn-sm" reload_size="btn-sm" repair_label="Repair Nix store" update_label="Update flake inputs" repair_confirm="Run sudo nix-store --verify --repair?" update_confirm="Run flake update + template refresh?"}}
+          {{> partials/eval_error_actions}}
         </div>
       </div>
     </div>
@@ -25,18 +25,7 @@
           <span x-text="counts.installed"></span> installed · <span x-text="counts.available"></span> available
         </p>
       </div>
-      <label class="input input-sm sm:input-md w-full sm:w-80 neo-search">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-50 shrink-0" aria-hidden="true"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.45 4.39l3.08 3.08a.75.75 0 11-1.06 1.06l-3.08-3.08A7 7 0 012 9z" clip-rule="evenodd"/></svg>
-        <input type="search"
-               x-ref="search"
-               x-model="q"
-               @keydown.escape.prevent="q = ''; $el.blur()"
-               class="grow"
-               placeholder="Search services"
-               aria-label="Search services"
-               autocomplete="off">
-        <kbd class="kbd kbd-sm neo-kbd-hint hidden sm:inline-flex" x-show="!q">/</kbd>
-      </label>
+      {{> partials/search_input placeholder="Search services" label="Search services" kbd=true}}
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
@@ -116,11 +105,7 @@
             {{!-- Runtime health; painted by service_status.js from one batched
                  POST /status/services for every dot on the page. --}}
             <span class="neo-unit-dot neo-unit-dot--lg absolute -bottom-0.5 -right-0.5 ring-2 ring-base-100"
-                  data-service-status="{{name}}"
-                  data-units="{{#each units}}{{this}}{{#unless @last}} {{/unless}}{{/each}}"
-                  data-timers="{{#each timers}}{{this}}{{#unless @last}} {{/unless}}{{/each}}"
-                  role="img"
-                  aria-label="{{name}}: checking status"
+                  {{> partials/status_dot_attrs}}
                   title="{{name}}: checking status"></span>
           {{/if}}
         </span>

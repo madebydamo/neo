@@ -1619,7 +1619,6 @@ a.neo-sem-name:focus-visible {
 .neo-agent-typing:empty::after { content: "…"; opacity: 0.5; }
 .neo-agent-msg--note { font-size: 0.75rem; color: color-mix(in oklab, var(--color-base-content) 55%, transparent); }
 .neo-agent-error { color: var(--color-error); }
-.neo-agent-commentary { font-style: italic; }
 .neo-agent-tools { font-size: 0.72rem; color: color-mix(in oklab, var(--color-base-content) 55%, transparent); }
 .neo-agent-msg--approval {
   padding: 0.6rem 0.75rem;

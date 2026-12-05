@@ -1,4 +1,9 @@
 {{!-- Settings tab: system-wide option sections, Access + SSH keys + settings.toml backup, power. --}}
+{{#*inline "loadingCard"}}
+<div class="rounded-box border border-base-300 bg-base-100 p-4 text-xs text-base-content/50 flex items-center gap-2">
+  <span class="loading loading-spinner loading-xs"></span> {{text}}
+</div>
+{{/inline}}
 <div id="core-grid" class="space-y-6 sm:space-y-8">
   <div>
     <h2 class="text-xl sm:text-2xl font-semibold tracking-tight">Settings</h2>
@@ -30,20 +35,14 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-3">
       <div hx-get="/ssh/homeserver/public-key-card" hx-trigger="load" hx-swap="innerHTML" class="min-w-0 [&>*]:h-full">
-        <div class="rounded-box border border-base-300 bg-base-100 p-4 text-xs text-base-content/50 flex items-center gap-2">
-          <span class="loading loading-spinner loading-xs"></span> Loading SSH public key…
-        </div>
+        {{> loadingCard text="Loading SSH public key…"}}
       </div>
       <div hx-get="/ssh/git/public-key-card" hx-trigger="load" hx-swap="innerHTML" class="min-w-0 [&>*]:h-full">
-        <div class="rounded-box border border-base-300 bg-base-100 p-4 text-xs text-base-content/50 flex items-center gap-2">
-          <span class="loading loading-spinner loading-xs"></span> Loading git SSH public key…
-        </div>
+        {{> loadingCard text="Loading git SSH public key…"}}
       </div>
     </div>
     <div hx-get="/secrets/card" hx-trigger="load" hx-swap="outerHTML">
-      <div class="rounded-box border border-base-300 bg-base-100 p-4 text-xs text-base-content/50 flex items-center gap-2">
-        <span class="loading loading-spinner loading-xs"></span> Loading secrets…
-      </div>
+      {{> loadingCard text="Loading secrets…"}}
     </div>
 
     <div id="settings-toml-card" class="rounded-box border border-base-300 bg-base-100 p-4">

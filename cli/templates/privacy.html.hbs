@@ -8,11 +8,7 @@
                setLook(v) { this.look = v; NeoUtil.store('local').set('neo-privacy-look', v); },
                pick(id) { this.sel = this.sel === id ? null : id; history.replaceState(history.state, '', this.sel ? '#' + this.sel : location.pathname);
                           if (this.sel) this.$nextTick(() => { const d = document.getElementById('privacy-detail'); if (d && window.innerWidth < 1024) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }); } }">
-  {{#if error}}
-    <div role="alert" class="alert alert-error alert-soft text-sm">
-      <div class="text-xs whitespace-pre-wrap break-words font-mono">{{error}}</div>
-    </div>
-  {{/if}}
+  {{> partials/error_alert}}
 
   {{#if disabled}}
     <p class="text-sm text-base-content/60">The privacy map is part of the guides, which are turned off. Switch on <a class="link" href="/configuration/option/neo?focus=guides" hx-get="/configuration/option/neo?focus=guides" hx-target="#config-content" hx-swap="innerHTML" hx-push-url="true">Show guides</a> in the neo settings to see it.</p>

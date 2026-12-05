@@ -22,11 +22,11 @@
   border-radius: 0 9999px 9999px 0;
   background-color: var(--color-primary);
 }
-.svc-label { font-size: 9px; line-height: 10px; word-break: break-all; text-align: center; }
 
 /* Ensure the green "warm" dot (::after) is positioned inside the sidebar button */
 .svc-btn {
   position: relative;
+  -webkit-touch-callout: none;
 }
 
 /* Warm (loaded in the iframe cache) indicator on sidebar items — top-right.
@@ -110,7 +110,6 @@
   scrollbar-width: none;
 }
 #sidebar-scroll::-webkit-scrollbar { display: none; }
-.svc-btn { -webkit-touch-callout: none; }
 
 /* Folder tile: 2x2 preview of the first four services. */
 .neo-group-grid {

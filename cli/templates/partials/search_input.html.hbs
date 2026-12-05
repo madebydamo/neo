@@ -1,0 +1,7 @@
+{{! Search field bound to Alpine `q`; Escape clears it. Params: placeholder, label, class, kbd (show the "/" hint). }}
+<label class="input input-sm sm:input-md w-full sm:w-80 neo-search{{#if class}} {{class}}{{/if}}">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-50 shrink-0" aria-hidden="true"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.45 4.39l3.08 3.08a.75.75 0 11-1.06 1.06l-3.08-3.08A7 7 0 012 9z" clip-rule="evenodd"/></svg>
+  <input type="search" x-ref="search" x-model="q" @keydown.escape.prevent="q = ''; $el.blur()"
+         class="grow" placeholder="{{placeholder}}" aria-label="{{label}}" autocomplete="off">
+  {{#if kbd}}<kbd class="kbd kbd-sm neo-kbd-hint hidden sm:inline-flex" x-show="!q">/</kbd>{{/if}}
+</label>

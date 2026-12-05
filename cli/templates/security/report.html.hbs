@@ -1,4 +1,12 @@
 {{!-- Security report (neo security serve, own subdomain). Read-only; context: serve.rs Page. --}}
+{{#*inline "statCard"}}
+<button type="button" class="card bg-base-100 shadow text-left transition-shadow hover:shadow-md" :class="show === '{{key}}' && 'ring-2 {{ring}}'" @click="show = show === '{{key}}' ? 'open' : '{{key}}'">
+  <div class="card-body p-3 sm:p-4 gap-0.5">
+    <span class="text-2xl sm:text-3xl font-semibold{{#if tone}} {{tone}}{{/if}}">{{count}}</span>
+    <span class="text-xs sm:text-sm text-base-content/70">{{label}}</span>
+  </div>
+</button>
+{{/inline}}
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -77,30 +85,10 @@
         {{/each}}
 
         <div class="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3 mb-4 sm:mb-6">
-          <button type="button" class="card bg-base-100 shadow text-left transition-shadow hover:shadow-md" :class="show === 'attention' && 'ring-2 ring-error'" @click="show = show === 'attention' ? 'open' : 'attention'">
-            <div class="card-body p-3 sm:p-4 gap-0.5">
-              <span class="text-2xl sm:text-3xl font-semibold text-error">{{attention}}</span>
-              <span class="text-xs sm:text-sm text-base-content/70">Need attention</span>
-            </div>
-          </button>
-          <button type="button" class="card bg-base-100 shadow text-left transition-shadow hover:shadow-md" :class="show === 'waiting' && 'ring-2 ring-warning'" @click="show = show === 'waiting' ? 'open' : 'waiting'">
-            <div class="card-body p-3 sm:p-4 gap-0.5">
-              <span class="text-2xl sm:text-3xl font-semibold">{{waiting}}</span>
-              <span class="text-xs sm:text-sm text-base-content/70">Waiting for a fix upstream</span>
-            </div>
-          </button>
-          <button type="button" class="card bg-base-100 shadow text-left transition-shadow hover:shadow-md" :class="show === 'unreviewed' && 'ring-2 ring-base-content/40'" @click="show = show === 'unreviewed' ? 'open' : 'unreviewed'">
-            <div class="card-body p-3 sm:p-4 gap-0.5">
-              <span class="text-2xl sm:text-3xl font-semibold">{{unreviewed}}</span>
-              <span class="text-xs sm:text-sm text-base-content/70">Not reviewed yet</span>
-            </div>
-          </button>
-          <button type="button" class="card bg-base-100 shadow text-left transition-shadow hover:shadow-md" :class="show === 'harmless' && 'ring-2 ring-success'" @click="show = show === 'harmless' ? 'open' : 'harmless'">
-            <div class="card-body p-3 sm:p-4 gap-0.5">
-              <span class="text-2xl sm:text-3xl font-semibold text-success">{{harmless}}</span>
-              <span class="text-xs sm:text-sm text-base-content/70">Checked and harmless here</span>
-            </div>
-          </button>
+          {{> statCard key="attention" ring="ring-error" tone="text-error" count=attention label="Need attention"}}
+          {{> statCard key="waiting" ring="ring-warning" count=waiting label="Waiting for a fix upstream"}}
+          {{> statCard key="unreviewed" ring="ring-base-content/40" count=unreviewed label="Not reviewed yet"}}
+          {{> statCard key="harmless" ring="ring-success" tone="text-success" count=harmless label="Checked and harmless here"}}
         </div>
 
         {{#if unreviewed}}{{#if ai}}
@@ -115,10 +103,7 @@
             {{#if new_count}}<button type="button" class="btn btn-xs sm:btn-sm rounded-full font-normal" :class="show === 'new' ? 'btn-neutral' : 'btn-ghost bg-base-100 border-base-300'" @click="show = 'new'">New ({{new_count}})</button>{{/if}}
             <button type="button" id="show-all" class="btn btn-xs sm:btn-sm rounded-full font-normal" :class="show === 'all' ? 'btn-neutral' : 'btn-ghost bg-base-100 border-base-300'" @click="show = 'all'">Everything</button>
           </div>
-          <label class="input input-sm sm:input-md w-full sm:w-80 sm:ml-auto">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-4 h-4 opacity-50 shrink-0" aria-hidden="true"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.45 4.39l3.08 3.08a.75.75 0 11-1.06 1.06l-3.08-3.08A7 7 0 012 9z" clip-rule="evenodd"/></svg>
-            <input type="search" x-model="q" class="grow" placeholder="Search CVE, package or service" aria-label="Search findings" autocomplete="off">
-          </label>
+          {{> partials/search_input placeholder="Search CVE, package or service" label="Search findings" class="sm:ml-auto"}}
         </div>
 
         <div class="space-y-2">
@@ -182,7 +167,8 @@
                   </details>
                 {{/if}}
                 {{!-- Decisions (decisions.json, also neo security accept|reset). --}}
-                <div class="flex flex-wrap items-center gap-2" x-data="{ accepting: false, reason: '', busy: false, err: '' }">
+                <div class="flex flex-wrap items-center gap-2" x-data="{ accepting: false, reason: '', busy: false, err: '',
+                       decide(action, reason) { this.busy = true; NeoSecurityReport.decide('{{id}}', action, reason).catch(e => { this.err = e.message; this.busy = false }) } }">
                   {{#if ../assistant}}
                     <button type="button" class="btn btn-sm gap-1.5"
                             data-neo-agent="security:{{id}}" data-neo-agent-title="{{vuln_id}} in {{package}}"
@@ -193,18 +179,18 @@
                   {{/if}}
                   {{#if accepted}}
                     <button type="button" class="btn btn-sm btn-ghost" :disabled="busy"
-                            @click="busy = true; NeoSecurityReport.decide('{{id}}', 'reset').catch(e => { err = e.message; busy = false })"
+                            @click="decide('reset')"
                             title="Undo: the AI reviews it again">Undo “not relevant”</button>
                   {{else}}
                     <button type="button" class="btn btn-sm" x-show="!accepting"
                             @click="accepting = true; $nextTick(() => $refs.reason.focus())">Not relevant here</button>
                     {{#if reviewable}}
                       <button type="button" class="btn btn-sm btn-ghost" x-show="!accepting" :disabled="busy"
-                              @click="busy = true; NeoSecurityReport.decide('{{id}}', 'reset').catch(e => { err = e.message; busy = false })"
+                              @click="decide('reset')"
                               title="Have the AI look at it again">Review again</button>
                     {{/if}}
                     <form class="flex flex-wrap items-center gap-2 w-full" x-show="accepting" x-cloak
-                          @submit.prevent="busy = true; NeoSecurityReport.decide('{{id}}', 'accept', reason).catch(e => { err = e.message; busy = false })">
+                          @submit.prevent="decide('accept', reason)">
                       <input x-ref="reason" x-model="reason" maxlength="500" class="input input-sm flex-1 min-w-48"
                              placeholder="Why? Optional, e.g. we do not use that feature" aria-label="Reason">
                       <button type="submit" class="btn btn-sm btn-primary" :disabled="busy">Mark as not relevant</button>

@@ -31,11 +31,7 @@
     </div>
   </div>
 
-  {{#if error}}
-    <div role="alert" class="alert alert-error alert-soft text-sm">
-      <div class="text-xs whitespace-pre-wrap break-words font-mono">{{error}}</div>
-    </div>
-  {{/if}}
+  {{> partials/error_alert}}
   {{#if save_error}}
     <div role="alert" class="alert alert-error alert-soft text-sm">{{save_error}}</div>
   {{/if}}
