@@ -9,7 +9,18 @@
     with lib; let
       cfg = config.neo.services.nextcloud;
       appdata = cfg.appdata;
-      nextcloudUrl = lib.neo.publicHost config cfg;
+      host = lib.neo.publicHost config cfg;
+      appEnv = {
+        MYSQL_HOST = "nextcloud-db";
+        MYSQL_DATABASE = "nextcloud";
+        MYSQL_USER = "nextcloud";
+        REDIS_HOST = "nextcloud-redis";
+        OVERWRITEPROTOCOL = "https";
+        OVERWRITEHOST = host;
+        TRUSTED_PROXIES = "0.0.0.0/32";
+        NEXTCLOUD_DEFAULT_GROUP = "all_users";
+        TZ = config.neo.core.timeZone;
+      };
     in {
       config = mkIf cfg.enabled (mkMerge [
         # Cache only, nothing on disk.
@@ -62,17 +73,7 @@
 
             nextcloud = {
               image = cfg.containers."nextcloud";
-              environment = {
-                MYSQL_HOST = "nextcloud-db";
-                MYSQL_DATABASE = "nextcloud";
-                MYSQL_USER = "nextcloud";
-                REDIS_HOST = "nextcloud-redis";
-                OVERWRITEPROTOCOL = "https";
-                OVERWRITEHOST = nextcloudUrl;
-                TRUSTED_PROXIES = "0.0.0.0/32";
-                NEXTCLOUD_DEFAULT_GROUP = "all_users";
-                TZ = config.neo.core.timeZone;
-              };
+              environment = appEnv;
               volumes = [
                 "${appdata}/html:/var/www/html"
               ];
@@ -83,17 +84,7 @@
             nextcloud-cron = {
               image = cfg.containers."nextcloud-cron";
               entrypoint = "/cron.sh";
-              environment = {
-                MYSQL_HOST = "nextcloud-db";
-                MYSQL_DATABASE = "nextcloud";
-                MYSQL_USER = "nextcloud";
-                REDIS_HOST = "nextcloud-redis";
-                OVERWRITEPROTOCOL = "https";
-                OVERWRITEHOST = nextcloudUrl;
-                TRUSTED_PROXIES = "0.0.0.0/32";
-                NEXTCLOUD_DEFAULT_GROUP = "all_users";
-                TZ = config.neo.core.timeZone;
-              };
+              environment = appEnv;
               volumes = [
                 "${appdata}/html:/var/www/html"
               ];
@@ -110,27 +101,17 @@
             description = "Nextcloud post-install configuration (upgrade, maintenance window, defaults)";
             containers = ["nextcloud-db" "nextcloud-redis" "nextcloud"];
             attachTo = ["nextcloud"];
-            retryInterval = 60;
-            script = let
-              docker = "${pkgs.docker}/bin/docker";
-              occ = "${docker} exec --user www-data nextcloud php occ";
-            in ''
-              echo "Running Nextcloud setup..."
-              if ${occ} status 2>/dev/null | grep -Eq 'needsDbUpgrade:[[:space:]]*true'; then
-                echo "Pending Nextcloud DB upgrade detected, running occ upgrade..."
-                ${occ} upgrade
-                ${occ} maintenance:mode --off || true
-              fi
-
-              ${occ} config:system:set maintenance_window_start --value ${toString cfg.maintenanceWindowStart} --type integer
-              ${occ} config:system:set default_phone_region --value '${cfg.defaultPhoneRegion}'
-              ${occ} config:system:set instanceid --value '${cfg.instanceId}'
-              ${occ} config:system:set overwritehost --value '${nextcloudUrl}'
-              ${occ} config:system:set trusted_proxies 0 --value '0.0.0.0/0' --type string
-              ${occ} maintenance:repair --include-expensive
-              ${occ} db:add-missing-indices
-              echo "Nextcloud setup completed."
-            '';
+            script = getExe (pkgs.writeShellApplication {
+              name = "nextcloud-setup";
+              runtimeInputs = [pkgs.docker pkgs.gnugrep];
+              runtimeEnv = {
+                NEO_MAINTENANCE_WINDOW_START = toString cfg.maintenanceWindowStart;
+                NEO_PHONE_REGION = cfg.defaultPhoneRegion;
+                NEO_INSTANCE_ID = cfg.instanceId;
+                NEO_HOST = toString host;
+              };
+              text = builtins.readFile ./setup.sh;
+            });
           };
         }
       ]);
