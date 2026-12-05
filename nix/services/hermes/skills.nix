@@ -46,53 +46,45 @@
         + lib.optionalString (gitCfg.tokens ? "github.com") " (`gh` is authenticated through `GH_TOKEN`)";
     };
 
-    # Meta architecture skill always published when Hermes is on.
-    homeserverSkill = {
-      name = "neo-homeserver";
-      description = "Neo homeserver architecture, volumes, apply workflow";
+    mkNeoSkill = {
+      name,
+      description,
+      tags,
+      title,
+      body,
+      includeCredentialsFooter ? false,
+    }: {
+      inherit name description tags;
       category = "neo";
-      tags = ["neo" "architecture" "homeserver"];
       content = neo.mkSkillMd {
-        name = "neo-homeserver";
-        description = "Neo homeserver architecture, volumes, apply workflow";
-        tags = ["neo" "architecture" "homeserver"];
+        inherit name description tags title body includeCredentialsFooter;
         includeDerived = false;
-        includeCredentialsFooter = true;
-        title = "Neo · Homeserver architecture";
-        body = fill ./prose/homeserver-skill.md (volumeVars // gitVars // {domain = domainOr "(services.swag.domain unset)";});
       };
       references = {};
       scripts = {};
     };
 
-    updateSupervisorSkill = {
+    homeserverSkill = mkNeoSkill {
+      name = "neo-homeserver";
+      description = "Neo homeserver architecture, volumes, apply workflow";
+      tags = ["neo" "architecture" "homeserver"];
+      includeCredentialsFooter = true;
+      title = "Neo · Homeserver architecture";
+      body = fill ./prose/homeserver-skill.md (volumeVars // gitVars // {domain = domainOr "(services.swag.domain unset)";});
+    };
+
+    updateSupervisorSkill = mkNeoSkill {
       name = "neo-update-supervisor";
       description = "Classify system/docker updater runs; notify; Docker rollback";
-      category = "neo";
       tags = ["neo" "updates" "supervision"];
-      content = neo.mkSkillMd {
-        name = "neo-update-supervisor";
-        description = "Classify system/docker updater runs; notify; Docker rollback";
-        tags = ["neo" "updates" "supervision"];
-        includeDerived = false;
-        includeCredentialsFooter = false;
-        title = "Neo · Update supervisor";
-        body = fill ./prose/update-supervisor-skill.md {inherit (volumes) appdata;};
-      };
-      references = {};
-      scripts = {};
+      title = "Neo · Update supervisor";
+      body = fill ./prose/update-supervisor-skill.md {inherit (volumes) appdata;};
     };
 
     # Every guide (neo.guides) as a skill, so "Do it with AI" can load it.
     # {{domain}} / {{service.<name>.url}} filled like the web UI does.
     services = config.neo.services;
-    serviceUrls = lib.filterAttrs (_: v: v != null) (lib.mapAttrs (_: svc: let
-      sub = svc.subdomain or null;
-    in
-      if sub == null || domain == null
-      then null
-      else "https://${sub}.${domain}")
-    services);
+    serviceUrls = lib.filterAttrs (_: v: v != null) (lib.mapAttrs (_: lib.neo.publicUrl config) services);
     fillGuide = text:
       builtins.replaceStrings
       (["{{domain}}"] ++ map (n: "{{service.${n}.url}}") (lib.attrNames serviceUrls))
@@ -106,17 +98,11 @@
         ++ lib.attrValues serviceUrls)
       text;
     toolsOn = cfg.neoToolsToken != null && cfg.neoToolsToken != "";
-    guideSkills = lib.mapAttrsToList (id: g: let
-      name = "neo-guide-${id}";
-      description = "Guide: ${g.title}";
-      tags = ["neo" "guide"] ++ g.tags;
-    in {
-      inherit name description tags;
-      category = "neo";
-      content = neo.mkSkillMd {
-        inherit name description tags;
-        includeDerived = false;
-        includeCredentialsFooter = false;
+    guideSkills = lib.mapAttrsToList (id: g:
+      mkNeoSkill {
+        name = "neo-guide-${id}";
+        description = "Guide: ${g.title}";
+        tags = ["neo" "guide"] ++ g.tags;
         title = "Neo guide · ${g.title}";
         body = ''
           ## When to Use
@@ -137,10 +123,7 @@
           ## Guide
           ${fillGuide (builtins.readFile g.body)}
         '';
-      };
-      references = {};
-      scripts = {};
-    }) (lib.optionalAttrs config.neo.services.neo.guides (config.neo.guides or {}));
+      }) (lib.optionalAttrs config.neo.services.neo.guides (config.neo.guides or {}));
 
     allSkillConfs =
       skillConfs
@@ -201,10 +184,7 @@
             if (svc.skill.conf or null) != null
             then "/${svc.skill.conf.name}"
             else "-";
-          url =
-            if domain != null && sub != "-"
-            then "https://${sub}.${domain}"
-            else "-";
+          url = lib.defaultTo "-" (lib.neo.publicUrl config svc);
         in "| ${name} | ${sub} | ${units} | ${url} | ${skillName} |\n"
       )
       enabledServiceNames;
@@ -221,10 +201,6 @@
         skillIndex = skillIndexRows;
       });
 
-    soulMd = builtins.readFile ./prose/soul.md;
-
-    soulFile = pkgs.writeText "neo-hermes-SOUL.md" soulMd;
-
     # Skill names published this generation (for pruning stale Neo-managed symlinks).
     managedSkillNames = lib.sort (a: b: a < b) (map (c: c.name) allSkillConfs);
     managedNamesFile = pkgs.writeText "neo-hermes-managed-skill-names" (
@@ -234,108 +210,36 @@
     # cannot point at skillsTree itself: a local directory of the same name
     # would be a second resolved path, and skill_view then refuses the name.
     externalSkillsDir = "${cfg.stateDir}/.hermes/neo-external-skills";
+    linkSkills = pkgs.writeShellApplication {
+      name = "hermes-neo-skills";
+      runtimeInputs = [pkgs.coreutils pkgs.gnugrep];
+      runtimeEnv = {
+        HERMES_HOME = "${cfg.stateDir}/.hermes";
+        EXTERNAL_DIR = externalSkillsDir;
+        TREE = skillsTree;
+        NAMES_FILE = managedNamesFile;
+      };
+      text = builtins.readFile ./link-skills.sh;
+    };
+    soulPath = "${cfg.stateDir}/.hermes/SOUL.md";
   in {
     config = lib.mkIf cfg.enabled {
       services.hermes-agent.settings.skills.external_dirs = [externalSkillsDir];
       services.hermes-agent.documents."AGENTS.md" = lib.mkForce agentsMd;
 
-      # skill_view resolves HERMES_HOME/skills and external_dirs and refuses two resolved paths for one name.
-      system.activationScripts.hermes-neo-skills = lib.stringAfter ["users" "hermes-reown" "hermes-agent-setup"] ''
-        set -euo pipefail
-        hermes_home="${cfg.stateDir}/.hermes"
-        skills_dir="$hermes_home/skills"
-        external_dir="${externalSkillsDir}"
-        tree="${skillsTree}"
-        names_file="${managedNamesFile}"
+      system.activationScripts.hermes-neo-skills = lib.stringAfter ["users" "hermes-reown" "hermes-agent-setup"] (lib.getExe linkSkills);
 
-        # True when the symlink text is one this generator created.
-        neo_managed() {
-          case "$1" in
-            /nix/store/*-neo-hermes-skills/*) return 0 ;;
-            *) return 1 ;;
-          esac
-        }
-
-        link_store() {
-          ln -sfn "$1" "$2"
-          chown -h hermes:hermes "$2"
-        }
-
-        # Shadowed names must not stay visible through external_dirs.
-        drop_external() {
-          ext="$external_dir/$1"
-          if [ ! -L "$ext" ] && [ -e "$ext" ]; then
-            echo "hermes-neo-skills: $ext is not a Neo symlink; refusing to hide a shadowed skill behind it" >&2
-            exit 1
-          fi
-          if [ -L "$ext" ]; then
-            target=$(readlink "$ext" || true)
-            if neo_managed "$target"; then
-              rm -f "$ext"
-            else
-              echo "hermes-neo-skills: $ext is not a Neo symlink; refusing to hide a shadowed skill behind it" >&2
-              exit 1
-            fi
-          fi
-        }
-
-        mkdir -p "$skills_dir" "$external_dir"
-        chown hermes:hermes "$skills_dir" "$external_dir"
-        chmod 2770 "$skills_dir"
-        chmod 0755 "$external_dir"
-
-        if [ -d "$tree" ]; then
-          for src in "$tree"/*; do
-            [ -d "$src" ] || continue
-            name=$(basename "$src")
-            dest="$skills_dir/$name"
-            if [ -L "$dest" ]; then
-              target=$(readlink "$dest" || true)
-              if ! neo_managed "$target"; then
-                drop_external "$name"
-                continue
-              fi
-            elif [ -e "$dest" ]; then
-              drop_external "$name"
-              continue
-            fi
-            link_store "$src" "$dest"
-            link_store "$src" "$external_dir/$name"
-          done
-        fi
-
-        # Removed skills: only symlinks this generator created.
-        prune_neo_links() {
-          dir="$1"
-          for dest in "$dir"/*; do
-            [ -L "$dest" ] || continue
-            name=$(basename "$dest")
-            target=$(readlink "$dest" || true)
-            neo_managed "$target" || continue
-            if ! grep -Fxq -- "$name" "$names_file"; then
-              rm -f "$dest"
-            fi
-          done
-        }
-        prune_neo_links "$skills_dir"
-        prune_neo_links "$external_dir"
-      '';
-
-      system.activationScripts.hermes-neo-soul = lib.stringAfter ["users" "hermes-reown" "hermes-agent-setup"] (
-        if cfg.forceSoul
-        then ''
-          install -o hermes -g hermes -m 0640 ${soulFile} ${cfg.stateDir}/.hermes/SOUL.md
+      system.activationScripts.hermes-neo-soul = lib.stringAfter ["users" "hermes-reown" "hermes-agent-setup"] ''
+        if ${
+          if cfg.forceSoul
+          then "true"
+          else "[ ! -f ${soulPath} ]"
+        }; then
+          install -o hermes -g hermes -m 0640 ${./prose/soul.md} ${soulPath}
           touch ${cfg.stateDir}/.hermes/.neo-soul-managed
           chown hermes:hermes ${cfg.stateDir}/.hermes/.neo-soul-managed
-        ''
-        else ''
-          if [ ! -f ${cfg.stateDir}/.hermes/SOUL.md ]; then
-            install -o hermes -g hermes -m 0640 ${soulFile} ${cfg.stateDir}/.hermes/SOUL.md
-            touch ${cfg.stateDir}/.hermes/.neo-soul-managed
-            chown hermes:hermes ${cfg.stateDir}/.hermes/.neo-soul-managed
-          fi
-        ''
-      );
+        fi
+      '';
     };
   };
 }
