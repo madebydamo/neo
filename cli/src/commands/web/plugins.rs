@@ -1,8 +1,4 @@
-//! Plugin ownership, badges and settings cleanup when a plugin instance is removed.
-//!
-//! Instances are keyed by their `core.plugins` id (crate::utils::plugins).
-//! Ownership comes from extract_plugin_inventory.nix and always keys on the id,
-//! so editing an instance's URL never drops its settings.
+//! Plugin ownership keys on the `core.plugins` id, so editing a URL never drops settings.
 
 use std::collections::{HashMap, HashSet};
 
@@ -11,11 +7,7 @@ use toml_edit::DocumentMut;
 use super::types::{PluginInventoryEntry, Service, ServicePlugin};
 pub use crate::utils::plugins::plugin_label;
 
-/// Services whose settings tables should be dropped when instances are removed.
-///
-/// A service is removed only when **every** instance that declares it is gone.
-/// Core services (no owners) stay. A service declared by two instances stays if
-/// either remains.
+/// Only when every instance that declares a service is gone; core services stay.
 pub fn services_to_remove(
     owners: &HashMap<String, Vec<String>>,
     old_ids: &[String],
@@ -35,7 +27,7 @@ pub fn services_to_remove(
     gone
 }
 
-/// Delete `[services.<name>]` tables. Returns true if anything was removed.
+/// True if anything was removed.
 pub fn strip_service_tables(doc: &mut DocumentMut, services: &[String]) -> bool {
     if services.is_empty() {
         return false;
@@ -52,7 +44,6 @@ pub fn strip_service_tables(doc: &mut DocumentMut, services: &[String]) -> bool 
     changed
 }
 
-/// Badge/filter records for instance ids (ids are unique, so they are the label).
 pub fn plugin_badges(ids: &[String], inventory: &[PluginInventoryEntry]) -> Vec<ServicePlugin> {
     ids.iter()
         .map(|id| {

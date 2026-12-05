@@ -1,6 +1,4 @@
-//! Settings → Secrets card: where secret settings live (docs/design/secrets.md),
-//! who can decrypt them and the switches the backend allows. Rendered by
-//! `templates/secrets_card.html.hbs`.
+//! Settings → Secrets card (docs/design/secrets.md).
 
 use serde::Serialize;
 use toml_edit::DocumentMut;
@@ -10,7 +8,7 @@ use crate::commands::web::types::AppConfig;
 use crate::utils::secrets_store::{admin_keys, host_key, ignored_keys, IDENTITY_FILE};
 use crate::utils::secrets_yaml::{Backend, PLAIN_FILE, SOPS_FILE};
 
-/// Short display form of a public key: type, …last 12 chars, comment.
+/// Type, …last 12 chars, comment.
 fn short_key(key: &str) -> String {
     let mut parts = key.split_whitespace();
     let kind = parts.next().unwrap_or("");
@@ -22,7 +20,6 @@ fn short_key(key: &str) -> String {
         .to_string()
 }
 
-/// Authorized keys with their comments, ed25519 only (the admins).
 fn admin_display(doc: &DocumentMut) -> Vec<String> {
     let admins = admin_keys(doc);
     doc.get("core")
@@ -45,7 +42,7 @@ fn admin_display(doc: &DocumentMut) -> Vec<String> {
 
 #[derive(Serialize)]
 pub struct Message {
-    /// Alert kind: success, error or warning.
+    /// success, error or warning.
     kind: String,
     text: String,
 }
@@ -58,15 +55,14 @@ pub struct CardContext {
     sops_file: &'static str,
     identity_file: &'static str,
     escrowed: bool,
-    /// This machine's host key (short form).
     host: Option<String>,
     admins: Vec<String>,
-    /// Authorized keys that cannot decrypt (not ssh-ed25519).
+    /// Not ssh-ed25519: they cannot decrypt.
     ignored: usize,
     message: Option<Message>,
 }
 
-/// The card's context; `message` is `(kind, text)` of an operation result.
+/// `message` is `(kind, text)` of an operation result.
 pub fn context(config: &AppConfig, message: Option<(&str, &str)>) -> CardContext {
     let (doc, unreadable) = match load_settings_doc(&config.settings_path) {
         Ok(doc) => (doc, None),

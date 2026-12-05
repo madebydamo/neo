@@ -85,7 +85,6 @@ async fn inspect_image(docker: &str, cname: &str) -> Result<String, String> {
     Ok(img.to_string())
 }
 
-/// `docker pull`, streaming progress to the unit's status slot.
 async fn pull_image(
     docker: &str,
     img: &str,
@@ -155,7 +154,6 @@ async fn report_pull_progress(
     }
 }
 
-/// docker inspect → pull → systemctl restart.
 pub async fn run_container_pull(unit: String, cname: String, config: Arc<AppConfig>) {
     let push = |msg: &str| push_status(&unit, status_pulling(msg), &config);
     let docker = bins::docker();

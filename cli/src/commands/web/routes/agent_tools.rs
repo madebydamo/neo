@@ -1,10 +1,5 @@
-//! Settings tools for the assistant (MCP over streamable HTTP, JSON responses).
-//!
-//! `POST /internal/mcp` with `Authorization: Bearer <token>`; the token is read
-//! from `$NEO_AGENT_TOKEN_FILE` (rendered by the Hermes module). Without a
-//! token file the endpoint does not exist (404). SWAG never forwards
-//! `/internal/`. The tools read settings (secrets redacted) and create
-//! proposals; saving and applying stay with the user (routes/proposals.rs).
+//! Settings tools for the assistant (MCP, JSON responses) at `POST /internal/mcp`.
+//! Without `$NEO_AGENT_TOKEN_FILE` the endpoint answers 404; SWAG never forwards `/internal/`.
 use std::sync::Arc;
 
 use rocket::http::Status;
@@ -24,7 +19,6 @@ use crate::commands::web::util::service_name_ok;
 
 const PROTOCOL: &str = "2025-06-18";
 
-/// Request carried a valid bearer token.
 pub struct AgentToken;
 
 fn expected_token() -> Option<String> {
@@ -147,8 +141,7 @@ fn strip_null(t: &OptionType) -> &OptionType {
     }
 }
 
-/// Fields of an entry (attrsOf of submodule) or of a submodule: the shape
-/// without values, so the assistant can address one with `field`.
+/// The shape without values, so the assistant can address a field.
 fn entry_fields(t: &OptionType) -> Option<Vec<Value>> {
     let t = strip_null(t);
     let t = if t.kind == "attrsOf" {

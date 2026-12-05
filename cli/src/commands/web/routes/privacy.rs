@@ -1,4 +1,4 @@
-//! Privacy map: `/configuration/privacy` (neo.privacy.categories × services × guides).
+//! Privacy map (neo.privacy.categories × services × guides).
 use std::sync::Arc;
 
 use rocket::{get, State};
@@ -55,7 +55,7 @@ pub struct PrivacyCategory {
     pub guides: Vec<PrivacyGuide>,
     #[serde(default)]
     pub home_now: bool,
-    /// Position on the orbit look (percent of the square scene) and float delay.
+    /// Percent of the square scene, and float delay.
     #[serde(default)]
     pub x: f32,
     #[serde(default)]
@@ -64,12 +64,9 @@ pub struct PrivacyCategory {
     pub delay: f32,
 }
 
-/// Orbit radii (percent of the scene): data at home circles close to the
-/// server core, data still in the cloud drifts on the outer ring.
 const HOME_RING: f32 = 23.0;
 const CLOUD_RING: f32 = 41.0;
 
-/// Spread each group evenly around its ring, starting at the top.
 fn place(at_home: &mut [PrivacyCategory], in_cloud: &mut [PrivacyCategory]) {
     fn ring(items: &mut [PrivacyCategory], r: f32, offset: f32) {
         let n = items.len().max(1) as f32;
@@ -84,8 +81,7 @@ fn place(at_home: &mut [PrivacyCategory], in_cloud: &mut [PrivacyCategory]) {
     ring(in_cloud, CLOUD_RING, 0.5);
 }
 
-/// The easiest kind of data to bring home next: a cloud category with the
-/// shortest guide, else the first one with an app for it.
+/// A cloud category with the shortest guide, else the first one with an app for it.
 #[derive(Serialize, Default)]
 struct NextStep {
     id: String,
@@ -144,7 +140,7 @@ struct PrivacyContext {
     home_count: usize,
     cloud_count: usize,
     total: usize,
-    /// Share kept at home, 0–100 (progress ring and meter).
+    /// 0–100.
     percent: u32,
     next: Option<NextStep>,
     assistant: bool,

@@ -62,11 +62,11 @@ struct CardContext {
     asks: Vec<AskInput>,
     status: Status,
     pending: bool,
-    /// Another request is saving it: the card re-fetches itself.
+    /// The card re-fetches itself.
     saving: bool,
     done: bool,
     message: String,
-    /// Other saved-but-not-applied changes (Apply activates them too).
+    /// Apply activates them too.
     other_pending: bool,
 }
 
@@ -129,7 +129,7 @@ fn asked(form: Asked) -> HashMap<String, String> {
         .collect()
 }
 
-/// Save through the form's write path; `Err` is a message for the card.
+/// `Err` is a message for the card.
 async fn save(
     config: &AppConfig,
     p: &Proposal,
@@ -157,8 +157,7 @@ pub async fn proposal_save(config: &State<Arc<AppConfig>>, id: &str, form: Asked
     card(config, p).await
 }
 
-/// Save, then activate like the Apply button. The activation output goes to
-/// the changes dialog (out-of-band swap), the card shows the result.
+/// The activation output goes to the changes dialog (OOB), the card shows the result.
 #[post("/proposals/<id>/apply", data = "<form>")]
 pub async fn proposal_apply(
     config: &State<Arc<AppConfig>>,
@@ -237,7 +236,7 @@ pub async fn proposal_reject(config: &State<Arc<AppConfig>>, id: &str) -> Templa
     card(config, p).await
 }
 
-/// Full page for a proposal (link from Telegram or the assistant's dashboard).
+/// Linked from Telegram or the assistant's dashboard.
 #[get("/proposals/<id>")]
 pub async fn proposal_page(
     config: &State<Arc<AppConfig>>,

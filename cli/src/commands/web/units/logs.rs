@@ -1,6 +1,4 @@
-//! Live journal of one unit for the logs dialog: the last 100 lines, then
-//! whatever follows. The journalctl child is killed when this is dropped (the
-//! client closed the EventSource).
+//! Live journal of one unit for the logs dialog; journalctl is killed when this is dropped.
 use std::process::Stdio;
 
 use tokio::io::{AsyncBufReadExt, BufReader, Lines};
@@ -14,9 +12,7 @@ pub struct JournalFollow {
 }
 
 impl JournalFollow {
-    /// `journalctl -u <unit> -n 100 -f` (neo-web's user is in `systemd-journal`).
-    /// The unit name must be checked by the caller (`unit_name_valid`). `Err` is
-    /// a message for the dialog.
+    /// The caller checks the unit name. neo-web's user is in `systemd-journal`.
     pub fn start(unit: &str) -> Result<Self, String> {
         let mut child = Command::new(bins::journalctl())
             .args([
@@ -44,7 +40,6 @@ impl JournalFollow {
         })
     }
 
-    /// The next journal line; `None` when journalctl ended.
     pub async fn next_line(&mut self) -> std::io::Result<Option<String>> {
         self.lines.next_line().await
     }

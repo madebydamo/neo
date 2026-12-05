@@ -24,7 +24,6 @@ use crate::utils::command::git_cmd;
 use crate::utils::generation::GenerationMode;
 use crate::utils::locks::OpInfo;
 
-/// Versioning tab partial (`/configuration/versioning`); data loads client-side.
 pub fn branches_template() -> Template {
     Template::render("branches", serde_json::json!({}))
 }
@@ -141,7 +140,6 @@ fn diff_html(dir: &Path, a: &str, b: &str) -> RawHtml<String> {
     }
 }
 
-/// Checkout activation branch tip for rev, then trigger full activate.
 #[post("/versioning/activate/<rev>")]
 pub async fn versioning_activate(
     config: &State<Arc<AppConfig>>,
@@ -179,7 +177,6 @@ fn activate_rev(config: &AppConfig, rev: &str) -> Result<RawHtml<String>, Blocke
     }
     refresh_after_settings_change(config);
     drop(lock);
-    // Reuse existing oneshot activate path (returns HTML for monitor).
     trigger_activation()
 }
 
@@ -188,7 +185,7 @@ pub async fn versioning_gen_switch(n: u64) -> Result<RawHtml<String>, Blocked> {
     if !generation_ok(n) {
         return Ok(err_span("invalid generation"));
     }
-    // Detached oneshot: switch-to-configuration stops neo-web; must not run in-process.
+    // switch-to-configuration stops neo-web: must not run in-process.
     proc::blocking(move || trigger_generation_switch(n, GenerationMode::Switch))
         .await
         .map_err(Blocked)?

@@ -1,13 +1,5 @@
-//! Batched systemd unit status for many services at once.
-//!
-//! One `systemctl show --property=Id,LoadState,ActiveState,SubState -- u1 u2 …`
-//! process answers every unit on the page; [`UnitStatusCache`] keeps the result for
-//! a few seconds and serializes refreshes (single-flight) so concurrent page loads
-//! and pollers share one query instead of hitting systemd per unit.
-//!
-//! The per-service summary (running / failed / …) is computed client-side by
-//! `NeoUnitHealth.summarize` (static/service_status.js), the same function the
-//! option pane header uses, so the grid dots and the pane badge always agree.
+//! Batched systemd unit status. The per-service summary is `NeoUnitHealth.summarize`
+//! (static/service_status.js), shared with the option pane header so both agree.
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::time::{Duration, Instant};
@@ -18,19 +10,14 @@ use tokio::sync::Mutex as AsyncMutex;
 
 use super::super::util::{service_name_ok, unit_name_valid};
 
-/// Properties requested from systemd (order in the output is systemd's, not ours).
 /// Type / RemainAfterExit / Result / ExecMainExitTimestampMonotonic tell a finished
-/// setup or oneshot job ("done") apart from a stopped daemon; see [`UnitHealth`].
+/// setup or oneshot job ("done") apart from a stopped daemon.
 const SHOW_PROPERTIES: &str =
     "Id,LoadState,ActiveState,SubState,Type,RemainAfterExit,Result,ExecMainExitTimestampMonotonic";
-/// Upper bound on units per batched query (guards the argv and the cache).
 const MAX_UNITS: usize = 512;
-/// Upper bound on services per status request.
 const MAX_SERVICES: usize = 256;
 /// A wedged systemd must not hang the status endpoint (or the cache lock) forever.
 const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
-/// Page-level status cache lifetime: short enough to feel live, long enough that
-/// many tabs / pollers collapse onto one systemctl call.
 const STATUS_CACHE_TTL: Duration = Duration::from_secs(3);
 
 const UNIT_SUFFIXES: &[&str] = &[
@@ -47,32 +34,23 @@ const UNIT_SUFFIXES: &[&str] = &[
     "swap",
 ];
 
-/// Load/active/sub state of one systemd unit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UnitStatus {
-    /// ActiveState (`active`, `inactive`, `failed`, `activating`, …) or `unknown`.
+    /// ActiveState, or `unknown`.
     pub active: String,
-    /// SubState (`running`, `dead`, `exited`, …); empty when unknown.
     pub sub: String,
-    /// LoadState (`loaded`, `not-found`, …); empty when unknown.
     pub load: String,
-    /// Service Type (`simple`, `oneshot`, `exec`, …); empty for non-services.
     pub unit_type: String,
-    /// RemainAfterExit=yes.
     pub remain_after_exit: bool,
-    /// Result of the last run (`success`, `exit-code`, …); empty when unknown.
     pub result: String,
     /// The main process has exited at least once since the unit was loaded.
     pub has_run: bool,
 }
 
-/// What a unit's state means for the service, derived from systemd properties only
-/// (no unit-name matching). Shared by the Status tab rows (control.rs) and the
-/// `/status/services` summary (service_status.js).
+/// Derived from systemd properties only, never unit names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum UnitHealth {
-    /// Long-running process up.
     Running,
     /// Setup / oneshot finished successfully: `active (exited)` with RemainAfterExit,
     /// or an inactive oneshot job whose last run succeeded.
@@ -80,11 +58,9 @@ pub enum UnitHealth {
     /// Setup still working or retrying: Type=simple + RemainAfterExit while its
     /// script runs, or a RemainAfterExit oneshot in its start job.
     Setup,
-    /// Other transitional state (activating, deactivating, reloading, …).
     Changing,
     /// Oneshot job that never ran yet (waits for a trigger or timer).
     Idle,
-    /// Not running.
     Stopped,
     Failed,
     /// Unit file not on the host (config not activated yet).
@@ -171,7 +147,6 @@ impl UnitStatus {
         }
     }
 
-    /// Short label for the Status tab row.
     pub fn label(&self) -> String {
         match self.health() {
             UnitHealth::Running => "running".into(),
@@ -187,7 +162,6 @@ impl UnitStatus {
         }
     }
 
-    /// Tooltip: raw systemd state, e.g. `active (exited), result success`.
     pub fn detail(&self) -> String {
         let mut s = self.active.clone();
         if !self.sub.is_empty() {
@@ -200,7 +174,6 @@ impl UnitStatus {
     }
 }
 
-/// `docker-foo` → `docker-foo.service`; names with a unit-type suffix stay as-is.
 fn canonical_unit_id(name: &str) -> String {
     match name.rsplit_once('.') {
         Some((_, suffix)) if UNIT_SUFFIXES.contains(&suffix) => name.to_string(),
@@ -228,13 +201,9 @@ fn block_status(block: &HashMap<&str, &str>) -> UnitStatus {
     }
 }
 
-/// Parse `systemctl show` output for `requested` units (in the order they were passed).
-///
-/// systemd prints one blank-line-separated `Key=Value` block per argument, in argument
-/// order. Aliases resolve to the real unit (`dbus` → `Id=dbus-broker.service`), so the
-/// primary mapping is positional; if the block count does not line up (partial output),
-/// fall back to matching `Id` against the canonical unit name. Anything unmatched is
-/// `unknown`.
+/// systemd prints one block per argument in argument order, but aliases resolve to
+/// the real unit (`dbus` → `dbus-broker.service`): positional when the counts match,
+/// else by canonical `Id`; anything unmatched is `unknown`.
 fn parse_show_output(stdout: &str, requested: &[String]) -> HashMap<String, UnitStatus> {
     let mut blocks: Vec<HashMap<&str, &str>> = Vec::new();
     let mut cur: HashMap<&str, &str> = HashMap::new();
@@ -276,7 +245,6 @@ fn parse_show_output(stdout: &str, requested: &[String]) -> HashMap<String, Unit
     out
 }
 
-/// Valid, de-duplicated unit names (first occurrence order), capped at [`MAX_UNITS`].
 fn sanitize_units<'a>(units: impl IntoIterator<Item = &'a String>) -> Vec<String> {
     let mut seen = HashSet::new();
     units
@@ -295,11 +263,8 @@ fn all_unknown(units: &[String]) -> HashMap<String, UnitStatus> {
         .collect()
 }
 
-/// One `systemctl show` for all `units`. Never errors: when systemctl is missing,
-/// times out or prints nothing, every unit is `unknown`.
-///
-/// Read-only property queries need no privileges, so this runs systemctl directly
-/// (no sudo → no per-call auth log noise).
+/// Never errors: every unit is `unknown` when systemctl fails. No sudo: read-only
+/// queries need no privileges, and sudo would log every call.
 pub async fn query_unit_states(units: &[String]) -> HashMap<String, UnitStatus> {
     let units = sanitize_units(units);
     if units.is_empty() {
@@ -321,7 +286,6 @@ pub async fn query_unit_states(units: &[String]) -> HashMap<String, UnitStatus> 
     }
 }
 
-/// Single-unit [`query_unit_states`]; `unknown` on any error.
 pub async fn query_unit_status(unit: &str) -> UnitStatus {
     query_unit_states(&[unit.to_string()])
         .await
@@ -329,10 +293,8 @@ pub async fn query_unit_status(unit: &str) -> UnitStatus {
         .unwrap_or_else(UnitStatus::unknown)
 }
 
-/// Short-lived, single-flight cache of unit states shared by all status requests.
-///
-/// The async mutex is held across the refresh, so concurrent callers queue behind
-/// the in-flight query and then read its fresh result instead of spawning their own.
+/// Single-flight: the async mutex is held across the refresh, so concurrent callers
+/// read the in-flight query's result instead of starting their own.
 #[derive(Debug)]
 pub struct UnitStatusCache {
     ttl: Duration,
@@ -353,7 +315,6 @@ impl UnitStatusCache {
         }
     }
 
-    /// States for `units`, refreshing stale/missing ones with one batched systemctl call.
     pub async fn get(&self, units: &[String]) -> HashMap<String, UnitStatus> {
         self.get_with(
             units,
@@ -362,7 +323,6 @@ impl UnitStatusCache {
         .await
     }
 
-    /// [`Self::get`] with an injectable batch fetcher (tests).
     async fn get_with<F, Fut>(&self, units: &[String], fetch: F) -> HashMap<String, UnitStatus>
     where
         F: FnOnce(Vec<String>) -> Fut,
@@ -390,7 +350,6 @@ impl UnitStatusCache {
                 let st = fetched.get(&u).cloned().unwrap_or_else(UnitStatus::unknown);
                 entries.insert(u, (at, st));
             }
-            // Bound memory: drop entries nobody asked about for a while.
             let keep = self.ttl * 20;
             entries.retain(|_, (t, _)| at.duration_since(*t) < keep);
         }
@@ -407,7 +366,6 @@ impl UnitStatusCache {
     }
 }
 
-/// Units + timer-backed units the page wants for one service.
 #[derive(Deserialize, Default, Debug, Clone)]
 pub struct ServiceUnitsRequest {
     #[serde(default)]
@@ -416,21 +374,19 @@ pub struct ServiceUnitsRequest {
     pub timers: Vec<String>,
 }
 
-/// Body of `POST /status/services`: every service with a dot on the page.
 #[derive(Deserialize, Default, Debug, Clone)]
 pub struct ServiceStatusRequest {
     #[serde(default)]
     pub services: BTreeMap<String, ServiceUnitsRequest>,
 }
 
-/// One unit row in the response (input shape for `NeoUnitHealth.summarize`).
+/// Input shape of `NeoUnitHealth.summarize`.
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 pub struct UnitStatusEntry {
     pub name: String,
     pub active: String,
     pub sub: String,
     pub load: String,
-    /// [`UnitHealth`] from the systemd properties (running / done / setup / …).
     pub health: UnitHealth,
     pub timer: bool,
 }
@@ -446,7 +402,6 @@ pub struct ServiceStatusResponse {
 }
 
 impl ServiceStatusRequest {
-    /// Valid services (capped), each with its valid units.
     fn services(&self) -> impl Iterator<Item = (&String, &ServiceUnitsRequest)> {
         self.services
             .iter()
@@ -454,13 +409,11 @@ impl ServiceStatusRequest {
             .take(MAX_SERVICES)
     }
 
-    /// De-duplicated union of every requested unit → the argv of the one batched query.
     pub fn all_units(&self) -> Vec<String> {
         sanitize_units(self.services().flat_map(|(_, s)| s.units.iter()))
     }
 }
 
-/// Group batched unit states back onto the services that asked for them.
 pub fn map_services(
     req: &ServiceStatusRequest,
     states: &HashMap<String, UnitStatus>,
@@ -505,7 +458,6 @@ mod tests {
         }
     }
 
-    /// Service status with the setup-relevant properties.
     fn svc(
         active: &str,
         sub: &str,
@@ -592,7 +544,6 @@ mod tests {
         let job = svc("activating", "start", "oneshot", false, "success", false);
         assert_eq!(job.health(), UnitHealth::Changing);
         assert_eq!(job.label(), "activating");
-        // Daemons.
         assert_eq!(
             svc("active", "running", "simple", false, "success", false).health(),
             UnitHealth::Running

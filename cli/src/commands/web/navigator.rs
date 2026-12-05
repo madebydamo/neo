@@ -1,9 +1,4 @@
-//! Navigator sidebar data.
-//!
-//! On a deployed host the NixOS module writes the running generation's
-//! navigator JSON at build time (`nix/services/neo/navigator.nix`) and points
-//! `NEO_NAVIGATOR_PATH` at it, so the dashboard needs no nix eval. Without the
-//! file (`neo web` in development) the caller falls back to the evaluator.
+//! Navigator data: the build-time file of the running generation (`NEO_NAVIGATOR_PATH`), else the evaluator.
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -13,7 +8,6 @@ use super::types::NavigatorContext;
 
 const NAVIGATOR_PATH_ENV: &str = "NEO_NAVIGATOR_PATH";
 
-/// Navigator from the build-time file, or `None` when unset or unreadable.
 pub fn from_build_file(icons: &IconSet) -> Option<NavigatorContext> {
     let path = std::env::var(NAVIGATOR_PATH_ENV).ok()?;
     let path = path.trim();
@@ -37,7 +31,6 @@ fn read(path: &Path) -> Result<NavigatorContext> {
     serde_json::from_str(&body).with_context(|| format!("parse {}", path.display()))
 }
 
-/// Fill per-service domain and initials and publish file icons.
 pub fn finish(ctx: &mut NavigatorContext, icons: &IconSet) {
     let dom = ctx.domain.clone();
     for s in &mut ctx.services {

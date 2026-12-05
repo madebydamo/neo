@@ -1,5 +1,3 @@
-//! Working-tree settings.toml download / upload.
-
 use std::io::Cursor;
 use std::sync::Arc;
 

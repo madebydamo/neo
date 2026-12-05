@@ -1,4 +1,3 @@
-//! ZFS snapshot routes: per-service appdata (option pane) and all Neo data (versioning tab).
 use std::sync::Arc;
 
 use rocket::form::Form;
@@ -41,7 +40,6 @@ fn out_err(service: &str, msg: &str) -> RawHtml<String> {
     RawHtml(snapshot_out_oob(service, &inner, &title))
 }
 
-/// The re-rendered card (OOB) plus the status slot.
 async fn card_with_status(
     service: &str,
     appdata: &str,
@@ -122,8 +120,7 @@ pub async fn service_snapshot_restore(
         Ok(v) => v,
         Err(e) => return Ok(out_err(service, &e)),
     };
-    // Exclusive on the service and all its units, system shared: no unit control,
-    // pull, clear, other restore, activation, update or generation switch meanwhile.
+    // Exclusive on the service and its units, system shared: nothing else touches them.
     let lock = try_lock(
         &pane_lock_spec(service, &pane),
         OpInfo::new("restore", format!("Snapshot restore of {service}")),
@@ -224,8 +221,7 @@ pub async fn versioning_zfs() -> RawHtml<String> {
     RawHtml(data::render_card(None).await)
 }
 
-/// System shared: a data restore waiting for its reboot (system exclusive) refuses
-/// these, shown on the card they target.
+/// System shared: a data restore waiting for its reboot refuses these.
 async fn try_data_lock(label: &str) -> Result<LockGuard, RawHtml<String>> {
     match try_lock(&LockSpec::system_shared(), OpInfo::new("snapshot", label)) {
         Ok(lock) => Ok(lock),

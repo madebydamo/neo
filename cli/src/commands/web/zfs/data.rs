@@ -215,7 +215,6 @@ pub async fn render_card(notice: Option<(&'static str, String)>) -> String {
     html
 }
 
-/// The live dataset, then the states earlier restores replaced, newest first.
 async fn snapshot_tables(pool: &str, ctx: &RowCtx<'_>) -> String {
     let live = ctx.live;
     let mut html = match list_snapshots(live, false).await {
@@ -410,7 +409,6 @@ pub async fn dismiss() -> String {
     render_card(None).await
 }
 
-/// Every app back to the version that ran when the restored snapshot was taken.
 pub async fn return_apps() -> String {
     let Some((pool, _)) = restore_target() else {
         return render_card(None).await;
@@ -459,7 +457,6 @@ pub async fn reboot_now() -> String {
     rebooting_card("Rebooting to restore Neo data…")
 }
 
-/// Optionally switch the boot generation, schedule the swap, reboot.
 pub async fn restore(ds: &str, snap: &str, gen: Option<u64>) -> String {
     let Some((pool, live)) = restore_target() else {
         return render_card(err_notice("data restore is not available on this machine")).await;

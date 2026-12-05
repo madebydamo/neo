@@ -214,7 +214,6 @@ fn snapshot_row(ctx: &RowCtx, s: &Snapshot) -> String {
     render::snapshot_row(s, now, "", &format!("{action}{manage}"), manual_mine)
 }
 
-/// Row actions answer with the card (OOB) and the status slot.
 const MANAGE_HX: &str = r#"hx-swap="none""#;
 
 pub async fn comment_editor(service: &str, appdata: &str, snap: &str) -> String {

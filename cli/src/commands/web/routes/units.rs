@@ -48,7 +48,6 @@ pub async fn unit_action(
     Ok(html)
 }
 
-/// Answers at once; progress and completion are pushed over `/ws/status`.
 #[post("/container/update/<container>")]
 pub async fn container_update(
     container: &str,
@@ -133,8 +132,7 @@ pub async fn sse_logs(unit: &str) -> EventStream![] {
     }
 }
 
-/// Every service card's status dots in one batched `systemctl show`. Never fails:
-/// without systemctl every unit is `unknown`.
+/// One batched `systemctl show`; never fails (every unit `unknown` without systemctl).
 #[post("/status/services", data = "<body>")]
 pub async fn services_status(
     config: &State<Arc<AppConfig>>,

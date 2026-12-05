@@ -259,7 +259,6 @@ fn command_ssh(c: &ClientReport) -> String {
     )
 }
 
-/// Hostname, addresses and Tailscale name.
 fn server_names() -> Vec<String> {
     let mut names: Vec<String> = fs::read_to_string("/proc/sys/kernel/hostname")
         .ok()
@@ -317,7 +316,6 @@ fn web_port() -> String {
     env_or("ROCKET_PORT", "8091")
 }
 
-/// The store's WebSocket tunnel is not running.
 fn tunnel_down() -> bool {
     std::process::Command::new("systemctl")
         .args(["is-active", "--quiet", "backup-store-tunnel"])

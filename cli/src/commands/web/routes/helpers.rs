@@ -165,7 +165,7 @@ pub async fn run_helper(
         .map_err(|e| JsonError::new(Status::UnprocessableEntity, e))?;
 
     let script_path = Path::new(&helper.script);
-    // Security invariant: executable path only from server-side schema.
+    // The executable path only ever comes from the server-side schema.
     if !script_path.is_absolute() {
         return Err(JsonError::new(
             Status::InternalServerError,
