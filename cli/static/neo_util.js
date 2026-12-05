@@ -160,6 +160,17 @@
     );
   }
 
+  /** Seconds as m:ss, or h:mm:ss from an hour on. */
+  function clockText(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    var ss = (s < 10 ? '0' : '') + s;
+    if (h) return h + ':' + (m < 10 ? '0' : '') + m + ':' + ss;
+    return m + ':' + ss;
+  }
+
   /** True when every word of query is in text (case-insensitive); an empty query matches. */
   function matchesWords(query, text) {
     var words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -463,6 +474,7 @@
     postJson: postJson,
     poller: poller,
     matchesWords: matchesWords,
+    clockText: clockText,
     isContentSwap: isContentSwap,
     h: h,
     dialog: dialog,

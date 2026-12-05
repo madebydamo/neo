@@ -281,3 +281,11 @@ test('poller runs on kick and on its clock, and stops while hidden or dead', () 
   assert.equal(runs, 4);
   assert.equal(timers.size, 0);
 });
+
+test('clockText formats elapsed time', () => {
+  assert.equal(NeoUtil.clockText(0), '0:00');
+  assert.equal(NeoUtil.clockText(42.9), '0:42');
+  assert.equal(NeoUtil.clockText(605), '10:05');
+  assert.equal(NeoUtil.clockText(3723), '1:02:03');
+  assert.equal(NeoUtil.clockText(-5), '0:00');
+});

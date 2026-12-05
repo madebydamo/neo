@@ -39,12 +39,6 @@
   }
 
   /** 75000 → "1:15" */
-  function formatElapsed(ms) {
-    var total = Math.max(0, Math.floor(ms / 1000));
-    var sec = total % 60;
-    return Math.floor(total / 60) + ':' + (sec < 10 ? '0' : '') + sec;
-  }
-
   function poll(win) {
     var ctl = typeof win.AbortController === 'function' ? new win.AbortController() : null;
     var timer = ctl ? win.setTimeout(function () { ctl.abort(); }, TIMEOUT_MS) : null;
@@ -83,7 +77,7 @@
     var clock = win.setInterval(function () {
       var cur = win.document.querySelector('[data-neo-await-boot]');
       var out = cur && cur.querySelector('[data-neo-await-boot-elapsed]');
-      if (out) out.textContent = formatElapsed(Date.now() - started);
+      if (out) out.textContent = NeoUtil.clockText((Date.now() - started) / 1000);
     }, 1000);
     function stop() {
       win.clearInterval(clock);
@@ -117,7 +111,6 @@
 
   return {
     verdict: verdict,
-    formatElapsed: formatElapsed,
     autostart: function (win) {
       if (!win || !win.document || typeof win.fetch !== 'function') return;
       var doc = win.document;

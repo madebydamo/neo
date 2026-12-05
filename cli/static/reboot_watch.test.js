@@ -27,9 +27,3 @@ test('verdict: auth redirect reloads only after the server was gone', () => {
   assert.equal(W.verdict('a', { ok: false, status: 401, type: 'basic' }, true), 'reload');
 });
 
-test('formatElapsed: minutes and zero-padded seconds', () => {
-  assert.equal(W.formatElapsed(0), '0:00');
-  assert.equal(W.formatElapsed(9999), '0:09');
-  assert.equal(W.formatElapsed(75000), '1:15');
-  assert.equal(W.formatElapsed(-5), '0:00');
-});

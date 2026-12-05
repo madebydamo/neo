@@ -173,7 +173,6 @@ test('toolDetail shows status, duration, input and output', () => {
 });
 
 const {
-  clockText,
   relativeTime,
   countdownText,
   statusLine,
@@ -182,13 +181,6 @@ const {
   parseSavedRun,
 } = require('./agent_chat_core.js');
 
-test('clockText formats elapsed time', () => {
-  assert.equal(clockText(0), '0:00');
-  assert.equal(clockText(42.9), '0:42');
-  assert.equal(clockText(605), '10:05');
-  assert.equal(clockText(3723), '1:02:03');
-  assert.equal(clockText(-5), '0:00');
-});
 
 test('relativeTime reads like a person would say it', () => {
   const now = Date.UTC(2026, 10, 5, 12, 0, 0);

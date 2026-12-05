@@ -4,6 +4,8 @@
 (function (root) {
   'use strict';
 
+  var clockText = (root.NeoUtil || require('./neo_util.js')).clockText;
+
   /** Split an SSE text buffer into complete frames; returns { events, rest }. */
   function parseSse(buffer) {
     var events = [];
@@ -301,17 +303,6 @@
 
   // ---- chat status, history list ---------------------------------------------
 
-  /** Elapsed / remaining seconds as a clock: 42 → "0:42", 3723 → "1:02:03". */
-  function clockText(sec) {
-    sec = Math.max(0, Math.floor(sec || 0));
-    var h = Math.floor(sec / 3600);
-    var m = Math.floor((sec % 3600) / 60);
-    var s = sec % 60;
-    var ss = (s < 10 ? '0' : '') + s;
-    if (h) return h + ':' + (m < 10 ? '0' : '') + m + ':' + ss;
-    return m + ':' + ss;
-  }
-
   /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", else a date. */
   function relativeTime(tsSec, nowMs) {
     if (!tsSec) return '';
@@ -525,15 +516,21 @@
   function historyMeta(s, nowMs) {
     var bits = [s.label, relativeTime(s.last_active, nowMs)];
     if (s.message_count) bits.push(s.message_count + (s.message_count === 1 ? ' message' : ' messages'));
-    var icon = s.context && s.context.indexOf('guide:') === 0 ? '☰' : s.context === 'general' ? '✦' : '▣';
+    var icon = s.context === 'general' ? '✦' : kindIcon(String(s.context || '').split(':')[0]);
     return { meta: bits.filter(Boolean).join(' · '), icon: icon };
   }
 
   var KIND_LABEL = { service: 'App', option: 'Setting', guide: 'Guide', privacy: 'Privacy', finding: 'Finding' };
+  var KIND_ICON = { option: '⚙', guide: '☰', privacy: '◎', finding: '!' };
+
+  /** Fallback icon of a reference or chat kind. */
+  function kindIcon(kind) {
+    return Object.prototype.hasOwnProperty.call(KIND_ICON, kind) ? KIND_ICON[kind] : '▣';
+  }
 
   var api = {
     KIND_LABEL: KIND_LABEL,
-    clockText: clockText,
+    kindIcon: kindIcon,
     relativeTime: relativeTime,
     countdownText: countdownText,
     statusLine: statusLine,
