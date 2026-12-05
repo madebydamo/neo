@@ -45,10 +45,7 @@ use routes::routes;
 use types::AppConfig;
 
 pub fn web(settings_path: PathBuf, nix_cmd: &str, config_path: &str) -> Result<()> {
-    // Use the resolved configuration directory for the active profile.
-    // We evaluate it (not via git+file wrapper) so that saves to settings.toml
-    // and any other on-disk changes are seen by the next getFlake.
-    // Canonicalize so the path passed to the repl is absolute and stable
+    // A plain path (not git+file), so the next getFlake sees unsaved changes; absolute
     // for expressions like (/. + configDir).
     let neo_input_for_eval = std::fs::canonicalize(config_path)
         .map(|p| p.to_string_lossy().into_owned())
@@ -61,8 +58,6 @@ pub fn web(settings_path: PathBuf, nix_cmd: &str, config_path: &str) -> Result<(
         let busy = Arc::new(AtomicBool::new(true));
         let pending = Arc::new(AtomicBool::new(true));
         let (unit_tx, _unit_rx) = broadcast::channel::<String>(128);
-        // Evaluations run in the background from here on (nix/pool/): the
-        // server starts at once and pages wait only for the first evaluation.
         let eval = nix::EvalPool::new(
             nix_cmd,
             &neo_input_for_eval,
@@ -89,10 +84,7 @@ pub fn web(settings_path: PathBuf, nix_cmd: &str, config_path: &str) -> Result<(
             neo_input_for_eval, app_config.settings_path
         );
 
-        // Push action-bar OOB updates (pending changes, reset, nix-busy) over the shared WS
-        // whenever state changes — replaces the old client-side every-20s polling.
         start_action_bar_watcher(app_config.clone());
-        // Push operation-lock holders (web jobs, CLI, timers) so conflicting buttons disable.
         start_lock_watcher(app_config.clone());
 
         let widgets_dir = PathBuf::from(&template_dir).join("options/widgets");
@@ -101,7 +93,6 @@ pub fn web(settings_path: PathBuf, nix_cmd: &str, config_path: &str) -> Result<(
             .manage::<chat::Host>(Arc::new(chat::NeoHost(app_config.clone())))
             .manage(app_config)
             .attach(Template::fairing())
-            // The store's own address serves only the rescue portal.
             .attach(backup_store::PortalSite)
             .configure(rocket::Config::figment().merge(("template_dir", template_dir)))
             .mount("/", routes())
@@ -109,17 +100,13 @@ pub fn web(settings_path: PathBuf, nix_cmd: &str, config_path: &str) -> Result<(
             .mount("/", backup_store::routes())
             .launch()
             .await
-            .map_err(|e| anyhow::anyhow!("rocket launch failed: {e}"))?;
-        Ok::<(), anyhow::Error>(())
-    })?;
-    Ok(())
+            .context("rocket launch")?;
+        Ok(())
+    })
 }
 
-/// Serve `cli/static` at `/static` and colocated widget JS at `/static/widgets`.
-///
-/// Both FileServers generate a catch-all `GET /<path..>` at rank 10. `/static/<path..>`
-/// overlaps `/static/widgets/<path..>`, so the more specific mount must use a lower
-/// rank (matched first) or Rocket refuses to launch with "collisions detected".
+/// Both FileServers are catch-alls at rank 10: the nested `/static/widgets` needs a lower
+/// rank, or Rocket refuses to launch with "collisions detected".
 fn mount_static_assets(
     rocket: rocket::Rocket<rocket::Build>,
     static_dir: impl AsRef<std::path::Path>,
