@@ -16,7 +16,7 @@
               hubUrl = mkOption {
                 type = types.nullOr types.str;
                 default = null;
-                description = "Address of your Beszel dashboard. Use http://beszel:8090 when it runs on this homeserver.";
+                description = "Address of your Beszel dashboard, for example https://beszel.example.com. Use that address also when the dashboard runs on this homeserver.";
                 rank = 10;
                 ui = lib.neo.ui.mkUi {label = "Dashboard address";};
               };
