@@ -20,24 +20,18 @@ if ! { [ -f "$NGINX_CONF" ] && grep -qE 'include[[:space:]]+/config/nginx/resolv
   exit 1
 fi
 
-if ! grep -qE '^[[:space:]]*include[[:space:]]+/config/nginx/conf\.d/\*\.conf;' "$NGINX_CONF"; then
-  sed -i '/include \/config\/nginx\/resolver\.conf;/a \    include /config/nginx/conf.d/*.conf;' "$NGINX_CONF"
-  echo "→ Added conf.d include"
-else
-  echo "→ conf.d include already present"
-fi
-if ! grep -qE '^[[:space:]]*include[[:space:]]+/config/nginx/dbip\.conf;' "$NGINX_CONF"; then
-  sed -i '/include \/config\/nginx\/resolver\.conf;/a \    include /config/nginx/dbip.conf;' "$NGINX_CONF"
-  echo "→ Added dbip.conf include"
-else
-  echo "→ dbip.conf include already present"
-fi
-if ! grep -qE '^[[:space:]]*include[[:space:]]+/config/nginx/ingress-maps\.conf;' "$NGINX_CONF"; then
-  sed -i '/include \/config\/nginx\/resolver\.conf;/a \    include /config/nginx/ingress-maps.conf;' "$NGINX_CONF"
-  echo "→ Added ingress-maps.conf include"
-else
-  echo "→ ingress-maps.conf include already present"
-fi
+# add_include FILE REGEX LABEL: include /config/nginx/FILE after the resolver.conf include.
+add_include() {
+  if ! grep -qE "^[[:space:]]*include[[:space:]]+/config/nginx/$2;" "$NGINX_CONF"; then
+    sed -i "/include \/config\/nginx\/resolver\.conf;/a \    include /config/nginx/$1;" "$NGINX_CONF"
+    echo "→ Added $3 include"
+  else
+    echo "→ $3 include already present"
+  fi
+}
+add_include 'conf.d/*.conf' 'conf\.d/\*\.conf' conf.d
+add_include dbip.conf 'dbip\.conf' dbip.conf
+add_include ingress-maps.conf 'ingress-maps\.conf' ingress-maps.conf
 
 PROXY_CONF="$APPDATA/nginx/proxy.conf"
 echo "=== Patching proxy.conf ==="
@@ -79,7 +73,7 @@ else
 fi
 
 echo "=== Reloading nginx ==="
-if command -v docker >/dev/null 2>&1 && docker exec swag test -f /config/nginx/nginx.conf 2>/dev/null; then
+if docker exec swag test -f /config/nginx/nginx.conf 2>/dev/null; then
   if docker exec swag nginx -c /config/nginx/nginx.conf -t 2>/dev/null \
     && docker exec swag nginx -c /config/nginx/nginx.conf -s reload 2>/dev/null; then
     echo "→ nginx reloaded"

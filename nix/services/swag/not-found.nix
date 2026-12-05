@@ -8,7 +8,6 @@
   }:
     with lib; let
       cfg = config.neo.services.swag;
-      appdataSwag = config.neo.services.swag.appdata;
       ppContainerPort = toString lib.neo.httpsProxyProtocolContainerPort;
       neoHome =
         if cfg.domain == null
@@ -23,18 +22,15 @@
     in {
       config = mkIf cfg.enabled {
         systemd.services.docker-swag.preStart = mkAfter ''
-          mkdir -p ${appdataSwag}/nginx/site-confs
-          cat > ${appdataSwag}/nginx/site-confs/default.conf << 'ACTEOF'
-          ${defaultConf}
-          ACTEOF
-          chown ${toString config.neo.core.uid}:${toString config.neo.core.gid} ${appdataSwag}/nginx/site-confs/default.conf
-          chmod 0644 ${appdataSwag}/nginx/site-confs/default.conf
-
-          rm -rf ${appdataSwag}/www/neo-404
-          mkdir -p ${appdataSwag}/www/neo-404
-          cp -a --no-preserve=mode,ownership ${pages} ${appdataSwag}/www/neo-404/p
-          find ${appdataSwag}/www/neo-404 -type f -name '*.html' -exec sed -i 's|__NEO_HOME__|${neoHome}|g' {} +
-          chown -R ${toString config.neo.core.uid}:${toString config.neo.core.gid} ${appdataSwag}/www/neo-404
+          ${lib.neo.mkActivationScriptForFile config {
+            filePath = "${cfg.appdata}/nginx/site-confs/default.conf";
+            content = defaultConf;
+          }}
+          rm -rf ${cfg.appdata}/www/neo-404
+          mkdir -p ${cfg.appdata}/www/neo-404
+          cp -a --no-preserve=mode,ownership ${pages} ${cfg.appdata}/www/neo-404/p
+          find ${cfg.appdata}/www/neo-404 -type f -name '*.html' -exec sed -i 's|__NEO_HOME__|${neoHome}|g' {} +
+          chown -R ${toString config.neo.core.uid}:${toString config.neo.core.gid} ${cfg.appdata}/www/neo-404
         '';
       };
     };

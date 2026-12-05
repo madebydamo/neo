@@ -163,29 +163,33 @@
               }
           )
           proxyPass;
-        edgeConfScripts = [
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/nginx/dbip.conf";
+        edgeConfScripts = map (f:
+          lib.neo.mkActivationScriptForFile config {
+            filePath = "${appdataSwag}/${f.file}";
+            inherit (f) content;
+          }) [
+          {
+            file = "nginx/dbip.conf";
             content = lib.neo.mkDbipConf cfg.geo;
-          })
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/nginx/geo-access.conf";
+          }
+          {
+            file = "nginx/geo-access.conf";
             content = lib.neo.geoAccessConf;
-          })
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/fail2ban/jail.local";
+          }
+          {
+            file = "fail2ban/jail.local";
             content = jailLocal;
-          })
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/nginx/listen-https.conf";
+          }
+          {
+            file = "nginx/listen-https.conf";
             content = lib.neo.listenHttpsConf;
-          })
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/nginx/error-pages.conf";
+          }
+          {
+            file = "nginx/error-pages.conf";
             content = lib.neo.errorPagesConf;
-          })
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/nginx/ingress-maps.conf";
+          }
+          {
+            file = "nginx/ingress-maps.conf";
             content = lib.neo.mkIngressMapsConf {
               services = appServices;
               netbirdRanges = lib.neo.netbirdRanges config;
@@ -194,25 +198,24 @@
                 then ppContainerPort
                 else null;
             };
-          })
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/nginx/ingress-access.conf";
+          }
+          {
+            file = "nginx/ingress-access.conf";
             content = lib.neo.ingressAccessConf;
-          })
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/nginx/conf.d/real-ip.conf";
+          }
+          {
+            file = "nginx/conf.d/real-ip.conf";
             content = lib.neo.realIpConf;
-          })
-          # SWAG tinyauth snippets — included by authBlock / authLocations so the
-          # dashboard can detect auth via tinyauth-location.conf in proxy-confs.
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/nginx/tinyauth-location.conf";
+          }
+          # Included by authBlock / authLocations; the dashboard detects auth via tinyauth-location.conf in proxy-confs.
+          {
+            file = "nginx/tinyauth-location.conf";
             content = lib.neo.tinyauthLocationConf;
-          })
-          (lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/nginx/tinyauth-server.conf";
+          }
+          {
+            file = "nginx/tinyauth-server.conf";
             content = lib.neo.mkTinyauthServerConf config;
-          })
+          }
         ];
       in
         mkIf cfg.enabled {

@@ -73,19 +73,13 @@
           name = "crowdsec-bouncer";
           description = "Register the SWAG bouncer with CrowdSec";
           containers = ["crowdsec" "swag"];
-          path = [pkgs.docker pkgs.gnused];
           retryInterval = 10;
-          script = ''
-            key=$(sed -n 's/^CROWDSEC_API_KEY=//p' ${keyFile})
-            [ -n "$key" ]
-            docker exec crowdsec cscli bouncers delete swag >/dev/null 2>&1 || true
-            # Key on stdin, not in the docker exec command line.
-            printf '%s' "$key" | docker exec -i crowdsec sh -c 'cscli bouncers add swag -k "$(cat)" >/dev/null'
-            echo "Registered the SWAG bouncer"
-            # Fails until SWAG's nginx runs; the retry loop waits for it.
-            docker exec swag sh -c 'pgrep -x nginx >/dev/null && nginx -c /config/nginx/nginx.conf -s reload'
-            echo "Reloaded nginx"
-          '';
+          script = getExe (pkgs.writeShellApplication {
+            name = "crowdsec-bouncer";
+            runtimeInputs = [pkgs.docker pkgs.gnused];
+            runtimeEnv.NEO_KEY_FILE = keyFile;
+            text = builtins.readFile ./crowdsec-bouncer.sh;
+          });
         };
       };
     };
