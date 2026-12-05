@@ -1,6 +1,9 @@
 //! HTTP client for the local Hermes gateway API (session chat, approvals),
 //! used by the chat drawer routes.
+use std::sync::LazyLock;
+
 use anyhow::{anyhow, Context, Result};
+use reqwest::{Method, RequestBuilder, Response};
 use serde_json::Value;
 
 use super::history::{chronological, history, run_view, session_entry, HISTORY_PAGE};
@@ -8,8 +11,14 @@ use crate::commands::web::util::read_token_file;
 use crate::utils::command::now_secs;
 
 pub struct Gateway {
-    pub base: String,
+    base: String,
     token: String,
+}
+
+static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
+
+async fn send(rb: RequestBuilder) -> Result<Response> {
+    rb.send().await.context("assistant not reachable")
 }
 
 /// The gateway, when Hermes is on and its chat key is readable.
@@ -88,20 +97,18 @@ pub struct History {
 }
 
 impl Gateway {
-    fn client() -> reqwest::Client {
-        reqwest::Client::new()
-    }
-
-    fn post(&self, path: &str) -> reqwest::RequestBuilder {
-        Self::client()
-            .post(format!("{}{path}", self.base))
+    fn req(&self, method: Method, path: &str) -> RequestBuilder {
+        CLIENT
+            .request(method, format!("{}{path}", self.base))
             .bearer_auth(&self.token)
     }
 
-    fn get(&self, path: &str) -> reqwest::RequestBuilder {
-        Self::client()
-            .get(format!("{}{path}", self.base))
-            .bearer_auth(&self.token)
+    fn post(&self, path: &str) -> RequestBuilder {
+        self.req(Method::POST, path)
+    }
+
+    fn get(&self, path: &str) -> RequestBuilder {
+        self.req(Method::GET, path)
     }
 
     /// Create the session if it does not exist yet (a conflict means it does).
@@ -125,12 +132,7 @@ impl Gateway {
             if let Some(t) = &t {
                 body["title"] = Value::from(t.as_str());
             }
-            let r = self
-                .post("/api/sessions")
-                .json(&body)
-                .send()
-                .await
-                .context("assistant not reachable")?;
+            let r = send(self.post("/api/sessions").json(&body)).await?;
             let s = r.status();
             if s.is_success() || s == reqwest::StatusCode::CONFLICT {
                 return Ok(());
@@ -150,13 +152,10 @@ impl Gateway {
     /// conversation order. With an explicit limit Hermes returns the oldest
     /// page unless `order=latest` is asked for.
     pub async fn messages(&self, id: &str) -> Result<History> {
-        let r = self
-            .get(&format!(
-                "/api/sessions/{id}/messages?order=latest&limit={HISTORY_PAGE}"
-            ))
-            .send()
-            .await
-            .context("assistant not reachable")?;
+        let r = send(self.get(&format!(
+            "/api/sessions/{id}/messages?order=latest&limit={HISTORY_PAGE}"
+        )))
+        .await?;
         if r.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(History {
                 messages: vec![],
@@ -174,11 +173,8 @@ impl Gateway {
 
     /// The chats neo-web started (`neo-…` ids with messages), newest first.
     pub async fn sessions(&self) -> Result<Vec<Value>> {
-        let v: Value = self
-            .get("/api/sessions?limit=200")
-            .send()
-            .await
-            .context("assistant not reachable")?
+        let v: Value = send(self.get("/api/sessions?limit=200"))
+            .await?
             .error_for_status()?
             .json()
             .await?;
@@ -196,9 +192,8 @@ impl Gateway {
     }
 
     pub async fn delete_session(&self, id: &str) -> Result<(), Refusal> {
-        let r = Self::client()
-            .delete(format!("{}/api/sessions/{id}", self.base))
-            .bearer_auth(&self.token)
+        let r = self
+            .req(Method::DELETE, &format!("/api/sessions/{id}"))
             .send()
             .await
             .map_err(Refusal::unreachable)?;
@@ -210,11 +205,7 @@ impl Gateway {
 
     /// Pollable state of a run ([`run_view`]); `None` once Hermes forgot it.
     pub async fn run(&self, run_id: &str) -> Result<Option<Value>> {
-        let r = self
-            .get(&format!("/v1/runs/{run_id}"))
-            .send()
-            .await
-            .context("assistant not reachable")?;
+        let r = send(self.get(&format!("/v1/runs/{run_id}"))).await?;
         if r.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);
         }
@@ -233,13 +224,12 @@ impl Gateway {
         if let Some(i) = instructions {
             body["system_message"] = Value::String(i.to_string());
         }
-        let r = self
-            .post(&format!("/api/sessions/{id}/chat/stream"))
-            .header("Accept", "text/event-stream")
-            .json(&body)
-            .send()
-            .await
-            .context("assistant not reachable")?;
+        let r = send(
+            self.post(&format!("/api/sessions/{id}/chat/stream"))
+                .header("Accept", "text/event-stream")
+                .json(&body),
+        )
+        .await?;
         if !r.status().is_success() {
             let s = r.status();
             let text = r.text().await.unwrap_or_default();
@@ -281,10 +271,7 @@ impl Gateway {
     }
 
     pub async fn stop(&self, run_id: &str) -> Result<()> {
-        self.post(&format!("/v1/runs/{run_id}/stop"))
-            .send()
-            .await
-            .context("assistant not reachable")?;
+        send(self.post(&format!("/v1/runs/{run_id}/stop"))).await?;
         Ok(())
     }
 }

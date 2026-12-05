@@ -84,8 +84,15 @@ impl<'r> Responder<'r, 'static> for ApiError {
 
 type ApiResult = Result<Json<Value>, ApiError>;
 
+const NOT_SET_UP: &str = "The assistant is not set up.";
+
 fn gateway() -> Result<agent::Gateway, ApiError> {
-    agent::gateway().ok_or_else(|| ApiError::new(Status::NotFound, "The assistant is not set up."))
+    agent::gateway().ok_or_else(|| ApiError::new(Status::NotFound, NOT_SET_UP))
+}
+
+/// `pihole` of `service:pihole`.
+fn context_name(ctx: &str) -> Option<&str> {
+    ctx.split_once(':').map(|(_, n)| n)
 }
 
 /// Labels keyed by base session id, which is what a past chat's lossy
@@ -156,13 +163,7 @@ pub async fn agent_sessions(host: &State<Host>, context: Option<String>) -> ApiR
             let (label, icon) = match labels.get(&agent::session_id(&ctx, false)) {
                 Some((l, i)) => (l.clone(), i.clone()),
                 None if ctx == "general" => ("General".to_string(), None),
-                None => (
-                    ctx.split_once(':')
-                        .map(|(_, n)| n)
-                        .unwrap_or(&ctx)
-                        .to_string(),
-                    None,
-                ),
+                None => (context_name(&ctx).unwrap_or(&ctx).to_string(), None),
             };
             s["label"] = Value::from(label);
             s["icon"] = icon.map(Value::from).unwrap_or(Value::Null);
@@ -228,7 +229,7 @@ pub async fn agent_chat(host: &State<Host>, req: Json<ChatReq>) -> Sse<ByteStrea
     let req = req.into_inner();
     let host = host.inner().clone();
     let start: Result<reqwest::Response, String> = async {
-        let gw = agent::gateway().ok_or("The assistant is not set up.")?;
+        let gw = agent::gateway().ok_or(NOT_SET_UP)?;
         if !valid_session_id(&req.session_id) {
             return Err("unknown chat".into());
         }
@@ -248,7 +249,7 @@ pub async fn agent_chat(host: &State<Host>, req: Json<ChatReq>) -> Sse<ByteStrea
                     .await
                     .remove(&agent::session_id(&ctx, false))
                     .map(|(label, _)| label)
-                    .or_else(|| ctx.split_once(':').map(|(_, n)| n.to_string()))
+                    .or_else(|| context_name(&ctx).map(str::to_string))
             };
             let title = agent::chat_title(prefix.as_deref(), message);
             gw.ensure_session(&req.session_id, Some(&title))

@@ -16,9 +16,10 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::commands::web::guides::{option_url, Guide};
+use crate::commands::web::guides::{option_url, service_url, Guide};
 use crate::commands::web::nix::{OptionIndex, OptionIndexEntry};
 use crate::commands::web::redact;
+use crate::commands::web::routes::guides::load_guides;
 use crate::commands::web::routes::privacy::PrivacyCategory;
 use crate::commands::web::types::{AppConfig, OptionSchema, Service};
 use crate::commands::web::util::service_name_ok;
@@ -58,14 +59,6 @@ pub struct RefItem {
     pub secret: bool,
 }
 
-fn first_line(s: &str) -> String {
-    s.lines()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or_default()
-        .trim()
-        .to_string()
-}
-
 fn option_item(root: &str, e: &OptionIndexEntry, enabled: bool, hint: &str) -> RefItem {
     let token = format!("{root}.{}", e.path);
     RefItem {
@@ -97,14 +90,11 @@ pub fn candidates(
             kind: "service",
             token: s.name.clone(),
             label: s.name.clone(),
-            hint: if s.tagline.is_empty() {
-                first_line(&s.description)
-            } else {
-                s.tagline.clone()
-            },
+            // extract_services.nix already falls back to the description's first line.
+            hint: s.tagline.clone(),
             icon: s.icon.clone(),
             enabled: s.enabled,
-            url: crate::commands::web::guides::service_url(&s.name),
+            url: service_url(&s.name),
             advanced: false,
             secret: false,
         })
@@ -361,7 +351,7 @@ pub async fn context_for(config: &AppConfig, message: &str) -> Option<String> {
         vec![]
     };
     let guides = if need_guides {
-        crate::commands::web::routes::guides::load_guides(config)
+        load_guides(config)
             .await
             .map(|x| x.guides)
             .unwrap_or_default()
@@ -453,8 +443,7 @@ pub async fn cached_candidates(config: &AppConfig) -> Result<Arc<Vec<RefItem>>, 
         .option_index()
         .await
         .map_err(|e| format!("{e:#}"))?;
-    let (guides, guides_on) = match crate::commands::web::routes::guides::load_guides(config).await
-    {
+    let (guides, guides_on) = match load_guides(config).await {
         Ok(x) => (x.guides, x.enabled),
         Err(_) => (vec![], false),
     };

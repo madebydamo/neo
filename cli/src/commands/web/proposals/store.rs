@@ -14,13 +14,13 @@ use crate::utils::command::now_secs;
 pub(super) const TTL: u64 = 24 * 3600;
 
 /// File in the neo-web state directory.
-pub(super) const FILE: &str = "proposals.json";
+const FILE: &str = "proposals.json";
 
 pub(super) fn live(p: &Proposal) -> bool {
     now_secs().saturating_sub(p.created) < TTL
 }
 
-pub(super) fn store_path() -> Option<PathBuf> {
+fn store_path() -> Option<PathBuf> {
     // Tests use the in-memory store only, never the developer's state file.
     if cfg!(test) {
         return None;
@@ -30,7 +30,7 @@ pub(super) fn store_path() -> Option<PathBuf> {
 
 /// Proposals from the state file, expired ones dropped. Unreadable → none
 /// (the store then lives in memory only).
-pub(super) fn load_store() -> HashMap<String, Proposal> {
+fn load_store() -> HashMap<String, Proposal> {
     store_path().map(|p| load_from(&p)).unwrap_or_default()
 }
 
@@ -57,7 +57,7 @@ pub(super) fn interrupted(p: &mut Proposal) {
     }
 }
 
-pub(super) fn write_store(store: &HashMap<String, Proposal>) -> anyhow::Result<()> {
+fn write_store(store: &HashMap<String, Proposal>) -> anyhow::Result<()> {
     let path = store_path().context("no state directory for proposals")?;
     write_to(&path, store)
 }
@@ -68,13 +68,13 @@ fn write_to(path: &Path, store: &HashMap<String, Proposal>) -> anyhow::Result<()
     state_file::write_atomic(path, &body, 0o600)
 }
 
-pub(super) fn persist(store: &HashMap<String, Proposal>) {
+fn persist(store: &HashMap<String, Proposal>) {
     if let Err(e) = write_store(store) {
         eprintln!("web: proposals kept in memory only: {e:#}");
     }
 }
 
-pub(super) static STORE: LazyLock<Mutex<HashMap<String, Proposal>>> =
+static STORE: LazyLock<Mutex<HashMap<String, Proposal>>> =
     LazyLock::new(|| Mutex::new(load_store()));
 
 pub(super) fn new_id() -> String {
