@@ -1,10 +1,5 @@
-//! What one evaluation of the config repo read (docs/design/eval-latency.md §4).
-//!
-//! The settings files (`settings.toml` and the secrets files) are values: a
-//! change there keeps the module structure, so the web UI can serve the last
-//! evaluation with the new values laid over it and re-evaluate in the
-//! background. Every other `.nix` / `.toml` / `.lock` file, plus
-//! `core.plugins` (read at flake level by `_plugins.nix`), is structure.
+//! The settings files are values; every other `.nix` / `.toml` / `.lock` file plus
+//! `core.plugins` (read at flake level) is structure (docs/design/eval-latency.md §4).
 use std::collections::hash_map::DefaultHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
@@ -14,8 +9,7 @@ use serde_json::Value;
 
 use crate::commands::web::settings::toml_item_to_json;
 use crate::utils::secrets_yaml::{self, Node, Tree, PLACEHOLDER_PREFIX};
-
-pub const SETTINGS_FILE: &str = "settings.toml";
+use crate::utils::settings::FILE as SETTINGS_FILE;
 
 /// Files read as data by `modules/settings.nix` (copied for an in-process rebind).
 pub const SETTINGS_FILES: [&str; 3] = [
@@ -24,10 +18,8 @@ pub const SETTINGS_FILES: [&str; 3] = [
     secrets_yaml::SOPS_FILE,
 ];
 
-/// How two snapshots differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChangeKind {
-    /// Only settings values: the last evaluation stays a good approximation.
     Values,
     /// Modules, inputs or plugins: pages that list services wait for the new one.
     Structural,
@@ -37,15 +29,13 @@ pub enum ChangeKind {
 pub struct Snapshot {
     /// Path, size and mtime of every file (cheap probe).
     pub stat: u64,
-    /// Contents of every file.
     pub content: u64,
     /// Contents of the non-settings files plus `core.plugins`.
     pub structure: u64,
-    /// The `neo` tree as settings.nix builds it: settings.toml with the secrets
-    /// laid over it (encrypted values are their placeholders, like in Nix).
-    /// Null while settings.toml does not parse.
+    /// settings.toml with the secrets laid over it, as settings.nix builds it (encrypted values
+    /// are their placeholders). Null while settings.toml does not parse.
     pub settings: Value,
-    /// Settings file name → bytes, as read (absent files are left out).
+    /// Absent files are left out.
     pub(super) files: Vec<(&'static str, Vec<u8>)>,
 }
 
@@ -94,7 +84,6 @@ impl Snapshot {
         }
     }
 
-    /// Copy the settings files into `to` (a directory settings.nix can read).
     pub fn write_files(&self, to: &Path) -> std::io::Result<()> {
         fs::create_dir_all(to)?;
         for (name, bytes) in &self.files {
@@ -104,7 +93,7 @@ impl Snapshot {
     }
 }
 
-/// [`Snapshot::stat`] without reading contents (run every second by the pool).
+/// [`Snapshot::stat`] without reading contents.
 pub fn stat_probe(dir: &Path) -> u64 {
     stat_hash(&config_files(dir))
 }

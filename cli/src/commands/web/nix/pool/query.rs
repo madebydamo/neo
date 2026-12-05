@@ -1,5 +1,3 @@
-//! What pages ask the pool for: query keys, cached results and the typed
-//! accessors that turn them into page contexts.
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -18,7 +16,7 @@ use crate::commands::web::types::{
     EvalErrorUi, EvalMark, IndexContext, NavigatorContext, OptionPaneContext,
 };
 
-/// One eval-backed query. `id()` is what pages and the WS push name it by.
+/// `id()` is what pages and the WS push name it by.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum QueryKey {
     Services,
@@ -81,7 +79,6 @@ impl QueryKey {
     }
 }
 
-/// A cached query result.
 #[derive(Clone)]
 pub(super) enum Cached {
     Services(Arc<IndexContext>),
@@ -97,7 +94,6 @@ pub(super) enum Cached {
 }
 
 impl Cached {
-    /// Stable serialization for comparing two evaluations.
     pub(super) fn json(&self) -> String {
         let v = match self {
             Self::Services(x) => serde_json::to_value(&**x),
@@ -115,7 +111,6 @@ impl Cached {
         v.map(|v| v.to_string()).unwrap_or_default()
     }
 
-    /// With `new` settings laid over a result evaluated from `old`.
     pub(super) fn overlaid(&self, old: &Value, new: &Value) -> Cached {
         if old.is_null() || new.is_null() {
             return self.clone();
@@ -150,122 +145,108 @@ pub(super) async fn run_query(ev: &mut NixEvaluator, key: &QueryKey) -> Result<C
         QueryKey::OptionIndex => Cached::OptionIndex(Arc::new(ev.extract_option_index().await?)),
         QueryKey::SecretPaths => Cached::SecretPaths(Arc::new(ev.extract_secret_paths().await?)),
         QueryKey::PluginOwners => Cached::PluginOwners(Arc::new(ev.extract_plugin_owners().await?)),
-        QueryKey::Pane { core: true, name } => {
-            Cached::Pane(Arc::new(ev.extract_neo_section(name).await?))
-        }
-        QueryKey::Pane { core: false, name } => {
-            Cached::Pane(Arc::new(ev.extract_service_options(name).await?))
+        QueryKey::Pane { core, name } => {
+            Cached::Pane(Arc::new(ev.extract_pane(*core, name).await?))
         }
     })
 }
 
-// ---- typed queries ----------------------------------------------------------
+/// Picks one `Cached` variant's value.
+macro_rules! pick {
+    ($variant:ident) => {
+        |c| match c {
+            Cached::$variant(x) => Some(x),
+            _ => None,
+        }
+    };
+}
 
 impl EvalPool {
+    async fn typed<T: Clone>(
+        &self,
+        key: &QueryKey,
+        pick: fn(Cached) -> Option<Arc<T>>,
+    ) -> (Result<T>, EvalMark) {
+        let (r, mark) = self.get(key).await;
+        let r = r.and_then(|c| {
+            pick(c)
+                .map(|x| (*x).clone())
+                .ok_or_else(|| anyhow!("unexpected cache entry"))
+        });
+        (r, mark)
+    }
+
     pub async fn services(&self) -> IndexContext {
-        let (r, mark) = self.get(&QueryKey::Services).await;
-        let mut ctx = match r {
-            Ok(Cached::Services(x)) => (*x).clone(),
-            other => IndexContext {
-                eval_error: self.error_ui(&QueryKey::Services, other.err()),
-                ..Default::default()
-            },
-        };
+        let key = QueryKey::Services;
+        let (r, mark) = self.typed(&key, pick!(Services)).await;
+        let mut ctx = r.unwrap_or_else(|e| IndexContext {
+            eval_error: self.error_ui(&key, e),
+            ..Default::default()
+        });
         ctx.eval = mark;
         ctx
     }
 
     pub async fn theme(&self) -> String {
-        match self.get(&QueryKey::Theme).await.0 {
-            Ok(Cached::Theme(t)) => (*t).clone(),
-            _ => "light".to_string(),
-        }
+        let (r, _) = self.typed(&QueryKey::Theme, pick!(Theme)).await;
+        r.unwrap_or_else(|_| "light".to_string())
     }
 
     pub async fn navigator(&self) -> NavigatorContext {
-        match self.get(&QueryKey::Navigator).await.0 {
-            Ok(Cached::Navigator(n)) => (*n).clone(),
-            other => NavigatorContext {
-                eval_error: self.error_ui(&QueryKey::Navigator, other.err()),
-                ..Default::default()
-            },
-        }
+        let key = QueryKey::Navigator;
+        let (r, _) = self.typed(&key, pick!(Navigator)).await;
+        r.unwrap_or_else(|e| NavigatorContext {
+            eval_error: self.error_ui(&key, e),
+            ..Default::default()
+        })
     }
 
-    /// A service (or core section) pane, settings saved since laid over it.
     /// Secrets are still placeholders on encrypted configs (panes.rs reveals them).
     pub async fn pane(&self, is_core: bool, name: &str) -> OptionPaneContext {
         let key = QueryKey::Pane {
             core: is_core,
             name: name.to_string(),
         };
-        let (r, mark) = self.get(&key).await;
-        let mut pane = match r {
-            Ok(Cached::Pane(p)) => (*p).clone(),
-            other => {
-                let mut p = error_pane_for(name, is_core);
-                let what = format!("{} ({name})", key.label());
-                p.eval_error = match other {
-                    Err(e) => eval_error_ui(&what, &e),
-                    Ok(_) => EvalErrorUi::message(what),
-                };
-                p
-            }
-        };
+        let (r, mark) = self.typed(&key, pick!(Pane)).await;
+        let mut pane = r.unwrap_or_else(|e| OptionPaneContext {
+            eval_error: eval_error_ui(&format!("{} ({name})", key.label()), &e),
+            ..error_pane_for(name, is_core)
+        });
         pane.eval = mark;
         pane
     }
 
     pub async fn guides(&self) -> (Result<GuidesExtract>, EvalMark) {
-        let (r, mark) = self.get(&QueryKey::Guides).await;
-        let r = r.and_then(|c| match c {
-            Cached::Guides(g) => Ok((*g).clone()),
-            _ => Err(anyhow!("unexpected cache entry")),
-        });
-        (r, mark)
+        self.typed(&QueryKey::Guides, pick!(Guides)).await
     }
 
     pub async fn privacy(&self) -> (Result<PrivacyExtract>, EvalMark) {
-        let (r, mark) = self.get(&QueryKey::Privacy).await;
-        let r = r.and_then(|c| match c {
-            Cached::Privacy(p) => Ok((*p).clone()),
-            _ => Err(anyhow!("unexpected cache entry")),
-        });
-        (r, mark)
+        self.typed(&QueryKey::Privacy, pick!(Privacy)).await
     }
 
     pub async fn access(&self) -> (Result<AccessReport>, EvalMark) {
-        let (r, mark) = self.get(&QueryKey::Access).await;
-        let r = r.and_then(|c| match c {
-            Cached::Access(p) => Ok((*p).clone()),
-            _ => Err(anyhow!("unexpected cache entry")),
-        });
-        (r, mark)
+        self.typed(&QueryKey::Access, pick!(Access)).await
     }
 
     pub async fn option_index(&self) -> Result<OptionIndex> {
-        match self.get(&QueryKey::OptionIndex).await.0? {
-            Cached::OptionIndex(i) => Ok((*i).clone()),
-            _ => Err(anyhow!("unexpected cache entry")),
-        }
+        self.typed(&QueryKey::OptionIndex, pick!(OptionIndex))
+            .await
+            .0
     }
 
     pub async fn secret_paths(&self) -> Result<Vec<Vec<String>>> {
-        match self.get(&QueryKey::SecretPaths).await.0? {
-            Cached::SecretPaths(p) => Ok((*p).clone()),
-            _ => Err(anyhow!("unexpected cache entry")),
-        }
+        self.typed(&QueryKey::SecretPaths, pick!(SecretPaths))
+            .await
+            .0
     }
 
     pub async fn plugin_owners(&self) -> Result<HashMap<String, Vec<String>>> {
-        match self.get(&QueryKey::PluginOwners).await.0? {
-            Cached::PluginOwners(o) => Ok((*o).clone()),
-            _ => Err(anyhow!("unexpected cache entry")),
-        }
+        self.typed(&QueryKey::PluginOwners, pick!(PluginOwners))
+            .await
+            .0
     }
 
-    fn error_ui(&self, key: &QueryKey, err: Option<anyhow::Error>) -> EvalErrorUi {
-        let err = err.unwrap_or_else(|| anyhow!("unexpected cache entry"));
+    fn error_ui(&self, key: &QueryKey, err: anyhow::Error) -> EvalErrorUi {
         eprintln!("web: {} failed: {err:#}", key.id());
         eval_error_ui(key.label(), &err)
     }
@@ -305,7 +286,6 @@ mod tests {
         }
         .structural());
         assert!(!QueryKey::Theme.structural());
-        // Forms and the secret list a save routes by never come from an older structure.
         assert!(QueryKey::Pane {
             core: false,
             name: "a".into()

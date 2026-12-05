@@ -1,10 +1,5 @@
-// Persistent `nix repl` processes behind neo-web's extract queries.
-//
-// A process loads the config flake once as `f0`. Each evaluation the pool asks
-// for is bound as `f_<generation>`: either `f0` itself, or, when the config's
-// settings.nix takes `neoSettingsDir`, `f0` re-evaluated over a copy of the
-// settings files (no new process, no flake copy; parsed files stay cached).
-// See docs/design/eval-latency.md.
+// A repl loads the config flake once as `f0`; each generation is `f_<id>`, `f0` re-evaluated
+// over a settings copy when settings.nix takes `neoSettingsDir`. See docs/design/eval-latency.md.
 mod gc_roots;
 mod process;
 
@@ -12,9 +7,7 @@ use gc_roots::remove_roots;
 pub(crate) use gc_roots::remove_roots_matching;
 
 pub(crate) use process::write_extract_files;
-use process::{looks_like_terminal_nix_error, tail_chars, trim_for_error};
-// Stderr is collected and drives fail-fast on evaluation errors so the UI never
-// waits the full marker timeout while a hard Nix error already completed.
+use process::{looks_like_terminal_nix_error, nix_error, trim_for_error};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -27,34 +20,28 @@ use tokio::process::{Child, ChildStderr, Command as TokioCommand};
 use tokio::time::timeout;
 
 use super::super::icons::IconSet;
+use super::errors::{classify, tail, NixErrorKind};
 use super::registry::NIX_EXTRACTORS;
 use crate::commands::web::util::escape_nix_string;
 
-/// How long to keep reading stderr after the first `error:` line so multi-line
-/// Nix traces finish before we abort the wait.
+/// Lets a multi-line Nix trace finish on stderr before the wait aborts.
 const STDERR_ERROR_SETTLE: Duration = Duration::from_millis(200);
 
 /// Text in `modules/settings.nix` that marks support for in-process rebinds.
 const REBIND_MARKER: &str = "neoSettingsDir";
 
-/// How every repl of this neo-web loads the config flake.
 #[derive(Debug)]
 pub struct ReplSpec {
     pub nix_cmd: String,
-    /// Absolute config repo directory (the flake).
     pub config_dir: String,
-    /// Store path of the neo flake this system was built from (`NEO_FLAKE_PATH`).
-    /// When set, the repl loads the host config with `--override-input neo` so
-    /// option extract matches the running generation (not a stale flake.lock).
+    /// `NEO_FLAKE_PATH`: loaded with `--override-input neo` so the extract matches the running
+    /// generation, not a stale flake.lock.
     pub neo_flake_path: Option<String>,
-    /// Extractor files (written once).
     pub extract_dir: PathBuf,
-    /// Indirect GC roots for the flake sources each repl evaluated.
     pub roots_dir: PathBuf,
 }
 
 impl ReplSpec {
-    /// Resolve a filesystem path for a `path:` flake URL (absolute, no NUL).
     fn path_flake_url(path: &str) -> Result<String> {
         let p = PathBuf::from(path);
         let abs = if p.is_absolute() {
@@ -71,9 +58,7 @@ impl ReplSpec {
         Ok(format!("path:{s}"))
     }
 
-    /// Installable arguments: the host config with neo overridden to the running
-    /// system's neo source. builtins.getFlake ignores CLI overrides, so the
-    /// installable must be the config path itself. Empty without NEO_FLAKE_PATH.
+    /// builtins.getFlake ignores CLI overrides, so the installable must be the config path itself.
     fn installable_args(&self) -> Result<Vec<String>> {
         let Some(neo_src) = self.neo_flake_path.as_deref() else {
             return Ok(vec![]);
@@ -86,7 +71,6 @@ impl ReplSpec {
         ])
     }
 
-    /// Whether the config's settings.nix reads `neoSettingsDir`.
     pub fn supports_rebind(&self) -> bool {
         fs::read_to_string(Path::new(&self.config_dir).join("modules/settings.nix"))
             .is_ok_and(|s| s.contains(REBIND_MARKER))
@@ -103,25 +87,19 @@ impl ReplSpec {
 }
 
 pub struct NixEvaluator {
-    /// Store files published while extracting service icons.
     pub icons: Arc<IconSet>,
     child: Child,
     stdin: tokio::process::ChildStdin,
     stdout: BufReader<tokio::process::ChildStdout>,
     spec: Arc<ReplSpec>,
-    /// Number of this process (logs, GC root names).
     pub serial: u64,
     /// Structure hash of the files `f0` was loaded from (snapshot.rs).
     pub structure: u64,
-    /// `f0` can take other settings without a reload.
     pub supports_rebind: bool,
-    /// Generations bound in this process (`f_<id>`), oldest first.
+    /// Bound `f_<id>`, oldest first.
     generations: Vec<u64>,
-    /// The generation queries read.
     flake_var: String,
-    /// A query left the process unusable (timeout, dead process, missing store path).
     pub broken: bool,
-    /// Append-only buffer of all stderr from this process.
     stderr_buf: Arc<Mutex<String>>,
 }
 
@@ -143,7 +121,6 @@ impl Drop for NixEvaluator {
 }
 
 impl NixEvaluator {
-    /// Start a repl and load the config flake as `f0`. `why` is logged.
     pub async fn spawn(
         spec: Arc<ReplSpec>,
         icons: Arc<IconSet>,
@@ -221,17 +198,10 @@ impl NixEvaluator {
     fn stderr_since(&self, from: usize) -> String {
         self.stderr_buf
             .lock()
-            .map(|b| {
-                if from >= b.len() {
-                    String::new()
-                } else {
-                    b[from..].to_string()
-                }
-            })
+            .map(|b| b.get(from..).unwrap_or_default().to_string())
             .unwrap_or_default()
     }
 
-    /// Wait until stdout contains `marker` (or overall deadline).
     /// Aborts early when Nix writes a terminal `error:` to stderr, or when the process dies.
     async fn wait_for_marker(&mut self, marker: &str, overall: Duration) -> Result<String> {
         let mut collected = String::new();
@@ -241,30 +211,22 @@ impl NixEvaluator {
         let mut error_seen_at: Option<tokio::time::Instant> = None;
 
         while tokio::time::Instant::now() < deadline {
-            // Fail-fast: once stderr shows a terminal error, settle briefly then abort.
             let stderr_slice = self.stderr_since(stderr_start);
             if looks_like_terminal_nix_error(&stderr_slice) {
-                match error_seen_at {
-                    None => {
-                        error_seen_at = Some(tokio::time::Instant::now());
-                    }
-                    Some(t) if t.elapsed() >= STDERR_ERROR_SETTLE => {
-                        let detail = trim_for_error(&stderr_slice);
-                        eprintln!("web: nix stderr error during wait for {marker}: {}", detail);
-                        bail!("nix error: {}", detail);
-                    }
-                    Some(_) => {}
+                let seen = *error_seen_at.get_or_insert_with(tokio::time::Instant::now);
+                if seen.elapsed() >= STDERR_ERROR_SETTLE {
+                    let detail = trim_for_error(&stderr_slice);
+                    eprintln!("web: nix stderr error during wait for {marker}: {detail}");
+                    bail!("nix error: {detail}");
                 }
             }
 
             line.clear();
             match timeout(Duration::from_millis(250), self.stdout.read_line(&mut line)).await {
                 Ok(Ok(0)) => {
-                    // Process exited (or stdout closed) without the marker.
                     let stderr_slice = self.stderr_since(stderr_start);
-                    if looks_like_terminal_nix_error(&stderr_slice) {
-                        let detail = trim_for_error(&stderr_slice);
-                        bail!("nix error: {}", detail);
+                    if let Some(e) = nix_error(&stderr_slice) {
+                        return Err(e);
                     }
                     bail!(
                         "nix repl stdout closed while waiting for {marker}; stderr: {}",
@@ -284,22 +246,17 @@ impl NixEvaluator {
                         error_seen_at = Some(tokio::time::Instant::now());
                     }
                 }
-                // Short read timeout: keep waiting (getFlake / module eval often silent on stdout).
                 _ => {}
             }
         }
 
         let stderr_slice = self.stderr_since(stderr_start);
-        if looks_like_terminal_nix_error(&stderr_slice) {
-            let detail = trim_for_error(&stderr_slice);
-            bail!("nix error: {}", detail);
-        }
-        if looks_like_terminal_nix_error(&collected) {
-            bail!("nix error: {}", trim_for_error(&collected));
+        if let Some(e) = nix_error(&stderr_slice).or_else(|| nix_error(&collected)) {
+            return Err(e);
         }
         bail!(
             "timeout waiting for marker {marker}; output so far: {}; stderr: {}",
-            tail_chars(&collected, 2000),
+            tail(&collected, 2000),
             trim_for_error(&stderr_slice)
         )
     }
@@ -311,8 +268,7 @@ impl NixEvaluator {
         Ok(())
     }
 
-    /// Queue a top-level binding (may be long/silent), then a marker print.
-    /// The marker only evaluates after the binding finishes — so we truly wait for getFlake.
+    /// The marker only evaluates after the binding finishes.
     async fn bind_then_marker(
         &mut self,
         bind_cmd: &str,
@@ -328,8 +284,7 @@ impl NixEvaluator {
         self.wait_for_marker(marker, overall).await.map(|_| ())
     }
 
-    /// Handshake, bind `configDir` + `f0`, import the extractors. Returns the
-    /// seconds the flake load took.
+    /// Returns the seconds the flake load took.
     async fn initialize_repl(&mut self, err_reader: BufReader<ChildStderr>) -> Result<f64> {
         let buf = self.stderr_buf.clone();
         let serial = self.serial;
@@ -355,8 +310,7 @@ impl NixEvaluator {
             }
         });
 
-        // Flake load via CLI installable (override-input path) can take a long time
-        // on a cold cache; allow up to 10 minutes before the first handshake marker.
+        // The CLI installable loads the flake before the prompt: slow on a cold cache.
         let handshake = if self.spec.neo_flake_path.is_some() {
             Duration::from_secs(600)
         } else {
@@ -378,7 +332,6 @@ impl NixEvaluator {
             .context("repl handshake")?;
 
         let config_dir = escape_nix_string(&self.spec.config_dir);
-        // Top-level REPL bindings (persist for the life of this process).
         self.bind_then_marker(
             &format!(r#"configDir = "{config_dir}""#),
             "CONFIG_DIR_BOUND",
@@ -387,9 +340,7 @@ impl NixEvaluator {
         .await
         .context("bind configDir")?;
 
-        // Prefer the installable loaded with --override-input neo (matches the
-        // running system). builtins.getFlake ignores CLI overrides and would
-        // show locked options from flake.lock instead.
+        // builtins.getFlake ignores --override-input and would show flake.lock's neo.
         let bind = if self.spec.neo_flake_path.is_some() {
             r#"f0 = { inherit nixosConfigurations; }"#
         } else {
@@ -423,8 +374,6 @@ impl NixEvaluator {
         Ok(flake_secs)
     }
 
-    /// Bind generation `id`: `f0` re-evaluated over the settings files in
-    /// `settings_dir` when this process supports it, else `f0` as loaded.
     pub async fn bind(&mut self, id: u64, settings_dir: Option<&Path>) -> Result<()> {
         let expr = match settings_dir {
             Some(dir) if self.supports_rebind => {
@@ -446,14 +395,13 @@ impl NixEvaluator {
         self.generations.contains(&id)
     }
 
-    /// Number of generations bound so far. Bindings are never freed by the repl
-    /// (rebinding a name keeps the old value reachable), so the pool recycles
-    /// a process after a few.
+    /// The repl never frees bindings (a rebound name stays reachable), so the pool recycles a
+    /// process after a few.
     pub fn bound_count(&self) -> usize {
         self.generations.len()
     }
 
-    /// Resident memory of the repl process in bytes (0 when unknown).
+    /// 0 when unknown.
     pub fn rss_bytes(&self) -> u64 {
         let Some(pid) = self.child.id() else {
             return 0;
@@ -469,12 +417,10 @@ impl NixEvaluator {
             .unwrap_or(0)
     }
 
-    /// Point the next queries at generation `id` (must be bound).
     pub fn use_gen(&mut self, id: u64) {
         self.flake_var = format!("f_{id}");
     }
 
-    /// The bound flake the extractors read (`neoFlake = <this>`).
     pub(crate) fn flake(&self) -> &str {
         &self.flake_var
     }
@@ -488,10 +434,8 @@ impl NixEvaluator {
         }
         let mut result = self.query_json_once(inner).await;
 
-        // Transient network/fetch failures: one automatic retry before surfacing.
         if let Err(ref e) = result {
-            let kind = super::errors::classify(&format!("{e:#}")).kind;
-            if kind == super::errors::NixErrorKind::NetworkFetchFailed {
+            if classify(&format!("{e:#}")).kind == NixErrorKind::NetworkFetchFailed {
                 eprintln!(
                     "web: network/fetch failure during eval; retrying once after short backoff…"
                 );
@@ -508,9 +452,7 @@ impl NixEvaluator {
                 eprintln!("web: nix repl #{} unusable after: {e:#}", self.serial);
                 self.broken = true;
             } else {
-                // An error in the evaluated config (or in reading its result): the
-                // repl is back at its prompt and its bindings are still valid.
-                // Sync once to drain the error first.
+                // The repl is back at its prompt with valid bindings; drain the error first.
                 eprintln!("web: nix evaluation failed ({e:#}); keeping repl");
                 if let Err(se) = self
                     .print_marker("NEO_RESYNC", Duration::from_secs(30))
@@ -537,8 +479,6 @@ impl NixEvaluator {
             marker, inner
         );
         self.send_line(&full).await?;
-        // 10 minutes: first-time flake evals (full module system + many services)
-        // or after nix gc / stale locks can legitimately take a long time.
         let out = self
             .wait_for_marker(&marker, Duration::from_secs(600))
             .await?;
@@ -560,7 +500,6 @@ impl NixEvaluator {
 /// config, our own result parsing, lock contention or a failed download leave
 /// the repl at its prompt with its flake still bound.
 fn repl_needs_restart(err: &anyhow::Error) -> bool {
-    use super::errors::{classify, NixErrorKind};
     let msg = format!("{err:#}");
     // Only `wait_for_marker`'s stderr fail-fast produces this prefix.
     if msg.starts_with("nix error:") {

@@ -1,32 +1,16 @@
-//! Lay settings saved since an evaluation over its results, so a page served
-//! from that evaluation shows what was just saved (docs/design/eval-latency.md §5).
-//!
-//! Only values that differ between the two settings trees are touched; anything
-//! the evaluation derived from them (defaults that depend on other settings,
-//! units of a newly enabled service) is corrected when the next evaluation lands.
+//! Lays settings saved since an evaluation over its results (docs/design/eval-latency.md §5).
+//! Values derived from them are corrected when the next evaluation lands.
 use serde_json::{Map, Value};
 
 use super::extract::value_to_display;
 use crate::commands::web::types::{IndexContext, OptionPaneContext, OptionSchema};
+use crate::commands::web::util::CORE_NESTED_SECTIONS;
 
-/// Sections under `neo.core.*`; the others are `neo.<section>`
-/// (`coreSections` in extract_service_options.nix).
-const CORE_SECTIONS: [&str; 8] = [
-    "ssh",
-    "volumes",
-    "timeZone",
-    "uid",
-    "gid",
-    "hostname",
-    "hashedLinuxPassword",
-    "plugins",
-];
-
-/// Settings path of a pane: `services.<name>`, `core.<section>` or `<section>`.
+/// `services.<name>`, `core.<section>` or `<section>`.
 pub fn pane_prefix(is_core: bool, name: &str) -> Vec<String> {
     if !is_core {
         vec!["services".into(), name.into()]
-    } else if CORE_SECTIONS.contains(&name) {
+    } else if name != "core" && CORE_NESTED_SECTIONS.contains(&name) {
         vec!["core".into(), name.into()]
     } else {
         vec![name.into()]

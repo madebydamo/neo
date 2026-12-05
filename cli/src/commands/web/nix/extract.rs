@@ -1,13 +1,20 @@
+use std::collections::{BTreeMap, HashMap};
+
 use super::registry::{
     NixExtractor, EXTRACT_ACCESS, EXTRACT_GUIDES, EXTRACT_NEO_THEME, EXTRACT_OPTION_INDEX,
     EXTRACT_PLUGIN_INVENTORY, EXTRACT_PRIVACY, EXTRACT_PROXIED_SERVICES, EXTRACT_SECRET_PATHS,
     EXTRACT_SERVICES, EXTRACT_SERVICE_OPTIONS,
 };
 use super::repl::NixEvaluator;
+use super::sections::{build_sections, humanize_path, label_options};
+use crate::commands::web::guides::GuidesExtract;
+use crate::commands::web::navigator;
 use crate::commands::web::plugins::{attach_service_plugin_badges, plugin_badges, plugin_filters};
+use crate::commands::web::routes::access::AccessReport;
+use crate::commands::web::routes::privacy::PrivacyExtract;
 use crate::commands::web::types::{
     EvalErrorUi, ExtractedServiceGroups, IndexContext, NavigatorContext, OptionPaneContext,
-    OptionSchema, RuntimeUnit, ServiceMeta,
+    OptionSchema, OptionType, PluginInventoryEntry, RuntimeUnit, ServiceMeta,
 };
 use crate::commands::web::util::{escape_nix_string, service_name_ok};
 
@@ -24,6 +31,7 @@ pub(crate) fn value_to_display(v: &serde_json::Value) -> String {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawPane {
     meta: Option<ServiceMeta>,
     options: Vec<OptionSchema>,
@@ -31,52 +39,29 @@ struct RawPane {
     units: Vec<String>,
     #[serde(default)]
     timers: Vec<String>,
-    #[serde(default, rename = "setupUnits")]
+    #[serde(default)]
     setup_units: Vec<String>,
-    #[serde(default, rename = "groupUnit")]
+    #[serde(default)]
     group_unit: Option<String>,
     #[serde(default)]
-    containers: std::collections::HashMap<String, String>,
+    containers: HashMap<String, String>,
     #[serde(default)]
     appdata: Option<String>,
-    #[serde(default, rename = "appdataRoot")]
+    #[serde(default)]
     appdata_root: Option<String>,
     #[serde(default)]
     error: Option<String>,
-    #[serde(default, rename = "pluginIds")]
+    #[serde(default)]
     plugin_ids: Vec<String>,
-    #[serde(default, rename = "pluginInventory")]
-    plugin_inventory: Vec<crate::commands::web::types::PluginInventoryEntry>,
+    #[serde(default)]
+    plugin_inventory: Vec<PluginInventoryEntry>,
 }
 
-enum PaneTarget {
-    Service(String),
-    CoreSection(String),
-}
-
-impl PaneTarget {
-    fn label(&self) -> &str {
-        match self {
-            PaneTarget::Service(s) | PaneTarget::CoreSection(s) => s,
-        }
-    }
-
-    fn nix_arg(&self) -> (&'static str, &str) {
-        match self {
-            PaneTarget::Service(s) => ("service", s.as_str()),
-            PaneTarget::CoreSection(s) => ("section", s.as_str()),
-        }
-    }
-
-    fn is_core(&self) -> bool {
-        matches!(self, PaneTarget::CoreSection(_))
-    }
-
-    fn save_endpoint(&self) -> String {
-        match self {
-            PaneTarget::Service(s) => format!("/save/{s}"),
-            PaneTarget::CoreSection(s) => format!("/save-core/{s}"),
-        }
+fn save_endpoint(name: &str, is_core: bool) -> String {
+    if is_core {
+        format!("/save-core/{name}")
+    } else {
+        format!("/save/{name}")
     }
 }
 
@@ -84,7 +69,7 @@ fn map_units(
     units: Vec<String>,
     timers: &[String],
     setup: &[String],
-    containers: &std::collections::HashMap<String, String>,
+    containers: &HashMap<String, String>,
 ) -> Vec<RuntimeUnit> {
     units
         .into_iter()
@@ -102,7 +87,7 @@ fn map_units(
         .collect()
 }
 
-fn enrich_type(t: &mut crate::commands::web::types::OptionType) {
+fn enrich_type(t: &mut OptionType) {
     if let Some(fields) = t.fields.as_mut() {
         enrich_options(fields);
     }
@@ -163,41 +148,35 @@ impl NixEvaluator {
         })
     }
 
-    async fn extract_pane(&mut self, target: PaneTarget) -> anyhow::Result<OptionPaneContext> {
-        // Same charset as service names (alnum, `-`, `_`); rejects empty, path
-        // separators, and the literal fallback "service".
-        if !service_name_ok(target.label()) {
-            let what = if target.is_core() {
-                "section"
-            } else {
-                "service"
-            };
-            let mut pane = error_pane_for(target.label(), target.is_core());
+    /// A service pane, or with `is_core` a core section's.
+    pub async fn extract_pane(
+        &mut self,
+        is_core: bool,
+        name: &str,
+    ) -> anyhow::Result<OptionPaneContext> {
+        let what = if is_core { "section" } else { "service" };
+        if !service_name_ok(name) {
+            let mut pane = error_pane_for(name, is_core);
             pane.eval_error = EvalErrorUi::message(format!("Invalid {what} name for nix extract"));
             return Ok(pane);
         }
 
-        let (arg_name, arg_val) = target.nix_arg();
-        let label = target.label();
-        let escaped = escape_nix_string(arg_val);
         let inner = format!(
-            r#"{} {{ neoFlake = {}; {} = "{}"; }}"#,
+            r#"{} {{ neoFlake = {}; {what} = "{}"; }}"#,
             EXTRACT_SERVICE_OPTIONS.load_name,
             self.flake(),
-            arg_name,
-            escaped
+            escape_nix_string(name)
         );
         let raw: RawPane = self.query_json(&inner).await?;
         let mut opts = raw.options;
         enrich_options(&mut opts);
-        if let PaneTarget::CoreSection(section) = &target {
-            rename_scalar_core_option(section, &mut opts);
+        if is_core {
+            rename_scalar_core_option(name, &mut opts);
         }
-        super::sections::label_options(&mut opts);
-        let mut sections = super::sections::build_sections(&opts);
+        label_options(&mut opts);
+        let mut sections = build_sections(&opts);
         for section in &mut sections {
-            self.icons.link(&mut section.icon);
-            section.icon_tint = section.icon.as_deref().is_some_and(super::sections::is_svg);
+            section.icon_tint = self.icons.link_tinted(&mut section.icon);
         }
         let options_json = serde_json::to_string(&opts).unwrap_or_else(|_| "[]".to_string());
         let units = map_units(raw.units, &raw.timers, &raw.setup_units, &raw.containers);
@@ -209,13 +188,10 @@ impl NixEvaluator {
         let plugin_inventory_json =
             serde_json::to_string(&raw.plugin_inventory).unwrap_or_else(|_| "[]".to_string());
         Ok(OptionPaneContext {
-            service: label.to_string(),
             meta,
             options: opts,
             sections,
             options_json,
-            save_endpoint: target.save_endpoint(),
-            is_core: target.is_core(),
             eval_error: raw.error.map(EvalErrorUi::message).unwrap_or_default(),
             units,
             group_unit: raw.group_unit.filter(|u| !u.is_empty()),
@@ -224,31 +200,13 @@ impl NixEvaluator {
             appdata_root: raw.appdata_root.filter(|p| !p.is_empty()),
             plugins,
             plugin_inventory_json,
-            guides: vec![],
-            assistant: false,
-            eval: Default::default(),
+            ..error_pane_for(name, is_core)
         })
-    }
-
-    pub async fn extract_service_options(
-        &mut self,
-        service: &str,
-    ) -> anyhow::Result<OptionPaneContext> {
-        self.extract_pane(PaneTarget::Service(service.to_string()))
-            .await
-    }
-
-    pub async fn extract_neo_section(
-        &mut self,
-        section: &str,
-    ) -> anyhow::Result<OptionPaneContext> {
-        self.extract_pane(PaneTarget::CoreSection(section.to_string()))
-            .await
     }
 
     pub async fn extract_proxied_services(&mut self) -> anyhow::Result<NavigatorContext> {
         let mut ctx: NavigatorContext = self.query_extractor(&EXTRACT_PROXIED_SERVICES).await?;
-        crate::commands::web::navigator::finish(&mut ctx, &self.icons);
+        navigator::finish(&mut ctx, &self.icons);
         Ok(ctx)
     }
 
@@ -256,14 +214,12 @@ impl NixEvaluator {
         self.query_extractor(&EXTRACT_NEO_THEME).await
     }
 
-    /// Service name → plugin instance ids that declare it (from the current flake).
-    pub async fn extract_plugin_owners(
-        &mut self,
-    ) -> anyhow::Result<std::collections::HashMap<String, Vec<String>>> {
+    /// Service name → plugin instance ids that declare it.
+    pub async fn extract_plugin_owners(&mut self) -> anyhow::Result<HashMap<String, Vec<String>>> {
         #[derive(serde::Deserialize)]
         struct RawOwners {
             #[serde(default)]
-            owners: std::collections::HashMap<String, Vec<String>>,
+            owners: HashMap<String, Vec<String>>,
         }
         let raw: RawOwners = self.query_extractor(&EXTRACT_PLUGIN_INVENTORY).await?;
         Ok(raw.owners)
@@ -280,15 +236,10 @@ impl NixEvaluator {
         Ok(raw.paths)
     }
 
-    /// Privacy map categories with their services and guides, icons published.
-    pub async fn extract_privacy(
-        &mut self,
-    ) -> anyhow::Result<crate::commands::web::routes::privacy::PrivacyExtract> {
-        let mut raw: crate::commands::web::routes::privacy::PrivacyExtract =
-            self.query_extractor(&EXTRACT_PRIVACY).await?;
+    pub async fn extract_privacy(&mut self) -> anyhow::Result<PrivacyExtract> {
+        let mut raw: PrivacyExtract = self.query_extractor(&EXTRACT_PRIVACY).await?;
         for c in &mut raw.categories {
-            self.icons.link(&mut c.icon);
-            c.icon_tint = c.icon.as_deref().is_some_and(super::sections::is_svg);
+            c.icon_tint = self.icons.link_tinted(&mut c.icon);
             for s in &mut c.services {
                 self.icons.link(&mut s.icon);
             }
@@ -296,19 +247,14 @@ impl NixEvaluator {
         Ok(raw)
     }
 
-    /// Access page: apps, ports and logins (neo.exposure.report), icons published.
-    pub async fn extract_access(
-        &mut self,
-    ) -> anyhow::Result<crate::commands::web::routes::access::AccessReport> {
-        let mut raw: crate::commands::web::routes::access::AccessReport =
-            self.query_extractor(&EXTRACT_ACCESS).await?;
+    pub async fn extract_access(&mut self) -> anyhow::Result<AccessReport> {
+        let mut raw: AccessReport = self.query_extractor(&EXTRACT_ACCESS).await?;
         for a in &mut raw.apps {
             self.icons.link(&mut a.icon);
         }
         Ok(raw)
     }
 
-    /// Path, label and secret flag of every setting (chat `@` references).
     /// Labels without `ui.label` are humanized like the option pane's.
     pub async fn extract_option_index(&mut self) -> anyhow::Result<OptionIndex> {
         let mut raw: OptionIndex = self.query_extractor(&EXTRACT_OPTION_INDEX).await?;
@@ -319,24 +265,14 @@ impl NixEvaluator {
             .chain(raw.core.iter_mut())
         {
             if e.label.as_deref().is_none_or(str::is_empty) {
-                e.label = Some(
-                    e.path
-                        .split('.')
-                        .map(super::sections::humanize)
-                        .collect::<Vec<_>>()
-                        .join(" › "),
-                );
+                e.label = Some(humanize_path(&e.path));
             }
         }
         Ok(raw)
     }
 
-    /// Guides (`neo.guides`) with links checked and icons published.
-    pub async fn extract_guides(
-        &mut self,
-    ) -> anyhow::Result<crate::commands::web::guides::GuidesExtract> {
-        let mut raw: crate::commands::web::guides::GuidesExtract =
-            self.query_extractor(&EXTRACT_GUIDES).await?;
+    pub async fn extract_guides(&mut self) -> anyhow::Result<GuidesExtract> {
+        let mut raw: GuidesExtract = self.query_extractor(&EXTRACT_GUIDES).await?;
         for g in &mut raw.guides {
             self.icons.link(&mut g.icon);
             for s in g.services.iter_mut().chain(g.optional.iter_mut()) {
@@ -347,25 +283,20 @@ impl NixEvaluator {
     }
 }
 
-/// Empty pane for `name` (service or core section) that only carries an error banner.
+/// An empty pane that only carries an error banner.
 pub(crate) fn error_pane_for(name: &str, is_core: bool) -> OptionPaneContext {
-    let target = if is_core {
-        PaneTarget::CoreSection(name.to_string())
-    } else {
-        PaneTarget::Service(name.to_string())
-    };
     OptionPaneContext {
         service: name.to_string(),
         meta: None,
         options: vec![],
         sections: vec![],
         options_json: "[]".to_string(),
-        save_endpoint: target.save_endpoint(),
+        save_endpoint: save_endpoint(name, is_core),
         is_core,
         eval_error: EvalErrorUi::default(),
         units: vec![],
         group_unit: None,
-        containers: std::collections::HashMap::new(),
+        containers: HashMap::new(),
         appdata: None,
         appdata_root: None,
         plugins: vec![],
@@ -393,7 +324,7 @@ pub struct OptionIndexEntry {
 #[derive(serde::Deserialize, serde::Serialize, Clone, Debug, Default)]
 pub struct OptionIndex {
     #[serde(default)]
-    pub services: std::collections::BTreeMap<String, Vec<OptionIndexEntry>>,
+    pub services: BTreeMap<String, Vec<OptionIndexEntry>>,
     #[serde(default)]
     pub core: Vec<OptionIndexEntry>,
 }

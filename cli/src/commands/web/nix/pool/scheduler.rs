@@ -1,5 +1,3 @@
-//! The evaluation loop: when to evaluate ([`decide`]), binding a generation in
-//! a repl, swapping it in and replaying what the previous one had cached.
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -11,28 +9,24 @@ use super::generation::{diff, Generation};
 use super::query::{run_query, QueryKey};
 use super::{EvalPool, Failure, State};
 
-/// A repl is replaced (not rebound again) after this many generations or this
-/// much memory: the repl never frees an old binding.
+/// A repl never frees an old binding, so it is replaced after this many generations or this
+/// much memory.
 const MAX_GENS_PER_REPL: usize = 6;
 const MAX_REPL_RSS: u64 = 1536 * 1024 * 1024;
-/// Saves within this window become one evaluation.
 const DEBOUNCE: Duration = Duration::from_millis(300);
-/// How often the config repo is checked for changes made outside the web UI.
+/// Catches changes made outside the web UI.
 const PROBE_EVERY: Duration = Duration::from_secs(1);
-/// A failed evaluation of the same files is retried no sooner than this.
 const RETRY_FAILED_AFTER: Duration = Duration::from_secs(30);
 
-/// An evaluation to run.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Job {
     pub(super) kind: ChangeKind,
-    /// In a new repl (not rebound in the one that has the old generation).
+    /// In a new repl, not rebound in the one that has the old generation.
     pub(super) fresh: bool,
     pub(super) why: String,
 }
 
-/// Whether to evaluate now, and how. `repl_gone`: the serving generation's
-/// repl no longer holds it (replaced or broken).
+/// `repl_gone`: the serving generation's repl no longer holds it.
 pub(super) fn decide(st: &State, repl_gone: bool, now: Instant) -> Option<Job> {
     let latest = &st.latest;
     let failed_latest = st.failed.as_ref().filter(|f| f.content == latest.content);
@@ -96,7 +90,6 @@ impl EvalPool {
                 }
                 continue;
             }
-            // Let a burst of saves settle into one evaluation.
             tokio::time::sleep(DEBOUNCE).await;
             self.probe(false);
             if let Some(job) = self.next_job() {
@@ -161,23 +154,14 @@ impl EvalPool {
                     st.serving = Some(gen.clone());
                     st.building = None;
                     st.failed = None;
-                    for k in &changed {
-                        st.changed.insert(k.clone(), id);
-                    }
-                    for k in &overlaid {
-                        st.changed_overlaid.insert(k.clone(), id);
-                    }
+                    st.record_changes(id, &changed, &overlaid);
                 }
                 drop(guard);
                 self.bump();
                 eprintln!(
                     "web: generation {id} serving after {:.1}s; changed: {}",
                     started.elapsed().as_secs_f64(),
-                    if changed.is_empty() {
-                        "nothing".to_string()
-                    } else {
-                        changed.join(", ")
-                    }
+                    changed_list(&changed)
                 );
                 self.push_status();
                 match old {
@@ -208,11 +192,8 @@ impl EvalPool {
         }
     }
 
-    /// Bind `gen` in its repl (rebinding in place or starting a fresh one) and
-    /// compute the results pages need: the configuration page's first, then
-    /// everything the serving generation had cached. Fails when the change
-    /// breaks a query that worked before. A structural change computes only the
-    /// lists pages wait for; the other keys are returned for [`Self::finish_replay`].
+    /// Fails when the change breaks a query that worked before. A structural change computes
+    /// only the lists pages wait for; the other keys are returned for [`Self::finish_replay`].
     async fn evaluate(
         &self,
         gen: &Generation,
@@ -233,15 +214,7 @@ impl EvalPool {
             // Free the old repl before loading another.
             *guard = None;
             let why = format!("generation {}: {}", gen.id, job.why);
-            let ev = NixEvaluator::spawn(
-                self.spec.clone(),
-                self.icons.clone(),
-                self.next_serial(),
-                gen.snapshot.structure,
-                &why,
-            )
-            .await?;
-            *guard = Some(ev);
+            *guard = Some(self.spawn_repl(gen.snapshot.structure, &why).await?);
         }
         let Some(ev) = guard.as_mut() else {
             return Err(anyhow!("no nix repl"));
@@ -267,7 +240,6 @@ impl EvalPool {
             match run_query(ev, k).await {
                 Ok(c) => gen.put(k.clone(), c),
                 Err(e) if ev.broken || old.is_some_and(|o| o.has(k)) => return Err(e),
-                // Never worked: not this change's fault; the page shows the error.
                 Err(_) => {}
             }
         }
@@ -284,9 +256,7 @@ impl EvalPool {
         Ok(rest)
     }
 
-    /// After a structural change was swapped in: compute the remaining results
-    /// the previous generation had (through the cache, so pages asking first
-    /// share the work), then announce what changed.
+    /// Goes through the cache, so pages asking first share the work.
     fn finish_replay(
         self: &Arc<Self>,
         old: Arc<Generation>,
@@ -297,33 +267,19 @@ impl EvalPool {
         tokio::spawn(async move {
             let t = Instant::now();
             for k in &keys {
-                if pool.st().serving.as_ref().map(|g| g.id) != Some(gen.id) {
+                if !pool.st().serves(gen.id) {
                     return;
                 }
                 let _ = pool.get(k).await;
             }
             let (changed, overlaid) = diff(&old, &gen);
-            {
-                let mut st = pool.st();
-                for k in &changed {
-                    let e = st.changed.entry(k.clone()).or_insert(gen.id);
-                    *e = (*e).max(gen.id);
-                }
-                for k in &overlaid {
-                    let e = st.changed_overlaid.entry(k.clone()).or_insert(gen.id);
-                    *e = (*e).max(gen.id);
-                }
-            }
+            pool.st().record_changes(gen.id, &changed, &overlaid);
             eprintln!(
                 "web: generation {} replayed {} more results in {:.1}s; changed: {}",
                 gen.id,
                 keys.len(),
                 t.elapsed().as_secs_f64(),
-                if changed.is_empty() {
-                    "nothing".to_string()
-                } else {
-                    changed.join(", ")
-                }
+                changed_list(&changed)
             );
             if !changed.is_empty() {
                 pool.push_status();
@@ -331,8 +287,7 @@ impl EvalPool {
         });
     }
 
-    /// After the first evaluation: compute what other pages read, so their
-    /// first visit is fast too, and start the second repl for the next change.
+    /// So the first visit of other pages is fast too.
     fn after_cold_start(self: &Arc<Self>) {
         let pool = self.clone();
         tokio::spawn(async move {
@@ -352,7 +307,6 @@ impl EvalPool {
 
     /// Load the flake in the idle slot so the next settings change only re-evaluates.
     async fn prestart_spare(&self) {
-        // Without rebind support every change loads the flake anew anyway.
         if self.procs.len() < 2 || !self.spec.supports_rebind() {
             return;
         }
@@ -365,14 +319,9 @@ impl EvalPool {
             return;
         }
         let structure = self.st().latest.structure;
-        match NixEvaluator::spawn(
-            self.spec.clone(),
-            self.icons.clone(),
-            self.next_serial(),
-            structure,
-            "spare for the next change",
-        )
-        .await
+        match self
+            .spawn_repl(structure, "spare for the next change")
+            .await
         {
             Ok(ev) => {
                 ev.add_gc_roots();
@@ -382,10 +331,28 @@ impl EvalPool {
         }
     }
 
-    fn next_serial(&self) -> u64 {
-        let mut st = self.st();
-        st.next_serial += 1;
-        st.next_serial - 1
+    async fn spawn_repl(&self, structure: u64, why: &str) -> Result<NixEvaluator> {
+        let serial = {
+            let mut st = self.st();
+            st.next_serial += 1;
+            st.next_serial - 1
+        };
+        NixEvaluator::spawn(
+            self.spec.clone(),
+            self.icons.clone(),
+            serial,
+            structure,
+            why,
+        )
+        .await
+    }
+}
+
+fn changed_list(changed: &[String]) -> String {
+    if changed.is_empty() {
+        "nothing".to_string()
+    } else {
+        changed.join(", ")
     }
 }
 
@@ -395,7 +362,6 @@ mod tests {
     use super::super::generation::test_generation;
     use super::*;
 
-    /// A snapshot with these content and structure hashes.
     fn snap(content: u64, structure: u64) -> Snapshot {
         Snapshot {
             content,

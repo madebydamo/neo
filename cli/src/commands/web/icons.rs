@@ -1,11 +1,5 @@
-//! Service icons declared as files in `mkServiceMeta.icon`.
-//!
-//! A URL string is left alone. A Nix path survives eval as a store path
-//! (`builtins.toJSON` copies the file to `/nix/store/<hash>-<name>`). This
-//! module publishes that path at `/service-icons/<hash>-<name>` and serves
-//! only paths that an extract actually published. Store paths are immutable,
-//! so the URL is safe to cache.
-
+//! An icon that is a Nix store file is published at `/service-icons/<hash>-<name>`; only
+//! published names are served. Store paths are immutable, so the URL is safe to cache.
 use std::collections::HashSet;
 use std::fs;
 use std::io::Cursor;
@@ -40,9 +34,7 @@ impl IconSet {
         }
     }
 
-    /// When `icon` is an image file in this store, remember it and return the
-    /// URL the UI should use. Anything else (https URL, `/static/…`, missing
-    /// file) returns `None` so the caller keeps the original string.
+    /// `None` for anything but an image file in this store (https URL, `/static/…`, missing file).
     pub fn publish(&self, icon: &str) -> Option<String> {
         let name = self.store_image_name(icon)?;
         self.resolve_file(&name)?;
@@ -50,28 +42,24 @@ impl IconSet {
         Some(format!("/service-icons/{name}"))
     }
 
-    /// Rewrite a meta icon in place when it is a published store file.
     pub fn link(&self, icon: &mut Option<String>) {
-        let Some(raw) = icon.as_deref() else {
-            return;
-        };
-        let Some(url) = self.publish(raw) else {
-            return;
-        };
-        *icon = Some(url);
+        if let Some(url) = icon.as_deref().and_then(|raw| self.publish(raw)) {
+            *icon = Some(url);
+        }
     }
 
-    /// Bytes for a previously published icon. Unpublished names 404 even if
-    /// the file exists in the store.
+    /// [`Self::link`]; true when the icon is an SVG (rendered tinted with a CSS mask).
+    pub fn link_tinted(&self, icon: &mut Option<String>) -> bool {
+        self.link(icon);
+        icon.as_deref().is_some_and(is_svg)
+    }
+
+    /// Unpublished names 404 even if the file exists in the store.
     pub fn read(&self, name: &str) -> Option<ServiceIcon> {
         if !self.allowed.lock().ok()?.contains(name) {
             return None;
         }
-        let path = self.resolve_file(name)?;
-        let body = fs::read(&path).ok()?;
-        if body.is_empty() || body.len() as u64 > MAX_ICON_BYTES {
-            return None;
-        }
+        let body = fs::read(self.resolve_file(name)?).ok()?;
         let content_type = content_type_for(name)?;
         Some(ServiceIcon { content_type, body })
     }
@@ -141,6 +129,11 @@ impl<'r> Responder<'r, 'static> for ServiceIcon {
     }
 }
 
+pub fn is_svg(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    path.to_ascii_lowercase().ends_with(".svg")
+}
+
 fn is_nix_hash(s: &str) -> bool {
     s.len() == 32 && s.chars().all(|c| NIX_BASE32.contains(c))
 }
@@ -176,40 +169,26 @@ fn content_type_for(name: &str) -> Option<ContentType> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::utils::fsutil::TempDir;
     use std::os::unix::fs::symlink;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
 
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-
-    struct TempStore(PathBuf);
+    struct TempStore(TempDir);
 
     impl TempStore {
         fn new() -> Self {
-            let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let nanos = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos();
-            let path = std::env::temp_dir().join(format!(
-                "neo-icons-{}-{}-{}",
-                std::process::id(),
-                nanos,
-                n
-            ));
-            fs::create_dir_all(&path).unwrap();
-            Self(path)
+            Self(TempDir::new("neo-icons").unwrap())
         }
 
         fn path(&self) -> &Path {
-            &self.0
+            self.0.path()
         }
     }
 
-    impl Drop for TempStore {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
+    #[test]
+    fn svg_icons_are_tinted() {
+        assert!(is_svg("/service-icons/abc-shield.svg"));
+        assert!(is_svg("https://cdn.example/Icon.SVG?v=2"));
+        assert!(!is_svg("/service-icons/abc-logo.png"));
     }
 
     fn hash_name(suffix: &str) -> String {

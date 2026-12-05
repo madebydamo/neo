@@ -1,71 +1,60 @@
-// Map NixErrorKind → remediation plans (UI actions / operator steps).
 use super::NixErrorKind;
 
-/// A single operator-facing action the UI may offer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RemediationAction {
-    /// `sudo -n nix-store --verify --repair`
-    StoreVerifyRepair,
-    /// Trigger flake/input update (existing web action).
-    FlakeUpdate,
-}
-
-#[derive(Debug, Clone)]
 pub struct RemediationPlan {
-    pub actions: Vec<RemediationAction>,
+    /// `sudo -n nix-store --verify --repair`
+    pub store_repair: bool,
+    pub flake_update: bool,
     pub help: &'static str,
 }
 
 pub fn plan_for(kind: NixErrorKind) -> RemediationPlan {
-    match kind {
-        NixErrorKind::MissingStorePath => RemediationPlan {
-            actions: vec![
-                RemediationAction::StoreVerifyRepair,
-                RemediationAction::FlakeUpdate,
-            ],
-            help: "Missing store paths are often fixed by repairing the store. If the path never existed on this machine (lock from a laptop path:/…), update flake inputs instead.",
-        },
-        NixErrorKind::HashMismatch => RemediationPlan {
-            actions: vec![RemediationAction::StoreVerifyRepair],
-            help: "A fixed-output derivation hash does not match. Store repair may re-fetch the path.",
-        },
-        NixErrorKind::FlakeLockStale => RemediationPlan {
-            actions: vec![RemediationAction::FlakeUpdate],
-            help: "flake.lock points at something unavailable here. Refresh inputs or re-lock on this host.",
-        },
-        NixErrorKind::NetworkFetchFailed => RemediationPlan {
-            actions: vec![RemediationAction::FlakeUpdate],
-            help: "neo-web already retries a network fetch once. If it still fails, check network / DNS / proxy, or update flake inputs to pin reachable revisions.",
-        },
-        NixErrorKind::Timeout | NixErrorKind::ProcessDied => RemediationPlan {
-            actions: vec![],
-            help: "The evaluator was restarted. Reload the page; if it keeps failing, check neo-web logs.",
-        },
+    let (store_repair, flake_update, help) = match kind {
+        NixErrorKind::MissingStorePath => (
+            true,
+            true,
+            "Missing store paths are often fixed by repairing the store. If the path never existed on this machine (lock from a laptop path:/…), update flake inputs instead.",
+        ),
+        NixErrorKind::HashMismatch => (
+            true,
+            false,
+            "A fixed-output derivation hash does not match. Store repair may re-fetch the path.",
+        ),
+        NixErrorKind::FlakeLockStale => (
+            false,
+            true,
+            "flake.lock points at something unavailable here. Refresh inputs or re-lock on this host.",
+        ),
+        NixErrorKind::NetworkFetchFailed => (
+            false,
+            true,
+            "neo-web already retries a network fetch once. If it still fails, check network / DNS / proxy, or update flake inputs to pin reachable revisions.",
+        ),
+        NixErrorKind::Timeout | NixErrorKind::ProcessDied => (
+            false,
+            false,
+            "The evaluator was restarted. Reload the page; if it keeps failing, check neo-web logs.",
+        ),
         NixErrorKind::InfiniteRecursion
         | NixErrorKind::UndefinedVariable
-        | NixErrorKind::EvalAssertion => RemediationPlan {
-            actions: vec![],
-            help: "This is a configuration evaluation bug — fix the Nix modules / settings, then reload.",
-        },
-        NixErrorKind::PermissionDenied => RemediationPlan {
-            actions: vec![],
-            help: "Check Nix store permissions and that neo-web can run nix as expected.",
-        },
-        NixErrorKind::Unknown => RemediationPlan {
-            actions: vec![],
-            help: "See neo-web journal logs for the full Nix trace.",
-        },
+        | NixErrorKind::EvalAssertion => (
+            false,
+            false,
+            "This is a configuration evaluation bug — fix the Nix modules / settings, then reload.",
+        ),
+        NixErrorKind::PermissionDenied => (
+            false,
+            false,
+            "Check Nix store permissions and that neo-web can run nix as expected.",
+        ),
+        NixErrorKind::Unknown => (
+            false,
+            false,
+            "See neo-web journal logs for the full Nix trace.",
+        ),
+    };
+    RemediationPlan {
+        store_repair,
+        flake_update,
+        help,
     }
-}
-
-pub fn offers_store_repair(kind: NixErrorKind) -> bool {
-    plan_for(kind)
-        .actions
-        .contains(&RemediationAction::StoreVerifyRepair)
-}
-
-pub fn offers_flake_update(kind: NixErrorKind) -> bool {
-    plan_for(kind)
-        .actions
-        .contains(&RemediationAction::FlakeUpdate)
 }

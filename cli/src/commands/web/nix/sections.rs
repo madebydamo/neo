@@ -1,5 +1,4 @@
-// Presentation pass over extracted options: display labels, choice labels,
-// visibleWhen resolution and the General / ui.group section split.
+use super::extract::value_to_display;
 use crate::commands::web::types::{ChoiceItem, OptionSchema, OptionSection, OptionType};
 
 /// "publicPaths" → "Public paths", "extra_args" → "Extra args", "URL" stays "URL".
@@ -52,11 +51,12 @@ pub fn humanize(segment: &str) -> String {
         .join(" ")
 }
 
-fn value_label(v: &serde_json::Value) -> String {
-    match v {
-        serde_json::Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
+/// "a.bC" → "A › B c".
+pub fn humanize_path(path: &str) -> String {
+    path.split('.')
+        .map(humanize)
+        .collect::<Vec<_>>()
+        .join(" › ")
 }
 
 fn attach_choices(t: &mut OptionType, labels: Option<&std::collections::BTreeMap<String, String>>) {
@@ -65,7 +65,7 @@ fn attach_choices(t: &mut OptionType, labels: Option<&std::collections::BTreeMap
             values
                 .iter()
                 .map(|v| {
-                    let raw = value_label(v);
+                    let raw = value_to_display(v);
                     let label = labels.and_then(|m| m.get(&raw).cloned()).unwrap_or(raw);
                     ChoiceItem {
                         value: v.clone(),
@@ -97,7 +97,7 @@ pub fn label_options(opts: &mut [OptionSchema]) {
         o.label = ui_label.clone().unwrap_or_else(|| humanize(last));
         // Parent context only when the label is derived (ui.label reads on its own).
         o.crumb = match (parent, &ui_label) {
-            (Some(p), None) => p.split('.').map(humanize).collect::<Vec<_>>().join(" › "),
+            (Some(p), None) => humanize_path(p),
             _ => String::new(),
         };
         o.visible_when =
@@ -121,12 +121,6 @@ pub fn label_options(opts: &mut [OptionSchema]) {
 }
 
 /// Drop crumb segments that repeat the section title ("Git" inside Git).
-/// Section icons that are SVGs render tinted (CSS mask) so they follow the theme.
-pub fn is_svg(url: &str) -> bool {
-    let path = url.split(['?', '#']).next().unwrap_or(url);
-    path.to_ascii_lowercase().ends_with(".svg")
-}
-
 fn crumb_without_group(crumb: &str, group_label: &str) -> String {
     if crumb.is_empty() || group_label.is_empty() {
         return crumb.to_string();
@@ -150,7 +144,6 @@ pub fn build_sections(opts: &[OptionSchema]) -> Vec<OptionSection> {
     let mut groups: Vec<(i64, OptionSection)> = Vec::new();
     for o in opts {
         let summary = o.ui.as_ref().is_some_and(|u| u.summary);
-        // Clone so the section title can be borrowed while the option is placed.
         let group = o.ui.as_ref().and_then(|u| u.group.clone());
         let mut placed = o.clone();
         let section = match group {
@@ -200,13 +193,6 @@ pub fn build_sections(opts: &[OptionSchema]) -> Vec<OptionSection> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn svg_icons_are_tinted() {
-        assert!(is_svg("/service-icons/abc-shield.svg"));
-        assert!(is_svg("https://cdn.example/Icon.SVG?v=2"));
-        assert!(!is_svg("/service-icons/abc-logo.png"));
-    }
 
     #[test]
     fn humanize_camel_snake_and_acronyms() {

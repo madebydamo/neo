@@ -1,13 +1,5 @@
-//! Evaluations of the config repo ("generations"), their cached results and
-//! the repls that compute them (docs/design/eval-latency.md).
-//!
-//! Pages are served from the newest evaluation that finished; a settings change
-//! never blocks them. Settings saved since are laid over the results
-//! (overlay.rs), the next evaluation runs in the background (in a second repl,
-//! or in the same one with `neoSettingsDir`), replays every cached query, and
-//! swaps in. Results that differ are announced over the WS so open pages reload
-//! just those parts. Structural changes (modules, inputs, plugins) still make
-//! the pages that list services wait.
+//! Pages are served from the newest finished evaluation with newer settings laid over it;
+//! the next one runs in the background and swaps in (docs/design/eval-latency.md).
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,10 +23,9 @@ use generation::Generation;
 pub use query::QueryKey;
 use query::{run_query, Cached};
 
-/// Env: number of repls (2 = evaluate in the background, 1 = save memory).
+/// 2 = evaluate in the background, 1 = save memory.
 const REPLS_ENV: &str = "NEO_WEB_EVAL_REPLS";
 
-/// The newest evaluation failed (it is not served).
 #[derive(Clone)]
 struct Failure {
     content: u64,
@@ -45,17 +36,13 @@ struct Failure {
 struct State {
     serving: Option<Arc<Generation>>,
     building: Option<ChangeKind>,
-    /// Newest snapshot of the config repo.
     latest: Arc<Snapshot>,
     failed: Option<Failure>,
-    /// A fresh repl was requested (store repair, broken repl), with the reason.
     restart: Option<String>,
-    /// Why the next evaluation runs (save, file change), for the log.
     reason: Option<String>,
     /// Key id → generation whose result last differed from the one before.
     changed: HashMap<String, u64>,
-    /// Same, but compared with the older result plus overlay (what pages
-    /// rendered provisionally showed).
+    /// Same, against the older result plus overlay (what provisional pages showed).
     changed_overlaid: HashMap<String, u64>,
     next_id: u64,
     next_serial: u64,
@@ -81,7 +68,6 @@ impl State {
         self.serving.as_ref().is_some_and(|g| g.id == gen_id)
     }
 
-    /// The newest evaluation's error, when it failed.
     fn failure_error(&self) -> Option<anyhow::Error> {
         self.failed.as_ref().map(|f| anyhow!("{}", f.message))
     }
@@ -107,6 +93,18 @@ impl State {
             self.restart = Some(format!("repl broke during {}", key.id()));
         }
     }
+
+    fn record_changes(&mut self, gen_id: u64, changed: &[String], overlaid: &[String]) {
+        for (map, keys) in [
+            (&mut self.changed, changed),
+            (&mut self.changed_overlaid, overlaid),
+        ] {
+            for k in keys {
+                let e = map.entry(k.clone()).or_insert(gen_id);
+                *e = (*e).max(gen_id);
+            }
+        }
+    }
 }
 
 pub struct EvalPool {
@@ -119,9 +117,7 @@ pub struct EvalPool {
     /// Bumped on every state change; waiters re-check.
     epoch: watch::Sender<u64>,
     wake: Notify,
-    /// Pages wait for an evaluation (none yet, or a structural change).
     blocking: Arc<AtomicBool>,
-    /// An evaluation is running or due.
     pending: Arc<AtomicBool>,
     push: broadcast::Sender<String>,
 }
@@ -150,13 +146,13 @@ impl EvalPool {
         if let Some(p) = &neo_flake_path {
             eprintln!("web: nix repl will load host flake with --override-input neo → {p}");
         }
-        let spec = Arc::new(ReplSpec {
+        let spec = ReplSpec {
             nix_cmd: nix_cmd.to_string(),
             config_dir: config_dir.to_string(),
             neo_flake_path,
             extract_dir,
             roots_dir,
-        });
+        };
         let repls = std::env::var(REPLS_ENV)
             .ok()
             .and_then(|v| v.trim().parse::<usize>().ok())
@@ -170,57 +166,66 @@ impl EvalPool {
                 ""
             }
         );
-        let latest = Arc::new(Snapshot::read(Path::new(config_dir)));
+        let latest = Snapshot::read(Path::new(config_dir));
         blocking.store(true, Ordering::Relaxed);
         pending.store(true, Ordering::Relaxed);
-        Ok(Arc::new(Self {
-            spec,
+        Ok(Arc::new(Self::with(
+            spec, base_dir, repls, latest, blocking, pending, push,
+        )))
+    }
+
+    fn with(
+        spec: ReplSpec,
+        base_dir: PathBuf,
+        repls: usize,
+        latest: Snapshot,
+        blocking: Arc<AtomicBool>,
+        pending: Arc<AtomicBool>,
+        push: broadcast::Sender<String>,
+    ) -> Self {
+        Self {
+            config_dir: PathBuf::from(&spec.config_dir),
+            spec: Arc::new(spec),
             icons: Arc::new(IconSet::nix_store()),
-            config_dir: PathBuf::from(config_dir),
             base_dir,
             procs: (0..repls)
                 .map(|_| Arc::new(AsyncMutex::new(None)))
                 .collect(),
-            state: Mutex::new(State::new(latest)),
+            state: Mutex::new(State::new(Arc::new(latest))),
             epoch: watch::channel(0).0,
             wake: Notify::new(),
             blocking,
             pending,
             push,
-        }))
+        }
     }
 
-    /// A pool that never evaluates (tests of code that takes an AppConfig but
-    /// reads no evaluation): no repl, extract files or GC roots.
+    /// A pool that never evaluates: no repl, extract files or GC roots.
     #[cfg(test)]
     pub fn for_tests(config_dir: &Path) -> Arc<Self> {
         let base_dir = std::env::temp_dir().join("neo-web-eval-tests");
-        Arc::new(Self {
-            spec: Arc::new(ReplSpec {
-                nix_cmd: "nix".into(),
-                config_dir: config_dir.display().to_string(),
-                neo_flake_path: None,
-                extract_dir: base_dir.join("extract"),
-                roots_dir: base_dir.join("gcroots"),
-            }),
-            icons: Arc::new(IconSet::nix_store()),
-            config_dir: config_dir.to_path_buf(),
+        let spec = ReplSpec {
+            nix_cmd: "nix".into(),
+            config_dir: config_dir.display().to_string(),
+            neo_flake_path: None,
+            extract_dir: base_dir.join("extract"),
+            roots_dir: base_dir.join("gcroots"),
+        };
+        Arc::new(Self::with(
+            spec,
             base_dir,
-            procs: Vec::new(),
-            state: Mutex::new(State::new(Arc::new(Snapshot::default()))),
-            epoch: watch::channel(0).0,
-            wake: Notify::new(),
-            blocking: Arc::new(AtomicBool::new(false)),
-            pending: Arc::new(AtomicBool::new(false)),
-            push: broadcast::channel(1).0,
-        })
+            0,
+            Snapshot::default(),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+            broadcast::channel(1).0,
+        ))
     }
 
     pub fn icons(&self) -> Arc<IconSet> {
         self.icons.clone()
     }
 
-    /// Run the evaluation loop (once, at startup).
     pub fn start(self: &Arc<Self>) {
         let pool = self.clone();
         tokio::spawn(async move { pool.supervise().await });
@@ -233,6 +238,11 @@ impl EvalPool {
     fn bump(&self) {
         self.epoch.send_modify(|e| *e += 1);
         self.update_flags();
+    }
+
+    fn bump_and_wake(&self) {
+        self.bump();
+        self.wake.notify_one();
     }
 
     fn update_flags(&self) {
@@ -251,8 +261,6 @@ impl EvalPool {
         self.pending.store(pending, Ordering::Relaxed);
     }
 
-    // ---- change detection ---------------------------------------------------
-
     /// Re-read the config repo when any file moved. True when contents changed.
     fn probe(&self, force: bool) -> bool {
         let stat = stat_probe(&self.config_dir);
@@ -270,8 +278,7 @@ impl EvalPool {
         changed
     }
 
-    /// Settings were written by the web UI (save, restore, secrets, branch
-    /// switch): evaluate them in the background. Never blocks on Nix.
+    /// Never blocks on Nix.
     pub fn note_change(&self, why: &str) {
         if self.probe(true) {
             self.st().reason = Some(why.to_string());
@@ -280,8 +287,7 @@ impl EvalPool {
         self.wake.notify_one();
     }
 
-    /// Replace the repls (e.g. after a store repair) and wait for the new
-    /// evaluation. Err with the evaluation error when it fails.
+    /// Err with the evaluation error when the new evaluation fails.
     pub async fn restart_and_wait(&self, why: &str) -> Result<(), String> {
         let mut rx = self.epoch.subscribe();
         let before = {
@@ -289,8 +295,7 @@ impl EvalPool {
             st.restart = Some(why.to_string());
             st.serving.as_ref().map_or(0, |g| g.id)
         };
-        self.bump();
-        self.wake.notify_one();
+        self.bump_and_wake();
         let wait = async {
             loop {
                 rx.borrow_and_update();
@@ -315,10 +320,7 @@ impl EvalPool {
             .unwrap_or_else(|_| Err("timed out waiting for the new evaluation".to_string()))
     }
 
-    // ---- serving ------------------------------------------------------------
-
-    /// The generation to serve `key` from, waiting while there is none yet or a
-    /// structural change is being evaluated for a list of services.
+    /// Waits while there is none yet or a structural change is evaluated for a list of services.
     async fn serving_for(
         &self,
         key: &QueryKey,
@@ -382,14 +384,9 @@ impl EvalPool {
             }
             let Some(ev) = guard.as_mut().filter(|ev| ev.has_gen(gen.id) && !ev.broken) else {
                 drop(guard);
-                // This generation's repl is gone (replaced or broken).
-                let gone = self.st().repl_gone(gen.id);
-                match gone {
+                match self.st().repl_gone(gen.id) {
                     Err(e) => return (Err(e), mark),
-                    Ok(true) => {
-                        self.bump();
-                        self.wake.notify_one();
-                    }
+                    Ok(true) => self.bump_and_wake(),
                     Ok(false) => {}
                 }
                 let _ = rx.changed().await;
@@ -411,8 +408,7 @@ impl EvalPool {
                 *guard = None;
                 drop(guard);
                 self.st().repl_broke(gen.id, key);
-                self.bump();
-                self.wake.notify_one();
+                self.bump_and_wake();
             }
             return match r {
                 Ok(c) => {
@@ -441,7 +437,6 @@ mod tests {
         let mut st = serving_state();
         assert!(st.repl_gone(1).unwrap());
         assert_eq!(st.restart.as_deref(), Some("the serving repl is gone"));
-        // Asked for already: nothing more to wake.
         assert!(!st.repl_gone(1).unwrap());
     }
 

@@ -1,7 +1,6 @@
-// Classify raw Nix evaluator / stderr text into stable error kinds.
 mod rules;
 
-use super::{NixError, NixErrorKind};
+use super::{tail, NixError, NixErrorKind};
 use rules::{summary_missing_path, summary_unknown, Rule, Summary, RULES};
 
 fn extract_store_paths(text: &str) -> Vec<String> {
@@ -15,14 +14,12 @@ fn extract_store_paths(text: &str) -> Vec<String> {
             i += prefix.len();
             while i < bytes.len() {
                 let c = bytes[i];
-                // Store path characters: base32 hash + name (alnum, -, ., _, +)
                 if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.' | b'_' | b'+' | b'/') {
                     i += 1;
                 } else {
                     break;
                 }
             }
-            // Trim trailing punctuation that is not part of the path.
             let mut end = i;
             while end > start {
                 let c = bytes[end - 1];
@@ -32,8 +29,6 @@ fn extract_store_paths(text: &str) -> Vec<String> {
                     break;
                 }
             }
-            // Prefer the store object root (hash-name), drop trailing file segments for display
-            // when path is like ...-source/flake.nix — keep full path for repair targeting.
             if end > start {
                 let path = String::from_utf8_lossy(&bytes[start..end]).into_owned();
                 if !out.iter().any(|p| p == &path) {
@@ -55,33 +50,23 @@ fn rule_matches(rule: &Rule, text: &str, lower: &str) -> bool {
 }
 
 fn trim_detail(text: &str) -> String {
-    let t = text.trim();
     const MAX: usize = 4000;
+    let t = text.trim();
     if t.len() <= MAX {
-        return t.to_string();
+        t.to_string()
+    } else {
+        format!("…{}", tail(t, MAX))
     }
-    let start = t
-        .char_indices()
-        .rev()
-        .nth(MAX - 1)
-        .map(|(i, _)| i)
-        .unwrap_or(0);
-    format!("…{}", &t[start..])
 }
 
-/// Classify raw error / stderr text. Pure function — safe to unit-test with fixtures.
 pub fn classify(text: &str) -> NixError {
     let paths = extract_store_paths(text);
     let lower = text.to_lowercase();
 
-    let mut best: Option<&Rule> = None;
-    for rule in RULES.iter().filter(|r| rule_matches(r, text, &lower)) {
-        match best {
-            None => best = Some(rule),
-            Some(prev) if rule.priority < prev.priority => best = Some(rule),
-            Some(_) => {}
-        }
-    }
+    let best = RULES
+        .iter()
+        .filter(|r| rule_matches(r, text, &lower))
+        .min_by_key(|r| r.priority);
 
     let (kind, summary) = match best {
         Some(rule) => match rule.summary {
@@ -89,7 +74,6 @@ pub fn classify(text: &str) -> NixError {
             Summary::With(f) => (rule.kind, f(text, &paths)),
         },
         None => {
-            // Heuristic: path does not exist without our exact needle pairing.
             if lower.contains("/nix/store/") && lower.contains("does not exist") {
                 (
                     NixErrorKind::MissingStorePath,

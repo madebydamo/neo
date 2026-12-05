@@ -1,41 +1,28 @@
-//! Nix repl process helpers: extract files, stderr error detection.
 use std::fs;
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 
+use super::super::errors::tail;
 use super::super::registry::{EXTRACT_LIB, NIX_EXTRACTORS};
 
 /// True when `text` looks like a finished Nix evaluation error (not a progress line).
 pub(super) fn looks_like_terminal_nix_error(text: &str) -> bool {
-    for line in text.lines() {
+    text.lines().any(|line| {
         let t = line.trim_start();
-        // `error:` starts evaluation failures; `error: path …` also appears nested in traces.
-        if t.starts_with("error:") || t.contains("error: path ") {
-            return true;
-        }
-    }
-    false
+        // `error: path …` also appears nested in traces.
+        t.starts_with("error:") || t.contains("error: path ")
+    })
 }
 
-pub(super) fn trim_for_error(s: &str) -> String {
-    let t = s.trim();
-    if t.len() <= 4000 {
-        t.to_string()
-    } else {
-        // Prefer the end of the trace (leaf error).
-        tail_chars(t, 4000)
-    }
+/// The leaf error sits at the end of a Nix trace, so keep the tail.
+pub(super) fn trim_for_error(s: &str) -> &str {
+    tail(s.trim(), 4000)
 }
 
-pub(super) fn tail_chars(s: &str, n: usize) -> String {
-    s.chars()
-        .rev()
-        .take(n)
-        .collect::<String>()
-        .chars()
-        .rev()
-        .collect()
+/// The "nix error:" prefix is what `repl_needs_restart` keys on.
+pub(super) fn nix_error(text: &str) -> Option<anyhow::Error> {
+    looks_like_terminal_nix_error(text).then(|| anyhow!("nix error: {}", trim_for_error(text)))
 }
 
 pub(crate) fn write_extract_files(dir: &Path) -> Result<()> {
