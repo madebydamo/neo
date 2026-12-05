@@ -1,7 +1,9 @@
 # Local/split-horizon DNS name lists and Pi-hole publish-port helpers.
 # Used by Pi-hole (LAN IP), Tailscale split DNS (tailnet IP) and NetBird's
 # DNS zones (set in its control plane; Neo only knows they were declared).
-{lib, ...}: {
+{lib, ...}: let
+  inherit ((import ./reverseProxy/reverseProxy.nix {inherit lib;}).libExtensions.reverseProxy.neo) getProxiedServices;
+in {
   libExtensions.dns = {
     neo = rec {
       # FQDNs rewritten to a single A/AAAA target (LAN or Tailscale IP).
@@ -20,9 +22,7 @@
 
       localDnsNamesFromConfig = config: let
         swagCfg = config.neo.services.swag or {};
-        appServices = lib.filterAttrs (
-          _: v: (v.enabled or false) && (v.subdomain or null) != null
-        ) (config.neo.services or {});
+        appServices = getProxiedServices config;
       in
         localDnsNames {
           domain = swagCfg.domain or null;

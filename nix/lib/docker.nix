@@ -7,7 +7,9 @@
 # everything else on it, SWAG included). Networks are created from the
 # containers' `networks` by `neo-docker-network.service`
 # (nix/modules/core/docker-network.nix). Design: docs/design/network-isolation.md.
-{lib, ...}: {
+{lib, ...}: let
+  inherit ((import ./containers.nix {inherit lib;}).libExtensions.containers.neo) enabledServices;
+in {
   libExtensions.docker = {
     neo.docker = rec {
       # Shared network of old configs and plugins. Never removed.
@@ -101,7 +103,7 @@
               lib.genAttrs
               (map (lib.removePrefix "docker-") (lib.filter (lib.hasPrefix "docker-") (svc.systemdUnits or [])))
               (_: sname)
-          ) (lib.filterAttrs (_: svc: svc.enabled or false) (config.neo.services or {}))
+          ) (enabledServices config)
         );
 
       # Priority of the service network every container of a service gets by
@@ -121,7 +123,7 @@
                 (lib.filter (lib.hasPrefix "docker-") (svc.systemdUnits or []));
             in
               lib.genAttrs (fromImages ++ fromUnits) (_: sname)
-          ) (lib.filterAttrs (_: svc: svc.enabled or false) (config.neo.services or {}))
+          ) (enabledServices config)
         );
     };
   };

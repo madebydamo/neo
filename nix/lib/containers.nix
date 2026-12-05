@@ -5,6 +5,8 @@
 in {
   libExtensions.containers = {
     neo = rec {
+      enabledServices = config: lib.filterAttrs (_: svc: svc.enabled or false) (config.neo.services or {});
+
       # Docker healthcheck flags for a container's extraOptions.
       dockerHealthOptions = {
         cmd,
@@ -240,22 +242,17 @@ in {
         lib.concatLists (
           lib.mapAttrsToList (
             sname: svc:
-              if (svc.enabled or false)
-              then let
-                units = svc.systemdUnits or [];
-              in
-                lib.filter (c: lib.elem c.unit units) (
-                  lib.mapAttrsToList (
-                    cname: cimg: {
-                      service = sname;
-                      container = cname;
-                      image = cimg;
-                      unit = "docker-${cname}";
-                    }
-                  ) (svc.containers or {})
-                )
-              else []
-          ) (config.neo.services or {})
+              lib.filter (c: lib.elem c.unit (svc.systemdUnits or [])) (
+                lib.mapAttrsToList (
+                  cname: cimg: {
+                    service = sname;
+                    container = cname;
+                    image = cimg;
+                    unit = "docker-${cname}";
+                  }
+                ) (svc.containers or {})
+              )
+          ) (enabledServices config)
         );
     };
   };

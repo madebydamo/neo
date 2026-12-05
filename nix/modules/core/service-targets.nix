@@ -21,10 +21,26 @@
       inherit service;
       units = listOr svc "systemdUnits";
       timers = listOr svc "systemdTimers";
-    }) (lib.filterAttrs (_: svc: svc.enabled or false) (config.neo.services or {}));
+    }) (lib.neo.enabledServices config);
 
     plan = lib.neo.planServiceTargets {inherit services;};
+
+    declared = lib.concatMap (s: s.units) services;
+    setupUnits = lib.attrNames (lib.filterAttrs (_: lib.neo.isSetupService) config.systemd.services);
+    undeclared = lib.filter (u: !(builtins.elem u declared)) setupUnits;
   in {
+    # A setup unit outside every systemdUnits is missing from the web UI and its target.
+    assertions = [
+      {
+        assertion = undeclared == [];
+        message = ''
+          Setup units built with lib.neo.mkSetupService are not listed in any enabled service's systemdUnits:
+            ${lib.concatStringsSep ", " undeclared}
+          Add them to mkContainerDefinitions { extraUnits = [ ... ]; } or lib.neo.mkSystemdUnits in the owning option.nix.
+        '';
+      }
+    ];
+
     systemd.targets = plan.targets;
 
     systemd.services = lib.mkMerge [

@@ -38,7 +38,7 @@
 #   active.
 # - The attempt runs under bash -e, like a NixOS `script`.
 # - unitConfig.X-Neo-Setup marks the unit for the web UI (setup badge) and
-#   for the consistency check in nix/modules/core/setup-units.nix. systemd
+#   for the consistency check in nix/modules/core/service-targets.nix. systemd
 #   ignores X- keys.
 {lib, ...}: let
   marker = "X-Neo-Setup";

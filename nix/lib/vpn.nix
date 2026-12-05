@@ -4,7 +4,7 @@
   neoUi = (import ./ui.nix {inherit lib;}).libExtensions.ui.neo.ui;
 in {
   libExtensions.vpn = {
-    neo = {
+    neo = rec {
       mkVpnOptions = {
         containers ? [],
         internalContainers ? [],
@@ -74,24 +74,13 @@ in {
 
       # Returns attrset of services (name -> cfg) that have vpn.enabled = true
       getVpnServices = config:
-        lib.filterAttrs (
-          name: value:
-            (value.enabled or false)
-            && (value.vpn.enabled or false)
-        )
-        config.neo.services;
+        lib.filterAttrs (_: v: (v.enabled or false) && (v.vpn.enabled or false)) config.neo.services;
       # Containers that actually run in gluetun's network namespace: the
       # vpn.containers of services with vpn.enabled, while the VPN app is on.
       vpnRoutedContainers = config:
-        lib.optionals (config.neo.services.vpn.enabled or false) (lib.unique (lib.concatMap (s: s.vpn.containers)
-            (lib.attrValues (lib.filterAttrs (_: v: (v.enabled or false) && (v.vpn.enabled or false)) config.neo.services))));
+        lib.optionals (config.neo.services.vpn.enabled or false) (lib.unique (lib.concatMap (s: s.vpn.containers) (lib.attrValues (getVpnServices config))));
       getDockerNetworkServices = config:
-        lib.filterAttrs (
-          name: value:
-            (value.enabled or false)
-            && (value.vpn.networks or [] != [])
-        )
-        config.neo.services;
+        lib.filterAttrs (_: v: (v.enabled or false) && (v.vpn.networks or [] != [])) config.neo.services;
     };
   };
 }
