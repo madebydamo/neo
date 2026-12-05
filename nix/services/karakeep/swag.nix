@@ -1,5 +1,3 @@
-# Karakeep reverse proxy for SWAG.
-# UI behind tinyauth; /api on publicPaths for extensions/apps.
 {...}: {
   flake.modules.nixos.karakeep-swag = {
     config,

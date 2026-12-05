@@ -1,4 +1,3 @@
-# Hermes skill for Mealie.
 {...}: {
   flake.modules.nixos.mealie-skills = {
     config,

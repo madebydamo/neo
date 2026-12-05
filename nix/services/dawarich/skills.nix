@@ -1,4 +1,3 @@
-# Hermes skill for Dawarich.
 {...}: {
   flake.modules.nixos.dawarich-skills = {
     config,

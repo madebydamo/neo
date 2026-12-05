@@ -1,4 +1,3 @@
-# Hermes skill for calino.
 {...}: {
   flake.modules.nixos.calino-skills = {
     config,

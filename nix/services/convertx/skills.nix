@@ -1,4 +1,3 @@
-# Hermes skill for ConvertX.
 {...}: {
   flake.modules.nixos.convertx-skills = {
     config,

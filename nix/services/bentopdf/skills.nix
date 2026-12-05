@@ -1,4 +1,3 @@
-# Hermes skill for BentoPDF.
 {...}: {
   flake.modules.nixos.bentopdf-skills = {
     config,

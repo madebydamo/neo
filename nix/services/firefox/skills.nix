@@ -1,4 +1,3 @@
-# Hermes skill for firefox.
 {...}: {
   flake.modules.nixos.firefox-skills = {
     config,

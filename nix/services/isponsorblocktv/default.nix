@@ -1,6 +1,4 @@
-# iSponsorBlockTV service implementation with ttyd-based setup UI.
-# ttyd binds loopback only; SWAG reaches it via host.docker.internal + DNAT
-# (same pattern as neo-web). Setup container is named for reliable cleanup.
+# ttyd binds loopback only; SWAG reaches it via host.docker.internal + DNAT. The setup container is named for reliable cleanup.
 {...}: {
   flake.modules.nixos.isponsorblocktv = {
     config,

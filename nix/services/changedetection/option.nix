@@ -1,5 +1,3 @@
-# Changedetection service options.
-# Web UI protected with tinyauth forward auth (enabled by default).
 {...}: {
   flake.modules.nixos.changedetection-option = {
     config,

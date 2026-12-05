@@ -1,4 +1,3 @@
-# Filebrowser service implementation.
 {...}: {
   flake.modules.nixos.filebrowser = {
     config,

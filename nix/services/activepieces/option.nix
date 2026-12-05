@@ -1,6 +1,3 @@
-# Activepieces (open-source automation / Zapier alternative) service options.
-# Production layout: app (WORKER_AND_APP) + Postgres (pgvector) + Redis.
-# Webhooks bypass tinyauth via publicPaths; UI is behind edge auth.
 {...}: {
   flake.modules.nixos.activepieces-option = {
     config,

@@ -1,5 +1,3 @@
-# Activepieces service implementation (app + Postgres/pgvector + Redis).
-# UI behind tinyauth via SWAG; /api/v1/webhooks on publicPaths for external triggers.
 {...}: {
   flake.modules.nixos.activepieces = {
     config,
@@ -39,7 +37,6 @@
             "${appdata}/cache"
           ];
 
-          # Secrets reach the containers through env files rendered at activation.
           neo.core.secrets.containerEnv = {
             activepieces = {
               AP_ENCRYPTION_KEY = cfg.encryptionKey;

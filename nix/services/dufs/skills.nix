@@ -1,4 +1,3 @@
-# Hermes skill for dufs.
 {...}: {
   flake.modules.nixos.dufs-skills = {
     config,

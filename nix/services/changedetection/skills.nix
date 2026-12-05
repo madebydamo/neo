@@ -1,4 +1,3 @@
-# Hermes skill for changedetection.
 {...}: {
   flake.modules.nixos.changedetection-skills = {
     config,

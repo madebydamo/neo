@@ -1,4 +1,3 @@
-# Immich service implementation (server, ML, Redis, Postgres).
 {...}: {
   flake.modules.nixos.immich = {
     config,

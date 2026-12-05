@@ -1,7 +1,3 @@
-# Docmost reverse proxy for SWAG.
-# UI protected by tinyauth; /api/health bypasses via publicPaths.
-# proxy.conf already sets Upgrade/Connection for WebSockets — do not re-set them.
-#
 # With sso + tinyauth, /login goes to the docmost-sso bridge (after tinyauth),
 # which answers with Docmost's authToken cookie and a redirect. Docmost's own
 # password, setup and invite flows are closed: accounts and passwords belong

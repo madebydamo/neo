@@ -1,5 +1,3 @@
-# Changedetection service implementation (main + sockpuppetbrowser Chrome).
-# Web UI is behind tinyauth via the swag proxy config.
 {...}: {
   flake.modules.nixos.changedetection = {
     config,

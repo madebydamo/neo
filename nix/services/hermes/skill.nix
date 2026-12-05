@@ -1,4 +1,3 @@
-# Hermes skill for hermes.
 {...}: {
   flake.modules.nixos.hermes-skill = {
     config,

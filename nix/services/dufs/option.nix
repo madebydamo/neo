@@ -1,6 +1,3 @@
-# Dufs (static file server + WebDAV) service options.
-# Web UI protected with tinyauth; /__dufs__/health and WebDAV skip edge auth
-# when password is set so native clients can use HTTP Basic.
 {...}: {
   flake.modules.nixos.dufs-option = {
     config,

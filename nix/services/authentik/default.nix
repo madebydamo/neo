@@ -1,6 +1,3 @@
-# Authentik service implementation (server, worker, Postgres).
-# No tinyauth in front: Authentik is the identity provider, its flows and OIDC/SAML endpoints are public.
-# WebSockets (admin UI, outposts) use SWAG proxy.conf Upgrade/Connection. Do not re-set them.
 # The worker gets no Docker socket: outposts are deployed manually, not managed by Authentik.
 {...}: {
   flake.modules.nixos.authentik = {

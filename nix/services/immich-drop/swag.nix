@@ -1,4 +1,3 @@
-# Immich-drop reverse proxy for SWAG (no edge tinyauth).
 {...}: {
   flake.modules.nixos.immich-drop-swag = {
     config,

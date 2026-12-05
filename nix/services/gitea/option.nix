@@ -1,6 +1,3 @@
-# Gitea (self-hosted Git) service options.
-# SQLite by default for a lean Heimcloud credentials forge. Tinyauth off so Gitea owns login
-# (HTTPS git clone / API tokens); enable auth in settings if you want forward-auth in front.
 {...}: {
   flake.modules.nixos.gitea-option = {
     config,
@@ -98,6 +95,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "gitea";
+              # Gitea owns login (HTTPS git clone, API tokens).
               auth.enabled = false;
               auth.publicPaths = [
                 "^/api/healthz$"

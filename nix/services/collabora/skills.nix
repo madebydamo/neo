@@ -1,4 +1,3 @@
-# Hermes skill for collabora.
 {...}: {
   flake.modules.nixos.collabora-skills = {
     config,

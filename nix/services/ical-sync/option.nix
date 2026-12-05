@@ -1,4 +1,3 @@
-# iCal → CalDAV subscription sync (vdirsyncer). No public UI.
 {...}: {
   flake.modules.nixos.ical-sync-option = {
     config,

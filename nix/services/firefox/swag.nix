@@ -1,5 +1,3 @@
-# Firefox reverse proxy for SWAG (HTTP on CUSTOM_PORT / cfg.port).
-# proxy.conf already sets Upgrade/Connection — do not re-set them.
 {...}: {
   flake.modules.nixos.firefox-swag = {
     config,

@@ -1,4 +1,3 @@
-# Calino reverse proxy for SWAG.
 # UI protected by tinyauth. Upstream Caddy sets X-Frame-Options SAMEORIGIN;
 # SWAG proxy.conf hides that header when neo.iframeCookieSupport is on.
 #

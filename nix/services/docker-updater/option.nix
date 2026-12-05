@@ -1,4 +1,3 @@
-# Docker image auto-updater service options (replacement for deprecated watchtower; uses central container registry).
 {...}: {
   flake.modules.nixos.docker-updater-option = {
     config,

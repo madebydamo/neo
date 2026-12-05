@@ -1,4 +1,3 @@
-# Collabora Online service options (office editing for Nextcloud).
 {...}: {
   flake.modules.nixos.collabora-option = {
     config,

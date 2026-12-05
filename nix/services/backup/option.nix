@@ -1,4 +1,3 @@
-# Backup service options.
 {...}: {
   flake.modules.nixos.backup-option = {
     config,
@@ -145,9 +144,7 @@
                       };
                     }
                     # The SSH host key by default (backup runs as root): it is escrowed in
-                    # identity.sops.yaml, so a restored machine and `neo restore` log in
-                    # with it too. Configs from before keep the homeserver key (migration
-                    # 013_backup_keeps_ssh_key).
+                    # identity.sops.yaml, so a restored machine and `neo restore` log in with it too.
                     // (let
                       ssh = lib.neo.mkSshConnectionOptions {
                         rankBase = 10;

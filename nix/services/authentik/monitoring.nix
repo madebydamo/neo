@@ -1,5 +1,3 @@
-# Authentik metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
 # Server and worker both serve Prometheus metrics on :9300 (any path), always on,
 # no auth, reachable only on the authentik Docker network. Names checked against
 # goauthentik/authentik version/2026.8.7:

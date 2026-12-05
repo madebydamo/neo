@@ -1,4 +1,3 @@
-# Hermes skill for isponsorblocktv.
 {...}: {
   flake.modules.nixos.isponsorblocktv-skills = {
     config,

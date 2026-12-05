@@ -1,4 +1,3 @@
-# Firefox (LinuxServer browser via Selkies) service implementation.
 {...}: {
   flake.modules.nixos.firefox = {
     config,

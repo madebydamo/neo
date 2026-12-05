@@ -1,6 +1,4 @@
-# Karakeep service implementation (web app, headless Chrome, Meilisearch).
-# Web UI is behind tinyauth via swag; /api is on publicPaths for extensions.
-# NextAuth is built into Karakeep (session JWTs) — NEXTAUTH_* is still required.
+# NextAuth is built into Karakeep (session JWTs): NEXTAUTH_* is required even behind tinyauth.
 {...}: {
   flake.modules.nixos.karakeep = {
     config,
@@ -21,7 +19,6 @@
           "${appdata}/meilisearch"
         ];
 
-        # Secrets reach the containers through env files rendered at activation.
         neo.core.secrets.containerEnv = {
           karakeep-meilisearch.MEILI_MASTER_KEY = cfg.meiliMasterKey;
           karakeep =

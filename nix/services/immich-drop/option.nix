@@ -1,4 +1,3 @@
-# Immich-drop service options.
 {...}: {
   flake.modules.nixos.immich-drop-option = {
     config,

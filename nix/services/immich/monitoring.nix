@@ -1,5 +1,3 @@
-# Immich metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
 # Immich's Prometheus exporter is off by default: turned on (all metric groups)
 # while a monitoring agent runs on this machine. immich-server serves the API
 # process on :8081 and the background workers on :8082.
@@ -37,7 +35,6 @@
       };
 
       neo.monitoring.apps.immich = {
-        # Uptime check: a path the app answers itself without a login (auth.publicPaths).
         uptimePath = "/api/server/ping";
         metrics = {
           api = {

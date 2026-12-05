@@ -1,4 +1,3 @@
-# iCal → CalDAV sync via nixpkgs services.vdirsyncer.
 {...}: {
   flake.modules.nixos.ical-sync = {
     config,
@@ -9,9 +8,7 @@
     with lib; let
       cfg = config.neo.services."ical-sync";
       appdata = cfg.appdata;
-      # vdirsyncer's sync state (which item came from where). Before 2026-11 it
-      # was in /var/lib/vdirsyncer/ical-sync; without it the first sync
-      # rebuilds it from both sides (the feed wins).
+      # vdirsyncer's sync state; without it the first sync rebuilds it from both sides (the feed wins).
       statusPath = "${appdata}/status";
       rusticalEnabled = config.neo.services.rustical.enabled or false;
       swagEnabled = config.neo.services.swag.enabled or false;

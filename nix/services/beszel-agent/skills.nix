@@ -1,4 +1,3 @@
-# Hermes skill for beszel-agent.
 {...}: {
   flake.modules.nixos.beszel-agent-skills = {
     config,

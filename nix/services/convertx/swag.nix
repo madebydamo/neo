@@ -1,6 +1,3 @@
-# ConvertX reverse proxy for SWAG.
-# Uploads can be large; mkSubdomainProxyConf's default body size is unlimited.
-# proxy.conf already sets Upgrade/Connection and proxy timeouts. Do not re-set them.
 {...}: {
   flake.modules.nixos.convertx-swag = {
     config,

@@ -1,4 +1,3 @@
-# Changedetection reverse proxy for SWAG.
 {...}: {
   flake.modules.nixos.changedetection-swag = {
     config,

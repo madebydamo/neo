@@ -1,8 +1,3 @@
-# ConvertX service options.
-# Image and settings from https://github.com/C4illin/ConvertX (ghcr.io/c4illin/convertx).
-# Edge login is tinyauth. ConvertX also has its own accounts unless allowUnauthenticated.
-# The sign-in key is JWT_SECRET: a new one on every start would sign everyone out.
-# HTTP_ALLOWED stays off so session cookies keep the Secure flag behind HTTPS.
 {...}: {
   flake.modules.nixos.convertx-option = {
     config,

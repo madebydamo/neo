@@ -1,6 +1,3 @@
-# Authentik (identity provider: SSO via OIDC / OAuth2 / SAML / LDAP / forward auth) service options.
-# Production layout from upstream docker-compose.yml (2026.8): server + worker + Postgres.
-# Authentik is the login itself, so tinyauth is not available in front of it.
 {...}: {
   flake.modules.nixos.authentik-option = {
     config,

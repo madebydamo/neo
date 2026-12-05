@@ -1,5 +1,3 @@
-# Hermes update supervision: oneshots after system/docker updater runs.
-# Gated by neo.services.hermes.superviseUpdates (default false).
 {...}: {
   flake.modules.nixos.hermes-supervise = {
     config,

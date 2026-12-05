@@ -1,4 +1,3 @@
-# Hermes skill for backup-store.
 {...}: {
   flake.modules.nixos.backup-store-skills = {
     config,

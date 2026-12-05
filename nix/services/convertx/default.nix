@@ -1,5 +1,3 @@
-# ConvertX service implementation (single container).
-# Data lives at /app/data. PUID/PGID are applied by the image entrypoint (gosu).
 # Session cookies are Secure because HTTP_ALLOWED is left unset (off).
 {...}: {
   flake.modules.nixos.convertx = {
@@ -28,7 +26,6 @@
 
         neo.core.containerDirs.convertx = [appdata];
 
-        # JWT_SECRET reaches the container through an env file rendered at activation.
         neo.core.secrets.containerEnv.convertx = mkIf (lib.neo.isSet cfg.sessionSecret) {
           JWT_SECRET = cfg.sessionSecret;
         };

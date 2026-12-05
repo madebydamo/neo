@@ -1,6 +1,4 @@
-# BentoPDF service options.
-# Static, client-side PDF toolkit (files never leave the browser); no appdata.
-# Self-hosting: https://github.com/alam00000/bentopdf#-self-hosting
+# Client-side only (files never leave the browser), so no appdata.
 {...}: {
   flake.modules.nixos.bentopdf-option = {
     config,

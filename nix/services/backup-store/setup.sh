@@ -1,13 +1,6 @@
 # Backup store: the storage and one home folder per client
 # (docs/design/backup-restore.md §6). Runs as root before the store's sshd.
-#
-# Env (set by default.nix):
-#   NEO_STORAGE    dataset | folder
-#   NEO_PATH       where the storage is mounted
-#   NEO_DATASET    ZFS dataset (dataset)
-#   NEO_ENCRYPTED  true | false (dataset)
-#   NEO_KEY_FILE   passphrase file (encrypted)
-#   NEO_CLIENTS    client names, one per line
+# Env: runtimeEnv in default.nix.
 #
 # Sent ZFS backups land in <dataset>/<client>/<name> and inherit its encryption.
 

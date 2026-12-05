@@ -1,11 +1,3 @@
-# Hermes service implementation.
-# Uses the official hermes-agent NixOS module for declarative systemd service.
-#
-# Full sudo access + no sandboxing:
-# - hermes user in wheel + docker groups
-# - passwordless sudo (NOPASSWD + SETENV) for ALL commands
-# - All hardening disabled (ProtectSystem, NoNewPrivileges, etc.)
-# - Full read/write access to the system, docker, systemctl, etc.
 {inputs, ...}: {
   flake.modules.nixos.hermes = {
     config,

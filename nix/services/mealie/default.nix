@@ -1,6 +1,3 @@
-# Mealie service implementation (single container, SQLite).
-# UI behind tinyauth via SWAG. /api/ is on publicPaths for tokens, apps, and /api/app/about.
-# proxy.conf already sets Upgrade/Connection. Do not re-set them.
 {...}: {
   flake.modules.nixos.mealie = {
     config,
@@ -13,7 +10,6 @@
       publicUrl = lib.neo.publicUrl config cfg;
     in {
       config = mkIf cfg.enabled {
-        # Uptime check: a path the app answers itself without a login (auth.publicPaths).
         neo.monitoring.apps.mealie.uptimePath = "/api/app/about";
         assertions = [
           {

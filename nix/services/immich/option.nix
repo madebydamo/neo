@@ -1,4 +1,3 @@
-# Immich service options.
 {...}: {
   flake.modules.nixos.immich-option = {
     config,

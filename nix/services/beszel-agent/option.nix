@@ -1,4 +1,3 @@
-# Beszel agent options (minimal, websocket only via HUB_URL + TOKEN, KEY still required by agent).
 {...}: {
   flake.modules.nixos.beszel-agent-option = {
     config,

@@ -1,4 +1,3 @@
-# LinuxServer Firefox (browser-accessible Firefox via Selkies) service options.
 {...}: {
   flake.modules.nixos.firefox-option = {
     config,

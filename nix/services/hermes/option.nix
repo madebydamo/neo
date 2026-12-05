@@ -1,5 +1,3 @@
-# Hermes service options.
-# Order: enabled → required secrets → Telegram → llm (provider/key/model) → soul/supervise → proxy/skill.
 {...}: {
   flake.modules.nixos.hermes-option = {
     config,

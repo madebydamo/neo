@@ -1,4 +1,3 @@
-# Hermes skill for immich-drop.
 {...}: {
   flake.modules.nixos.immich-drop-skills = {
     config,

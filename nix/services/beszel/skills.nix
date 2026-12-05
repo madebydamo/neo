@@ -1,4 +1,3 @@
-# Hermes skill for beszel.
 {...}: {
   flake.modules.nixos.beszel-skills = {
     config,

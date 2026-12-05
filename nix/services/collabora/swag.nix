@@ -1,4 +1,3 @@
-# Collabora reverse proxy configuration for SWAG.
 {...}: {
   flake.modules.nixos.collabora-swag = {
     config,

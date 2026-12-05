@@ -1,6 +1,3 @@
-# Authentik reverse proxy for SWAG.
-# No tinyauth: Authentik is the identity provider (login flows, OIDC/SAML endpoints must be public).
-# proxy.conf already sets Upgrade/Connection for the WebSocket channels. Do not re-set them.
 {...}: {
   flake.modules.nixos.authentik-swag = {
     config,

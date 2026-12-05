@@ -1,5 +1,3 @@
-# Dufs reverse proxy for SWAG.
-# UI protected by tinyauth; /__dufs__/health bypasses via publicPaths.
 # When password is set, DAV methods and Authorization-bearing requests skip
 # tinyauth (native WebDAV clients use HTTP Basic, not cookies). GET / stays
 # authenticated; SWAG injects dufs Basic credentials after tinyauth so the

@@ -1,4 +1,3 @@
-# iSponsorBlockTV service options.
 {...}: {
   flake.modules.nixos.isponsorblocktv-option = {
     config,

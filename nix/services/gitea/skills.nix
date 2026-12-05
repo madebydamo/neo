@@ -1,4 +1,3 @@
-# Hermes skill for Gitea.
 {...}: {
   flake.modules.nixos.gitea-skills = {
     config,

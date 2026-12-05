@@ -1,7 +1,3 @@
-# Dawarich (self-hosted location history) service options.
-# Production layout from upstream docker/docker-compose.yml (1.15.3):
-# app + Sidekiq + PostGIS + Redis. UI behind tinyauth; /api/ bypasses it
-# so phone apps and OwnTracks/Overland/Traccar can use Dawarich's API key.
 {...}: {
   flake.modules.nixos.dawarich-option = {
     config,

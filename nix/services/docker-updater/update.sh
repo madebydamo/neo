@@ -1,16 +1,7 @@
 # Docker auto-update run (default.nix): delete old images, pull every image
 # once, restart all containers that use it when its id changed, and record the
 # run and the image ledger (docs/design/docker-image-retention.md).
-#
-# Env (set by default.nix):
-#   NEO_HISTORY_DIR     run history (<run>.json, <run>.log, last.json, images.json)
-#   NEO_PLAN            JSON list, one entry per image:
-#                       {image, consumers, units, restarts: [{unit, service}]}
-#   NEO_LOCK_DIR        neo operation locks (cli/src/utils/locks.rs)
-#   NEO_CLI             neo (docker-ledger)
-#   NEO_LEDGER          image ledger (root dataset, not restored with data)
-#   NEO_KEEP_REFS       JSON list of every declared container image (never deleted)
-#   NEO_GC_OLDER_THAN   keep replaced versions this long; "" = never delete
+# Env: runtimeEnv in default.nix (NEO_GC_OLDER_THAN "" = never delete).
 
 # Start of the run (the same in system-updater/auto-update.sh): run_id, history file and log,
 # all further output also to the log. The web UI reads <run_id>.json/.log.

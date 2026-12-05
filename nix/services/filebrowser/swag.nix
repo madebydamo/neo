@@ -1,4 +1,3 @@
-# Filebrowser reverse proxy for SWAG.
 {...}: {
   flake.modules.nixos.filebrowser-swag = {
     config,

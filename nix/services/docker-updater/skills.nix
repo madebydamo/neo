@@ -1,4 +1,3 @@
-# Hermes skill for docker-updater.
 {...}: {
   flake.modules.nixos.docker-updater-skills = {
     config,

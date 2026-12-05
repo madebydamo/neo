@@ -1,5 +1,3 @@
-# Beszel reverse proxy for SWAG (tinyauth + WebSocket).
-# proxy.conf already sets Upgrade/Connection — do not re-set them.
 {...}: {
   flake.modules.nixos.beszel-swag = {
     config,

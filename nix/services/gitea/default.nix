@@ -1,4 +1,3 @@
-# Gitea service implementation (official image, SQLite).
 {...}: {
   flake.modules.nixos.gitea = {
     config,

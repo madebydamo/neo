@@ -1,12 +1,4 @@
-# Docmost service implementation (app + Postgres + Redis).
-# UI behind tinyauth via SWAG; /api/health on publicPaths for probes.
-# WebSockets for the real-time editor are covered by SWAG proxy.conf (do not re-set Upgrade/Connection).
-# With sso + tinyauth, docmost-sso (sso.py) signs tinyauth users in: SWAG sends
-# /login there; docmost-sso-setup creates the workspace / service account and
-# sets every account's password to HMAC(ssoKey, email) so the bridge can log in.
-# With mcp as well, docmost-mcp (mcp.py, imports sso.py) serves /mcp; its OAuth
-# authorize step is behind tinyauth and tools log in to Docmost as that user.
-# docmost-space-admins (timer) makes workspace admins admins of every space.
+# docmost-sso-setup sets every account's password to HMAC(ssoKey, email), so the sign-in bridge can log in as anyone.
 {...}: {
   flake.modules.nixos.docmost = {
     config,
@@ -60,7 +52,6 @@
     in {
       config = mkIf cfg.enabled (mkMerge [
         {
-          # Uptime check: a path the app answers itself without a login (auth.publicPaths).
           neo.monitoring.apps.docmost.uptimePath = "/api/health";
         }
         (lib.neo.mkPostgresSidecar config {
@@ -148,7 +139,6 @@
             };
           };
 
-          # Secrets reach the containers through rendered env files.
           neo.core.secrets.containerEnv =
             {
               docmost = {

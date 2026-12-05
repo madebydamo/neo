@@ -1,4 +1,3 @@
-# Immich reverse proxy for SWAG.
 {...}: {
   flake.modules.nixos.immich-swag = {
     config,

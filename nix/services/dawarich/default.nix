@@ -1,6 +1,3 @@
-# Dawarich service implementation (app, Sidekiq, PostGIS, Redis).
-# UI behind tinyauth via SWAG. /api/ is on publicPaths for trackers and health.
-# WebSockets (/cable) use SWAG proxy.conf Upgrade/Connection. Do not re-set them.
 {...}: {
   flake.modules.nixos.dawarich = {
     config,

@@ -1,5 +1,3 @@
-# Collabora metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
 # coolwsd serves Prometheus text on /cool/getMetrics (wsd/Admin.cpp,
 # wsd/AdminModel.cpp getMetrics). It normally wants the admin console login;
 # while a monitoring agent runs on this machine it is opened without one

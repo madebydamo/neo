@@ -1,4 +1,3 @@
-# Beszel agent implementation. Websocket only (no custom LISTEN port), host network, minimal.
 {...}: {
   flake.modules.nixos.beszel-agent = {
     config,

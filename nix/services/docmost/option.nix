@@ -1,7 +1,3 @@
-# Docmost (open-source collaborative wiki / Notion alternative) service options.
-# Production layout: app + Postgres + Redis. UI behind tinyauth; /api/health for probes.
-# With sso (default) the docmost-sso bridge signs tinyauth users into Docmost;
-# with mcp (default) docmost-mcp serves /mcp with OAuth sign-in through tinyauth.
 {...}: {
   flake.modules.nixos.docmost-option = {
     config,

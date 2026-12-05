@@ -1,4 +1,3 @@
-# Hermes skill for ical-sync.
 {...}: {
   flake.modules.nixos.ical-sync-skills = {
     config,

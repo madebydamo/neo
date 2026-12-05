@@ -1,4 +1,3 @@
-# Hermes skill for immich.
 {...}: {
   flake.modules.nixos.immich-skills = {
     config,

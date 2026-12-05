@@ -1,5 +1,3 @@
-# BentoPDF service implementation (single stateless nginx container).
-# Runtime tool hiding goes through a read-only config.json mount.
 {...}: {
   flake.modules.nixos.bentopdf = {
     config,

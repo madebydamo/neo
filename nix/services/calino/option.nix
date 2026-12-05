@@ -1,10 +1,4 @@
-# Calino (browser CalDAV client) service options.
-# Web UI protected with tinyauth. CalDAV traffic is browser-to-server; when
-# RustiCal is also enabled, SWAG adds CORS on RustiCal DAV paths for this origin.
-# ICS/webcal subscribe is a browser GET; SWAG /webcal-proxy/ fetches the feed
-# so publishers that omit CORS still work. iframeCompatible stays default true:
-# SWAG hides upstream X-Frame-Options via neo.iframeCookieSupport so the
-# navigator can embed the UI.
+# iframeCompatible stays true: SWAG hides upstream X-Frame-Options (neo.iframeCookieSupport), so the navigator can embed the UI.
 {...}: {
   flake.modules.nixos.calino-option = {
     config,

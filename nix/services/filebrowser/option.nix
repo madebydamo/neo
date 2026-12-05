@@ -1,4 +1,3 @@
-# Filebrowser service options.
 {...}: {
   flake.modules.nixos.filebrowser-option = {
     config,

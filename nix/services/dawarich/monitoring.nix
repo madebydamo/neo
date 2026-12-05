@@ -1,5 +1,3 @@
-# Dawarich metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
 # Dawarich's exporter (Yabeda) is off by default: turned on while a monitoring
 # agent runs on this machine. With PROMETHEUS_EXPORTER_ENABLED=true:
 #   - dawarich-sidekiq serves yabeda-sidekiq (sidekiq_*) and the raw data
@@ -44,7 +42,6 @@
       };
 
       neo.monitoring.apps.dawarich = {
-        # Uptime check: a path the app answers itself without a login (auth.publicPaths).
         uptimePath = "/api/v1/health";
         # The web app serves /metrics on its public site while the exporter is on.
         hidePaths = ["/metrics"];

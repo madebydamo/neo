@@ -1,4 +1,3 @@
-# Collabora Online service implementation (requires nextcloud).
 {...}: {
   flake.modules.nixos.collabora = {
     config,

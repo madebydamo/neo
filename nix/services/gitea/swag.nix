@@ -1,4 +1,3 @@
-# Gitea reverse proxy for SWAG (large uploads for git push / LFS).
 {...}: {
   flake.modules.nixos.gitea-swag = {
     config,

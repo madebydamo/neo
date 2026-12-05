@@ -1,5 +1,3 @@
-# Karakeep metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
 # The karakeep container runs the web app and the background workers:
 #   - web    :3000/api/metrics  users, bookmarks, assets, queues, tRPC and HTTP
 #   - workers :9091/metrics     worker job results, crawler status codes and latency
@@ -50,7 +48,6 @@
         };
 
         neo.monitoring.apps.karakeep = {
-          # Uptime check: a path the app answers itself without a login (auth.publicPaths).
           uptimePath = "/api/health";
           hidePaths = ["/api/metrics"];
 

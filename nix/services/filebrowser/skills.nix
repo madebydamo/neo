@@ -1,4 +1,3 @@
-# Hermes skill for filebrowser.
 {...}: {
   flake.modules.nixos.filebrowser-skills = {
     config,

@@ -1,22 +1,5 @@
-# Docker auto-updater implementation: scheduled pulls + restarts using the containers registry from lib/containers.nix.
-#
-# Images are often shared across services (e.g. redis:7 for paperless + activepieces).
-# Pull once per unique image; if the image ID changes, restart every container that uses it.
-# Every run appends JSON + log under this service's appdata (updater/docker/).
-# last.json is retargeted to an in-progress stub at start, then rewritten when
-# the run finishes (or on SIGTERM).
-#
-# Image retention (docs/design/docker-image-retention.md): each run first
-# deletes images outside the keep set (`neo docker-ledger gc`), and records in
-# the image ledger which image ran under which reference when.
-# neo-docker-rollback returns references to an older version from it (Hermes
-# superviseUpdates, the web UI after a restore).
-#
-# The run holds the system lock shared, so it never overlaps an activation.
-# Each restart holds the unit's neo operation lock (cli/src/utils/locks/,
-# /run/neo/locks/unit_<unit>.lock): it waits for a UI start/stop/pull and skips a
-# unit whose service is being restored or cleared (its units stay stopped; the
-# pulled image is used when the restore starts it again).
+# Pulls each image once and restarts every container that uses it (docs/design/docker-image-retention.md).
+# The run holds the system lock shared; each restart takes the unit's neo operation lock (cli/src/utils/locks/).
 {self, ...}: {
   flake.modules.nixos.docker-updater = {
     config,
@@ -38,7 +21,6 @@
       # Also LEDGER_PATH in cli/src/utils/docker_ledger.rs (the web UI reads it).
       ledger = "/var/lib/neo/docker-images.json";
 
-      # Group by image so a single pull can restart all consumers of that image.
       containersByImage = groupBy (c: c.image) containers;
 
       # One entry per image (update.sh): a single pull restarts all its consumers.

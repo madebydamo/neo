@@ -1,7 +1,3 @@
-# Dufs service implementation (single container).
-# Web UI behind tinyauth via SWAG; /__dufs__/health on publicPaths.
-# When password is set, dufs HTTP Basic is required for WebDAV (SWAG skips tinyauth
-# for DAV methods and Authorization-bearing requests and injects Basic for the UI).
 {...}: {
   flake.modules.nixos.dufs = {
     config,
@@ -15,7 +11,6 @@
       webdavAuth = lib.neo.isSet cfg.password;
     in {
       config = mkIf cfg.enabled {
-        # Uptime check: a path the app answers itself without a login (auth.publicPaths).
         neo.monitoring.apps.dufs.uptimePath = "/__dufs__/health";
         neo.core.containerDirs.dufs = [
           appdata

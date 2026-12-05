@@ -1,9 +1,4 @@
-# Hermes skills collector + always-on Neo curriculum (AGENTS.md, SOUL.md).
-# Materializes enabled services' skill.conf into a store tree. Activation
-# symlinks each non-shadowed skill into HERMES_HOME/skills and into
-# HERMES_HOME/neo-external-skills (skills.external_dirs) so one name has one
-# resolved path.
-# Parallel to how SWAG collects proxyConf.
+# Publishes every enabled service's skill, the guides and Neo's own (AGENTS.md, SOUL.md) to Hermes.
 {...}: {
   flake.modules.nixos.hermes-skills = {
     config,

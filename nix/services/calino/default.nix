@@ -1,5 +1,4 @@
-# Calino service implementation (stateless static SPA).
-# Web UI behind tinyauth via SWAG. No volumes: data lives in the browser.
+# No volumes: Calino keeps its data in the browser.
 {...}: {
   flake.modules.nixos.calino = {
     config,

@@ -1,4 +1,3 @@
-# Hermes skill for Activepieces.
 {...}: {
   flake.modules.nixos.activepieces-skills = {
     config,

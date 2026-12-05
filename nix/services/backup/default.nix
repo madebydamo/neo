@@ -1,5 +1,4 @@
-# Backup service implementation (docs/design/backup-restore.md). The script is
-# backup.sh; `neo restore` reads the same settings to bring the data back.
+# `neo restore` reads the same settings (cli/src/utils/backup): change both sides together.
 {...}: {
   flake.modules.nixos.backup = {
     config,
@@ -40,9 +39,7 @@
         concatStringsSep " " (
           ["${pkgs.openssh}/bin/ssh" "-i" (escapeShellArg d.sshKey) "-o" "BatchMode=yes"]
           ++ d.extraOptions
-          # Ride out a network stall of up to 10 minutes (30 s x 20) instead of
-          # dropping a long upload; the store's sshd waits as long. 5 minutes
-          # was too short: meilen → brugg broke off 3 times on 30 Nov 2026.
+          # Ride out a 10-minute stall (30 s x 20); the store's sshd waits as long.
           ++ ["-o" "ServerAliveInterval=30" "-o" "ServerAliveCountMax=20"]
           ++ optionals (d.target == "store") (storeOptions d)
         );
@@ -140,8 +137,7 @@
           # neo-backup.prom: last run and success per destination (monitoring).
           NEO_METRICS_DIR = config.neo.monitoring.textfileDir;
           # Failed destinations run again 15 and 60 minutes after the first
-          # round: a oneshot unit is not restarted, and the next timer run is a
-          # day away (meilen → brugg, 30 Nov 2026).
+          # round: a oneshot unit is not restarted, and the next timer run is a day away.
           NEO_RERUN_WAITS = "900 2700";
         };
         serviceConfig = {

@@ -1,5 +1,3 @@
-# Karakeep (bookmark / "hoarder") service options.
-# App login still uses NextAuth internally (JWT secret required); edge SSO is tinyauth.
 {...}: {
   flake.modules.nixos.karakeep-option = {
     config,

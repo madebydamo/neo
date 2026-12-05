@@ -1,4 +1,3 @@
-# Hermes skill for Authentik.
 {...}: {
   flake.modules.nixos.authentik-skills = {
     config,

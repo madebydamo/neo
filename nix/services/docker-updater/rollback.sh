@@ -14,14 +14,7 @@
 # A version that is no longer on disk is pulled again by its digest; one that
 # cannot be pulled (no digest, deleted from the registry) is skipped and
 # reported, and the exit status is 1.
-#
-# Env (set by default.nix):
-#   NEO_CLI          neo (docker-ledger)
-#   NEO_PLAN         the updater plan (units per image)
-#   NEO_LEDGER       image ledger
-#   NEO_HISTORY_DIR  run history: last.json (last run), images.json (fallback ledger)
-#   NEO_LOCK_DIR     neo operation locks
-#   NEO_GC_OLDER_THAN  updater GC age ("" = none): moves the neo-history tags
+# Env: runtimeEnv in default.nix.
 
 usage() {
   echo "usage: neo-docker-rollback [--previous | --at TIME] [--image REF]... [--unit UNIT]... [--no-restart]" >&2

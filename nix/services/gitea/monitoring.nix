@@ -1,5 +1,3 @@
-# Gitea metrics and dashboard (neo.monitoring.apps, nix/modules/core/monitoring.nix).
-#
 # Gitea's /metrics endpoint is off by default: turned on while a monitoring
 # agent runs on this machine, protected with the app's scrape token
 # (Authorization: Bearer). It is served on Gitea's web port, so SWAG answers

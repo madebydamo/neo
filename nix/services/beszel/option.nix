@@ -1,4 +1,3 @@
-# Beszel hub (server) options.
 {...}: {
   flake.modules.nixos.beszel-option = {
     config,

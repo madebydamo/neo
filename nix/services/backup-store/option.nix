@@ -1,4 +1,3 @@
-# Backup store options (docs/design/backup-restore.md §6).
 {...}: {
   flake.modules.nixos.backup-store-option = {
     config,

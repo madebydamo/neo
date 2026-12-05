@@ -1,4 +1,3 @@
-# Hermes skill for Docmost.
 {...}: {
   flake.modules.nixos.docmost-skills = {
     config,

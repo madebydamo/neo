@@ -1,5 +1,4 @@
-# Hermes skill for karakeep — Neo install/ops + upstream Karakeep CLI skill content.
-# Upstream: https://www.skills.sh/karakeep-app/karakeep/karakeep
+# Upstream CLI skill: https://www.skills.sh/karakeep-app/karakeep/karakeep
 {...}: {
   flake.modules.nixos.karakeep-skills = {
     config,
