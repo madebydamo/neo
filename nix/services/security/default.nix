@@ -66,7 +66,7 @@
       in
         lib.optional (oci != null) (lib.nameValuePair c oci.image))
       containerNames);
-    }) (lib.filterAttrs (_: svc: builtins.isAttrs svc && (svc.enabled or false)) config.neo.services);
+    }) (lib.neo.enabledServices config);
 
     securityConfig = pkgs.writeText "neo-security.json" (builtins.toJSON {
       inherit (cfg) minSeverity;
@@ -74,10 +74,8 @@
       theme = config.neo.services.neo.theme or "light";
       ai = {
         source =
-          if useHermes
-          then "hermes"
-          else if useCustom
-          then "custom"
+          if useHermes || useCustom
+          then aiSource
           else "off";
         baseUrl =
           if useHermes

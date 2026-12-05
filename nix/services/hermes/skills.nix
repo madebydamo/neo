@@ -162,9 +162,7 @@
       allSkillConfs
     );
 
-    enabledServiceNames = lib.sort (a: b: a < b) (
-      lib.attrNames (lib.filterAttrs (_: v: v.enabled or false) config.neo.services)
-    );
+    enabledServiceNames = lib.attrNames (lib.neo.enabledServices config);
 
     serviceTableRows =
       lib.concatMapStrings (
