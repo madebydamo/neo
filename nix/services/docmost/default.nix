@@ -37,24 +37,15 @@
       # Holds no error text: psql errors can quote the SSO key.
       sqlStatusDir = "/run/neo/docmost";
       sqlStatusMount = "/run/docmost-sql-status";
-      # One transaction; the error goes to the journal, the marker blocks sign-in.
-      runSql = {
-        marker,
-        args ? "",
-        sql,
-      }: ''
-        if ! output=$(docker exec -i docmost-db psql -U docmost -d docmost -q -1 -v ON_ERROR_STOP=1 \
-          -v svc=${escapeShellArg serviceEmail} ${args} 2>&1 <<'SQL'
-        ${sql}
-        SQL
-        ); then
-          echo "$output" >&2
-          touch ${sqlStatusDir}/${marker}
-          echo "${marker}: SQL failed, Docmost sign-in is blocked" >&2
-          exit 1
-        fi
-        rm -f ${sqlStatusDir}/${marker}
-      '';
+      runSql = lib.getExe (pkgs.writeShellApplication {
+        name = "docmost-run-sql";
+        runtimeInputs = [pkgs.docker pkgs.coreutils];
+        runtimeEnv = {
+          SERVICE_EMAIL = serviceEmail;
+          STATUS_DIR = sqlStatusDir;
+        };
+        text = builtins.readFile ./run-sql.sh;
+      });
     in {
       config = mkIf cfg.enabled (mkMerge [
         {
@@ -202,35 +193,8 @@
             path = [pkgs.docker];
             retryInterval = 10;
             script = ''
-              set -euo pipefail
               docker exec docmost-sso python3 /app/sso.py setup
-              ${runSql {
-                marker = "sso-setup";
-                args = ''-v key="$(cat ${ssoKeyFile})"'';
-                sql = ''
-                  SET client_min_messages = warning;
-                  CREATE EXTENSION IF NOT EXISTS pgcrypto;
-                  INSERT INTO users (email, name, role, workspace_id, email_verified_at)
-                  SELECT :'svc', 'Neo SSO', 'admin', w.id, now()
-                  FROM (SELECT id FROM workspaces ORDER BY created_at LIMIT 1) w
-                  WHERE NOT EXISTS (
-                    SELECT 1 FROM users u WHERE u.email = :'svc' AND u.workspace_id = w.id
-                  );
-                  -- pgcrypto only reads $2a$; Docmost's $2b$ hashes are the same bcrypt.
-                  UPDATE users SET password = crypt(p.pw, gen_salt('bf', 12))
-                  FROM (
-                    SELECT id, encode(hmac(lower(email), :'key', 'sha256'), 'hex') AS pw
-                    FROM users WHERE deleted_at IS NULL
-                  ) p
-                  WHERE users.id = p.id
-                    AND (
-                      users.password IS NULL
-                      OR users.password NOT LIKE '$2_$%'
-                      OR overlay(users.password placing '$2a$' from 1 for 4)
-                        <> crypt(p.pw, overlay(users.password placing '$2a$' from 1 for 4))
-                    );
-                '';
-              }}
+              ${runSql} sso-setup ${./sso-setup.sql} -v "key=$(cat ${ssoKeyFile})"
               # After the SQL: on an existing workspace it makes the service account.
               # Created up front so a space can be shared before anyone signed in.
               docker exec docmost-sso python3 /app/sso.py groups
@@ -253,49 +217,7 @@
               docker exec docmost-db pg_isready -q -U docmost -d docmost || exit 0
               migrated=$(docker exec docmost-db psql -U docmost -d docmost -tAc "SELECT to_regclass('kysely_migration') IS NOT NULL")
               [ "$migrated" = t ] || exit 0
-              ${runSql {
-                marker = "space-admins";
-                sql = ''
-                  -- The service account is always owner or admin. If it no longer looks
-                  -- like one, role names changed: stop before the DELETE revokes everyone.
-                  DO $$
-                  BEGIN
-                    IF EXISTS (SELECT 1 FROM users WHERE email = '${serviceEmail}')
-                      AND NOT EXISTS (
-                        SELECT 1 FROM users
-                        WHERE email = '${serviceEmail}' AND role IN ('owner', 'admin')
-                      ) THEN
-                      RAISE EXCEPTION 'service account is not owner or admin: Docmost roles changed?';
-                    END IF;
-                  END $$;
-                  DELETE FROM space_members m
-                  USING users s
-                  WHERE s.email = :'svc'
-                    AND m.added_by_id = s.id
-                    AND m.user_id <> s.id
-                    AND NOT EXISTS (
-                      SELECT 1 FROM users a
-                      WHERE a.id = m.user_id
-                        AND a.role IN ('owner', 'admin')
-                        AND a.deleted_at IS NULL
-                        AND a.deactivated_at IS NULL
-                    );
-                  INSERT INTO space_members (user_id, space_id, role, added_by_id)
-                  SELECT a.id, sp.id, 'admin', s.id
-                  FROM users s
-                  JOIN users a ON a.workspace_id = s.workspace_id AND a.id <> s.id
-                  JOIN spaces sp ON sp.workspace_id = s.workspace_id
-                  WHERE s.email = :'svc'
-                    AND a.role IN ('owner', 'admin')
-                    AND a.deleted_at IS NULL
-                    AND a.deactivated_at IS NULL
-                    AND sp.deleted_at IS NULL
-                    AND sp.is_personal IS NOT TRUE
-                  ON CONFLICT (space_id, user_id) DO UPDATE
-                  SET role = 'admin', added_by_id = EXCLUDED.added_by_id, updated_at = now()
-                  WHERE space_members.role <> 'admin';
-                '';
-              }}
+              ${runSql} space-admins ${pkgs.replaceVars ./space-admins.sql {inherit serviceEmail;}}
             '';
           };
 
