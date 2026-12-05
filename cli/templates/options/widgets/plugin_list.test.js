@@ -35,8 +35,6 @@ function formWithPlugins(opts) {
   if (opts.document) docOpts.document = opts.document;
   const form = makeForm({ ...docOpts, options: [option] });
   form.initWidgets();
-  // initForm recaptures originals after widget init.
-  form.originals.plugins = form.cloneValue(form.values.plugins);
   return form;
 }
 

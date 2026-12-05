@@ -47,6 +47,15 @@ test('mixins merges methods from every registered widget', () => {
   assert.equal(mixed.beta(), 'B');
 });
 
+test('mixins gives every form its own widget state', () => {
+  const NeoWidgets = globalThis.NeoWidgets;
+  NeoWidgets.register('s', { state: () => ({ busy: {} }) });
+  const one = NeoWidgets.mixins();
+  const two = NeoWidgets.mixins();
+  one.busy.x = true;
+  assert.deepEqual(two.busy, {});
+});
+
 test('later register of the same name replaces the previous widget', () => {
   const NeoWidgets = globalThis.NeoWidgets;
   NeoWidgets.register('w', { mixins: { n() { return 1; } } });

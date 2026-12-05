@@ -143,8 +143,8 @@
     },
 
     plEmptyHint(optionName) {
-      return this.optUi(optionName)?.emptyHint
-        || 'No plugins yet. Add a flake URL (github:user/repo, git+file:/path, or path:/path).';
+      return this.uiText(optionName, 'emptyHint',
+        'No plugins yet. Add a flake URL (github:user/repo, git+file:/path, or path:/path).');
     },
 
     // { <id>: { url, prefix } } from the stored value (old configs: a list of URLs).
@@ -172,10 +172,6 @@
       if (this.originals && optionName in this.originals) {
         this.originals[optionName] = this.plNormalize(this.originals[optionName]);
       }
-      if (!this.plDraft) this.plDraft = {};
-      if (!this.plDraftPrefix) this.plDraftPrefix = {};
-      if (!this.plError) this.plError = {};
-      if (!this.plEdit) this.plEdit = {};
       this.plDraft[optionName] = this.plDraft[optionName] || '';
       this.plDraftPrefix[optionName] = this.plDraftPrefix[optionName] || '';
       this.plError[optionName] = '';
@@ -193,7 +189,6 @@
     // Prefix to suggest while typing a URL: the branch name when the plugin is
     // already there. It follows the URL until the user types a prefix themselves.
     plSuggestPrefix(optionName) {
-      if (!this.plPrefixAuto) this.plPrefixAuto = {};
       const current = this.plDraftPrefix[optionName] || '';
       if (current && !this.plPrefixAuto[optionName]) return;
       const url = (this.plDraft[optionName] || '').trim();
@@ -216,7 +211,6 @@
     },
 
     plPrefixTyped(optionName) {
-      if (!this.plPrefixAuto) this.plPrefixAuto = {};
       this.plPrefixAuto[optionName] = false;
       this.plError[optionName] = '';
     },
@@ -262,7 +256,7 @@
       this.plDraft[optionName] = '';
       this.plDraftPrefix[optionName] = '';
       this.plError[optionName] = '';
-      if (this.plPrefixAuto) this.plPrefixAuto[optionName] = false;
+      this.plPrefixAuto[optionName] = false;
     },
 
     // ── edit in place ────────────────────────────────────────────────────────
@@ -386,6 +380,15 @@
   const widget = {
     name: 'pluginList',
     mixins,
+    state: () => ({
+      plDraft: {},
+      plDraftPrefix: {},
+      plError: {},
+      plEdit: {},
+      plPrefixAuto: {},
+      plRemovePreview: {},
+      _pluginInv: null,
+    }),
     init(optionName) { this.initPluginList(optionName); },
     prepareSave(optionName) {
       if (this.isAtOriginal(optionName)) return undefined;

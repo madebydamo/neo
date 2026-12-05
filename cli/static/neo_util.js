@@ -160,6 +160,16 @@
     );
   }
 
+  /** POST body as JSON (fetch Response promise); headers adds to Content-Type. */
+  function postJson(url, body, headers) {
+    return fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
+      body: JSON.stringify(body),
+    });
+  }
+
   /** Did an htmx swap into this target replace the page content or the option pane? */
   function isContentSwap(target) {
     return (
@@ -415,6 +425,7 @@
     markStandalone: markStandalone,
     reloadPane: reloadPane,
     readJson: readJson,
+    postJson: postJson,
     isContentSwap: isContentSwap,
     h: h,
     dialog: dialog,

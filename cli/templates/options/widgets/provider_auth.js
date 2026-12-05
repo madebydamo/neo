@@ -5,6 +5,8 @@
     throw new Error('registry.js must load before provider_auth.js');
   }
 
+  const errText = (e) => String(e.message || e);
+
   const mixins = {
     paCatalog(optionName) {
       const cat = this.optUi(optionName)?.catalog;
@@ -111,15 +113,12 @@
       const st = this.paOauthState(optionName);
       if (st.loading) return 'checking…';
       if (st.logged_in) return st.label ? `connected (${st.label})` : 'connected';
-      if (st.error && !st.logged_in) return 'not connected';
       return 'not connected';
     },
 
     paOauthBadgeClass(optionName) {
       const st = this.paOauthState(optionName);
-      if (st.logged_in) return 'badge-success';
-      if (st.loading) return 'badge-ghost';
-      return 'badge-ghost';
+      return st.logged_in ? 'badge-success' : 'badge-ghost';
     },
 
     paOauthDetail(optionName) {
@@ -155,8 +154,7 @@
 
     paOnProviderChange(optionName) {
       const v = this.paEnsure(optionName);
-      if (v.provider === '') v.provider = null;
-      this.values[optionName] = { ...v, provider: v.provider || '' };
+      this.values[optionName] = { ...v };
       const row = this.paRow(optionName);
       if (row?.models?.length && (!v.model || v.model === this.defaults[optionName]?.model)) {
         v.model = row.models[0];
@@ -196,17 +194,11 @@
     },
 
     async paOauthPost(optionName, payload) {
-      const pane = document.getElementById('options-pane');
-      const service = this.serviceName || pane?.dataset?.service || '';
-      const res = await fetch('/widget/oauth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          service,
-          option: optionName,
-          is_core: this.isCore,
-          ...payload,
-        }),
+      const res = await window.NeoUtil.postJson('/widget/oauth', {
+        service: this.serviceName,
+        option: optionName,
+        is_core: this.isCore,
+        ...payload,
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok || body.ok === false) {
@@ -216,49 +208,57 @@
       return body;
     },
 
-    async paLoadOauthStatus(optionName) {
-      const row = this.paRow(optionName);
-      if (!row?.hasOauth) return;
-      if (!this.uiState[optionName]) this.uiState[optionName] = {};
-      this.uiState[optionName].oauth = { ...(this.uiState[optionName].oauth || {}), loading: true };
+    /** Run fn with the option's OAuth controls disabled. */
+    async paBusy(optionName, fn) {
       this.oauthBusy = { ...this.oauthBusy, [optionName]: true };
       try {
-        const body = await this.paOauthPost(optionName, {
-          action: 'status',
-          provider: row.id,
-        });
-        this.uiState[optionName].oauth = { loading: false, ...(body.status || body) };
-      } catch (e) {
-        this.uiState[optionName].oauth = {
-          loading: false,
-          logged_in: false,
-          error: String(e.message || e),
-        };
+        return await fn();
       } finally {
         this.oauthBusy = { ...this.oauthBusy, [optionName]: false };
       }
     },
 
+    async paLoadOauthStatus(optionName) {
+      const row = this.paRow(optionName);
+      if (!row?.hasOauth) return;
+      if (!this.uiState[optionName]) this.uiState[optionName] = {};
+      this.uiState[optionName].oauth = { ...(this.uiState[optionName].oauth || {}), loading: true };
+      await this.paBusy(optionName, async () => {
+        try {
+          const body = await this.paOauthPost(optionName, {
+            action: 'status',
+            provider: row.id,
+          });
+          this.uiState[optionName].oauth = { loading: false, ...(body.status || body) };
+        } catch (e) {
+          this.uiState[optionName].oauth = {
+            loading: false,
+            logged_in: false,
+            error: errText(e),
+          };
+        }
+      });
+    },
+
     async paRefreshOauth(optionName) {
       const row = this.paRow(optionName);
       if (!row?.hasOauth) return;
-      this.oauthBusy = { ...this.oauthBusy, [optionName]: true };
-      try {
-        const body = await this.paOauthPost(optionName, {
-          action: 'refresh',
-          provider: row.id,
-        });
-        this.uiState[optionName].oauth = { loading: false, ...(body.status || body) };
-        window.neoToast(body.status?.logged_in ? 'OAuth refreshed' : 'OAuth not connected', 'success');
-      } catch (e) {
-        this.uiState[optionName].oauth = {
-          ...(this.uiState[optionName].oauth || {}),
-          error: String(e.message || e),
-        };
-        window.neoToast(String(e.message || e), 'error');
-      } finally {
-        this.oauthBusy = { ...this.oauthBusy, [optionName]: false };
-      }
+      await this.paBusy(optionName, async () => {
+        try {
+          const body = await this.paOauthPost(optionName, {
+            action: 'refresh',
+            provider: row.id,
+          });
+          this.uiState[optionName].oauth = { loading: false, ...(body.status || body) };
+          window.neoToast(body.status?.logged_in ? 'OAuth refreshed' : 'OAuth not connected', 'success');
+        } catch (e) {
+          this.uiState[optionName].oauth = {
+            ...(this.uiState[optionName].oauth || {}),
+            error: errText(e),
+          };
+          window.neoToast(errText(e), 'error');
+        }
+      });
     },
 
     paStopPoll(optionName) {
@@ -276,46 +276,45 @@
         window.neoToast('This provider uses an external CLI on the homeserver.', 'info');
         return this.paLoadOauthStatus(optionName);
       }
-      this.oauthBusy = { ...this.oauthBusy, [optionName]: true };
-      const dlg = document.getElementById(`pa-oauth-dialog-${optionName}`);
-      this.uiState[optionName].dlg = {
-        title: `Log in to ${row.label || row.id}`,
-        flow: row.oauthFlow,
-        status: 'pending',
-        message: 'Starting login…',
-        error: '',
-        url: '',
-        userCode: '',
-        code: '',
-        session: '',
-      };
-      dlg?.showModal();
-      try {
-        const body = await this.paOauthPost(optionName, {
-          action: 'login',
-          provider: row.id,
-        });
+      await this.paBusy(optionName, async () => {
+        const dlg = document.getElementById(`pa-oauth-dialog-${optionName}`);
         this.uiState[optionName].dlg = {
-          ...this.uiState[optionName].dlg,
-          flow: body.flow || row.oauthFlow,
-          session: body.session_id,
-          url: body.verification_url || body.auth_url || '',
-          userCode: body.user_code || '',
-          message: body.flow === 'pkce'
-            ? 'Open the page, authorize, then paste the code.'
-            : 'Open the page and enter the code if asked.',
+          title: `Log in to ${row.label || row.id}`,
+          flow: row.oauthFlow,
           status: 'pending',
+          message: 'Starting login…',
           error: '',
+          url: '',
+          userCode: '',
+          code: '',
+          session: '',
         };
-        if ((body.flow || row.oauthFlow) === 'device_code' && body.session_id) {
-          this.paBeginPoll(optionName, body.session_id);
+        dlg?.showModal();
+        try {
+          const body = await this.paOauthPost(optionName, {
+            action: 'login',
+            provider: row.id,
+          });
+          this.uiState[optionName].dlg = {
+            ...this.uiState[optionName].dlg,
+            flow: body.flow || row.oauthFlow,
+            session: body.session_id,
+            url: body.verification_url || body.auth_url || '',
+            userCode: body.user_code || '',
+            message: body.flow === 'pkce'
+              ? 'Open the page, authorize, then paste the code.'
+              : 'Open the page and enter the code if asked.',
+            status: 'pending',
+            error: '',
+          };
+          if ((body.flow || row.oauthFlow) === 'device_code' && body.session_id) {
+            this.paBeginPoll(optionName, body.session_id);
+          }
+        } catch (e) {
+          this.uiState[optionName].dlg.error = errText(e);
+          this.uiState[optionName].dlg.message = '';
         }
-      } catch (e) {
-        this.uiState[optionName].dlg.error = String(e.message || e);
-        this.uiState[optionName].dlg.message = '';
-      } finally {
-        this.oauthBusy = { ...this.oauthBusy, [optionName]: false };
-      }
+      });
     },
 
     paBeginPoll(optionName, sessionId) {
@@ -340,7 +339,7 @@
         } catch (e) {
           this.uiState[optionName].dlg = {
             ...(this.uiState[optionName].dlg || {}),
-            error: String(e.message || e),
+            error: errText(e),
           };
           this.paStopPoll(optionName);
         }
@@ -352,40 +351,35 @@
     async paSubmitOauth(optionName) {
       const dlg = this.uiState[optionName]?.dlg || {};
       if (!dlg.session || !dlg.code) return;
-      this.oauthBusy = { ...this.oauthBusy, [optionName]: true };
-      try {
-        const body = await this.paOauthPost(optionName, {
-          action: 'submit',
-          session: dlg.session,
-          code: dlg.code,
-        });
-        dlg.status = body.status || 'approved';
-        dlg.error = body.error || body.message || '';
-        this.uiState[optionName].dlg = { ...dlg };
-        if (dlg.status === 'approved') {
-          await this.paLoadOauthStatus(optionName);
-          window.neoToast('OAuth login complete', 'success');
+      await this.paBusy(optionName, async () => {
+        try {
+          const body = await this.paOauthPost(optionName, {
+            action: 'submit',
+            session: dlg.session,
+            code: dlg.code,
+          });
+          dlg.status = body.status || 'approved';
+          dlg.error = body.error || body.message || '';
+          this.uiState[optionName].dlg = { ...dlg };
+          if (dlg.status === 'approved') {
+            await this.paLoadOauthStatus(optionName);
+            window.neoToast('OAuth login complete', 'success');
+          }
+        } catch (e) {
+          this.uiState[optionName].dlg = {
+            ...dlg,
+            error: errText(e),
+          };
         }
-      } catch (e) {
-        this.uiState[optionName].dlg = {
-          ...dlg,
-          error: String(e.message || e),
-        };
-      } finally {
-        this.oauthBusy = { ...this.oauthBusy, [optionName]: false };
-      }
+      });
     },
   };
 
   const widget = {
     name: 'providerAuth',
     mixins,
-    init(optionName) {
-      this.initProviderAuth(optionName);
-      // paEnsure maps null → '' for inputs; that is display canonicalization,
-      // not a user edit. Snapshot after so leave/dirty checks stay clean.
-      this.originals[optionName] = this.cloneValue(this.values[optionName]);
-    },
+    state: () => ({ oauthBusy: {} }),
+    init(optionName) { this.initProviderAuth(optionName); },
     prepareSave(optionName) { return this.paPrepareSave(optionName); },
     onRevert(optionName) { this.initProviderAuth(optionName); },
   };

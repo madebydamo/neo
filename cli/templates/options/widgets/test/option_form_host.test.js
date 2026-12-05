@@ -418,7 +418,7 @@ test('save() leaves out attrsOf entry fields that equal their entry defaults', a
       return { ok: true, json: async () => ({}), text: async () => '' };
     },
   });
-  document.set('options-pane', { dataset: { service: 'virtual-tester' } });
+  document.set('options-pane', { dataset: { service: 'virtual-tester', saveEndpoint: '/save/virtual-tester' } });
   loadOptionForm();
   const form = optionForm();
   form.serviceName = 'virtual-tester';
@@ -457,7 +457,7 @@ test('save() omits an attrsOf whose entries all equal their entry defaults', asy
       return { ok: true, json: async () => ({}), text: async () => '' };
     },
   });
-  document.set('options-pane', { dataset: { service: 'virtual-tester' } });
+  document.set('options-pane', { dataset: { service: 'virtual-tester', saveEndpoint: '/save/virtual-tester' } });
   loadOptionForm();
   const form = optionForm();
   form.serviceName = 'virtual-tester';

@@ -259,7 +259,6 @@
     init(optionName) {
       this.syncKeysFromOption(optionName);
       this.elpSyncModes(optionName);
-      this.originals[optionName] = this.cloneValue(this.values[optionName]);
       const kf = this.optUi(optionName)?.keysFrom;
       if (kf?.option && typeof this.$watch === 'function') {
         this.$watch(`values.${kf.option}`, () => {

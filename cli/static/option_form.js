@@ -32,13 +32,6 @@ function optionForm() {
      * OAuth dialogs, etc. here.
      */
     uiState: {},
-    plDraft: {},
-    plDraftPrefix: {},
-    plError: {},
-    plEdit: {},
-    plPrefixAuto: {},
-    _pluginInv: null,
-    oauthBusy: {},
     /** Active pane tab: 'settings' | 'status' | 'snapshots'. */
     paneTab: 'settings',
     /** Collapsible section id → open (remembered per service in localStorage). */
@@ -70,15 +63,11 @@ function optionForm() {
       return this.optionsByName[name]?.ui || null;
     },
 
-    hasWidget(name, widget) {
-      return this.optUi(name)?.widget === widget;
+    uiText(name, key, fallback) {
+      return this.optUi(name)?.[key] || fallback;
     },
 
     // ── keysFrom (generic) ───────────────────────────────────────────
-
-    extractKeyFromItem(item, extract) {
-      return NeoOptionFormCore.extractKeyFromItem(item, extract);
-    },
 
     deriveKeysFrom(keysFrom) {
       return NeoOptionFormCore.deriveKeys(keysFrom, keysFrom && this.values[keysFrom.option]);
@@ -122,6 +111,14 @@ function optionForm() {
           w.init.call(this, name);
         }
       });
+      this.captureOriginals();
+    },
+
+    captureOriginals() {
+      this.originals = {};
+      Object.keys(this.values || {}).forEach((k) => {
+        this.originals[k] = this.cloneValue(this.values[k]);
+      });
     },
 
     initForm() {
@@ -131,19 +128,11 @@ function optionForm() {
       this.seedOptions(opts);
 
       const pane = document.getElementById('options-pane');
-      this.serviceName = (pane?.dataset?.service)
-        || (pane?.querySelector?.('h2')?.textContent?.trim())
-        || '';
-      this.isCore = (pane?.dataset?.isCore === 'true')
-        || (pane?.dataset?.saveEndpoint || '').startsWith('/save-core/');
+      this.serviceName = pane?.dataset.service || '';
+      this.isCore = pane?.dataset.isCore === 'true';
       this.initPaneChrome();
-
+      // Widget init may canonicalize values (null → ''); initWidgets recaptures originals.
       this.initWidgets();
-      // Widget init may canonicalize values (null → '', keysFrom fill). That is
-      // not a user edit — recapture originals so leave/dirty stays clean.
-      Object.keys(this.values || {}).forEach((k) => {
-        this.originals[k] = this.cloneValue(this.values[k]);
-      });
     },
 
     /** Form state from the option list the server rendered. */
@@ -201,7 +190,7 @@ function optionForm() {
     scalarValidationErrors() {
       const out = [];
       Object.keys(this.optionsByName || {}).forEach((name) => {
-        if (typeof this.isFieldVisible === 'function' && !this.isFieldVisible(name)) return;
+        if (!this.isFieldVisible(name)) return;
         const msg = this.patternError(name);
         if (msg) {
           const label = this.optionsByName[name]?.label || name;
@@ -262,7 +251,7 @@ function optionForm() {
     },
 
     isDirty() {
-      return Object.keys(this.originals || {}).some((k) => !this.isAtOriginal(k));
+      return this.dirtyCount() > 0;
     },
 
     dirtyCount() {
@@ -365,16 +354,12 @@ function optionForm() {
     async executeHelper(optionName, target, helper, inputs) {
       this.helperBusy = true;
       try {
-        const res = await fetch('/helper/run', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            service: this.serviceName,
-            option: optionName,
-            is_core: !!this.isCore,
-            target: target || null,
-            inputs: inputs || {}
-          })
+        const res = await window.NeoUtil.postJson('/helper/run', {
+          service: this.serviceName,
+          option: optionName,
+          is_core: !!this.isCore,
+          target: target || null,
+          inputs: inputs || {}
         });
         const body = await window.NeoUtil.readJson(res, 'Helper failed');
         if (!body.ok) {
@@ -396,12 +381,9 @@ function optionForm() {
 
     applyHelperValue(optionName, target, apply, value) {
       // Top-level listOf element: target = { index } without field (e.g. tinyauth users).
-      if (target && target.index != null && target.index !== undefined && !target.field) {
+      if (target && target.index != null && !target.field) {
         const list = this.ensureList(optionName);
-        while (list.length <= target.index) {
-          const elem = this.unwrapType(this.optType(optionName)?.elem);
-          list.push(this.defaultForType(elem || { kind: 'str' }));
-        }
+        while (list.length <= target.index) list.push(this.elemDefault(optionName, 'str'));
         list[target.index] = value;
         this.values[optionName] = [...list];
         this.notifyKeysFromSource(optionName);
@@ -418,7 +400,7 @@ function optionForm() {
         this.notifyKeysFromSource(optionName);
         return;
       }
-      if (target.key != null && target.key !== undefined) {
+      if (target.key != null) {
         const obj = this.ensureAttrs(optionName);
         const entry = Object.assign({}, obj[target.key] || {});
         if (apply === 'append') {
@@ -431,7 +413,7 @@ function optionForm() {
         this.values[optionName] = { ...obj };
         return;
       }
-      if (target.index != null && target.index !== undefined) {
+      if (target.index != null) {
         const entry = this.ensureListEntry(optionName, target.index);
         if (apply === 'append') {
           if (!Array.isArray(entry[target.field])) entry[target.field] = [];
@@ -445,6 +427,12 @@ function optionForm() {
 
     optType(name) {
       return this.optionsByName[name]?.type || null;
+    },
+
+    /** Default of a new list/attrs element of option `name` (fallbackKind when it has no elem type). */
+    elemDefault(name, fallbackKind) {
+      const elem = this.unwrapType(this.optType(name)?.elem);
+      return this.defaultForType(elem || { kind: fallbackKind });
     },
 
     fieldType(parentName, fieldName) {
@@ -533,8 +521,7 @@ function optionForm() {
 
     addListItem(name) {
       const list = this.ensureList(name);
-      const elem = this.unwrapType(this.optType(name)?.elem);
-      list.push(this.defaultForType(elem || { kind: 'str' }));
+      list.push(this.elemDefault(name, 'str'));
       this.values[name] = [...list];
       this.notifyKeysFromSource(name);
     },
@@ -551,8 +538,7 @@ function optionForm() {
       if (!key) return;
       const obj = this.ensureAttrs(name);
       if (Object.prototype.hasOwnProperty.call(obj, key)) return;
-      const elem = this.unwrapType(this.optType(name)?.elem);
-      obj[key] = this.defaultForType(elem || { kind: 'str' });
+      obj[key] = this.elemDefault(name, 'str');
       this.values[name] = { ...obj };
       if (inputEl) inputEl.value = '';
     },
@@ -591,10 +577,7 @@ function optionForm() {
 
     ensureListEntry(parentName, idx) {
       const list = this.ensureList(parentName);
-      while (list.length <= idx) {
-        const elem = this.unwrapType(this.optType(parentName)?.elem);
-        list.push(this.defaultForType(elem || { kind: 'submodule' }));
-      }
+      while (list.length <= idx) list.push(this.elemDefault(parentName, 'submodule'));
       return list[idx];
     },
 
@@ -682,9 +665,7 @@ function optionForm() {
 
     async save() {
       if (this.saveBusy) return;
-      const svc = this.serviceName || 'service';
-      const pane = document.getElementById('options-pane');
-      const ep = (pane && pane.dataset && pane.dataset.saveEndpoint) || `/save/${encodeURIComponent(svc)}`;
+      const ep = document.getElementById('options-pane').dataset.saveEndpoint;
 
       // keysFrom: align before write
       Object.keys(this.optionsByName || {}).forEach((name) => {
@@ -703,20 +684,19 @@ function optionForm() {
 
       const toSave = this.collectSave();
 
+      const fail = (msg) => {
+        this.saveBusy = false;
+        this.saveFlash = 'err';
+        this.saveError = msg.slice(0, 240);
+        window.neoToast(this.saveError, 'error');
+      };
       this.saveBusy = true;
       this.saveFlash = '';
       this.saveError = '';
       try {
-        const res = await fetch(ep, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(toSave)
-        });
+        const res = await window.NeoUtil.postJson(ep, toSave);
         if (res.ok) {
-          this.originals = {};
-          Object.keys(this.values || {}).forEach((k) => {
-            this.originals[k] = this.cloneValue(this.values[k]);
-          });
+          this.captureOriginals();
           this.saveBusy = false;
           this.saveFlash = 'ok';
           window.neoToast('Settings saved', 'success');
@@ -727,16 +707,10 @@ function optionForm() {
           }
         } else {
           const txt = await res.text().catch(() => '');
-          this.saveBusy = false;
-          this.saveFlash = 'err';
-          this.saveError = (txt || ('HTTP ' + res.status)).slice(0, 240);
-          window.neoToast(this.saveError, 'error');
+          fail(txt || ('HTTP ' + res.status));
         }
       } catch (e) {
-        this.saveBusy = false;
-        this.saveFlash = 'err';
-        this.saveError = String(e);
-        window.neoToast(this.saveError.slice(0, 240), 'error');
+        fail(String(e));
       }
     }
   };

@@ -25,11 +25,13 @@
       return Object.keys(this._reg);
     },
 
+    /** Methods of every widget plus fresh per-form state from each widget's state() factory. */
     mixins() {
       const out = {};
       this.names().forEach((name) => {
-        const mix = this._reg[name].mixins;
-        if (mix && typeof mix === 'object') Object.assign(out, mix);
+        const def = this._reg[name];
+        if (def.mixins && typeof def.mixins === 'object') Object.assign(out, def.mixins);
+        if (typeof def.state === 'function') Object.assign(out, def.state());
       });
       return out;
     },
