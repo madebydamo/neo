@@ -1,14 +1,5 @@
-// agent_chat_log.js — shared state and the message log of the assistant chat
-// drawer (agent_chat.js): bubbles, notes, `@` chips, server-rendered replies,
-// the drawer view (chat / past chats), title and input focus.
-//
-// The drawer's scripts share one internal namespace, NeoAgentChat (`A`): this
-// file creates it with the drawer state; agent_chat_turn.js,
-// agent_chat_approvals.js, agent_chat_status.js and agent_chat_history.js add
-// their functions to it; agent_chat.js wires the drawer and exposes NeoAgent.
-// Functions of a later file are called through `A.` at call time.
-// Load order: agent_chat_core.js, agent_chat_refs.js, this file, the others,
-// agent_chat.js last.
+// Chat drawer state and message log; creates the namespace NeoAgentChat (`A`) the other drawer files add to.
+// Load order: agent_chat_core.js, agent_chat_refs.js, this file, the others, agent_chat.js last (later files via `A.` at call time).
 (function (root) {
   'use strict';
 
@@ -17,10 +8,8 @@
   var SPINNER = '<span class="loading loading-spinner loading-xs" aria-hidden="true"></span>';
   var A = (root.NeoAgentChat = root.NeoAgentChat || {});
 
-  // One chat is shown at a time and at most one turn runs (in that chat).
   // phase: idle | connecting | working | waiting (approval) | stopping.
-  // mode: 'stream' while this page reads the turn's events, 'poll' after a
-  // reload or a broken stream (GET /agent/run/<id> until it ends).
+  // mode: 'stream' while this page reads the turn's events, 'poll' after a reload or a broken stream.
   var state = {
     context: 'general',
     session: null,
@@ -46,7 +35,6 @@
     seq: 0, // bumps on every chat switch; stale async results check it
   };
 
-  // Blocked storage: the indicator just does not survive a reload.
   var session = root.NeoUtil.store('session');
 
   function storeGet(key) {
@@ -87,7 +75,6 @@
     return n;
   }
 
-  /** A note with a spinner ("Loading the chat…"). */
   function spinnerNote(text) {
     var n = bubble('note', SPINNER + ' ');
     n.classList.add('neo-agent-loading');
@@ -95,13 +82,10 @@
     return n;
   }
 
-  /** Turn a loading note into the error that ended it. */
   function failNote(n, e) {
     n.textContent = e.message || String(e);
     n.classList.add('neo-agent-error');
   }
-
-  // ---- @ references (DOM) -------------------------------------------------
 
   var refs = { promise: null, at: 0, byToken: {} };
   var REFS_TTL = 5 * 60 * 1000;
@@ -164,8 +148,6 @@
     return b;
   }
 
-  // ---- server calls ---------------------------------------------------------
-
   var post = root.NeoUtil.postJson;
 
   function jsonOrThrow(r) {
@@ -193,8 +175,6 @@
         scrollDown();
       });
   }
-
-  // ---- drawer view ------------------------------------------------------------
 
   function setTitle(t) {
     state.title = t || 'Assistant';

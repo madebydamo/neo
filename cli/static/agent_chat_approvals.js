@@ -1,7 +1,4 @@
-// agent_chat_approvals.js — approval cards of the assistant chat (agent_chat.js):
-// answer buttons, the `timeout_s` countdown and how a prompt ends. Adds
-// findApproval / approvalCard / endApprovals to the drawer namespace
-// (agent_chat_log.js).
+// Approval cards of the chat drawer; adds findApproval / approvalCard / endApprovals to `A`.
 (function (root) {
   'use strict';
 
@@ -24,12 +21,7 @@
     else if (open && (state.phase === 'working' || state.phase === 'connecting')) A.setPhase('waiting');
   }
 
-  /**
-   * An approval prompt (approval.request event, or a pending prompt from
-   * /agent/run). Only this card answers it: its buttons lock on the first
-   * click. It counts down when Hermes gives a `timeout_s` and ends on expiry,
-   * on approval.settled, when /agent/run no longer lists it, or with its turn.
-   */
+  /** Buttons lock on the first click; ends on expiry, approval.settled, when /agent/run drops it, or with its turn. */
   function approvalCard(d) {
     if (d.request_id && findApproval(d.request_id)) return;
     var card = A.bubble('approval', '');
@@ -55,7 +47,6 @@
       msg.textContent = text;
       msg.className = 'neo-agent-approval-msg' + (cls ? ' ' + cls : '');
     }
-    /** The prompt is over: no more answers. */
     ctl.end = function (text, cls) {
       if (!ctl.open) return;
       ctl.open = false;
@@ -120,7 +111,6 @@
     return ctl;
   }
 
-  /** End every open prompt (the turn is over, or the log is replaced). */
   function endApprovals(text) {
     state.approvals.slice().forEach(function (a) { a.end(text, 'text-base-content/60'); });
     state.approvals = [];

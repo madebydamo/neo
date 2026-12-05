@@ -1,7 +1,4 @@
-// agent_chat_history.js — the past chats list of the assistant chat drawer
-// (agent_chat.js): GET /agent/sessions, grouped rows, reopen, delete with an
-// in-row confirmation. Adds backToChat / toggleHistory to the drawer namespace
-// (agent_chat_log.js).
+// Past chats list of the chat drawer: grouped rows, reopen, delete; adds backToChat / toggleHistory to `A`.
 (function (root) {
   'use strict';
 
@@ -98,7 +95,7 @@
     return li;
   }
 
-  /** Delete with the question in the row itself (no browser dialog). */
+  /** The question sits in the row itself (no browser dialog). */
   function confirmDelete(li, s, all) {
     var kept = Array.prototype.slice.call(li.childNodes);
     li.textContent = '';

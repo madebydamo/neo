@@ -1,17 +1,5 @@
-// Restore wizard of the backup store's portal (templates/backup_store/client.html.hbs,
-// docs/design/backup-store-rescue.md §3). One question per step; the answers
-// fill in the test commands and the final command.
-//
-// Data: the JSON in #neo-wizard-data (web/backup_store.rs `wizard_data`).
-// Markup hooks under [data-neo-wiz]:
-//   [data-neo-wiz-step="<id>"]        one section per step, shown when current
-//   [data-neo-wiz-field="<key>"]       input/select/textarea/radio bound to state[key]
-//   [data-neo-wiz-fill="<name>"]       text set from fills(state, data)[name]
-//   [data-neo-wiz-show="<cond>"]       shown when cond holds ("reach=ssh", "where!=server",
-//                                      "key=yes|login", several joined with " & ")
-//   [data-neo-wiz-next] / [data-neo-wiz-back] / [data-neo-wiz-goto="<step>"]
-//   [data-neo-wiz-steps]               the step list, rendered here
-// The answers stay in sessionStorage per client, so a reload or going back keeps them.
+// Backup store restore wizard (docs/design/backup-store-rescue.md §3), data from #neo-wizard-data.
+// Hooks under [data-neo-wiz]: -step, -field (state key), -fill (fills()), -show (holds()), -next/-back/-goto, -steps.
 (function (root) {
   'use strict';
 
@@ -56,7 +44,6 @@
     return 'https';
   }
 
-  /** The steps for these answers, in order. */
   function steps(state, auto) {
     var r = reach(state, auto);
     if (state.where === 'server') return ['where', 'reach', 'key', 'rescue'];
@@ -108,7 +95,6 @@
     return ['--from-backup', url];
   }
 
-  /** The final command, as lines joined with " \\\n  ". */
   function command(state, auto, data) {
     var r = reach(state, auto);
     var zfs = data.format === 'zfs';
@@ -128,19 +114,18 @@
     return parts.join(' \\\n  ');
   }
 
-  /** Test of the SSH login, run where the restore runs. */
+  /** Run where the restore runs. */
   function loginTest(state) {
     var login = String(state.login || '').trim() || '<your login>';
     return 'ssh ' + shellArg(login) + ' neo backup-store list';
   }
 
-  /** Test of root SSH to the new machine, from your computer. */
+  /** Run from your computer. */
   function machineTest(state) {
     var host = rootHost(state.host) || 'root@<new IP>';
     return 'ssh -i ' + shellArg(state.keyPath || DEFAULT_KEY) + ' ' + shellArg(host) + ' true && echo OK';
   }
 
-  /** Copy the key to the installer, from your computer. */
   function keyCopy(state, auto) {
     var host = rootHost(state.host) || 'root@<installer IP>';
     var dest = reach(state, auto) === 'ssh' ? INSTALLER_SSH_KEY : INSTALLER_KEY;
@@ -148,12 +133,7 @@
     return mk + 'scp ' + shellArg(state.keyPath || DEFAULT_KEY) + ' ' + shellArg(host + ':' + dest);
   }
 
-  // ── Keys ──────────────────────────────────────────────────────────────
-
-  /**
-   * What was pasted: a fingerprint (from `ssh-keygen -lf`), a public key
-   * (its base64 blob), or a private key by mistake.
-   */
+  /** A fingerprint (`ssh-keygen -lf`), a public key, or a private key by mistake. */
   function parseKeyInput(text) {
     text = String(text || '').trim();
     if (!text) return { empty: true };
@@ -184,18 +164,14 @@
     return Buffer.from(bytes).toString('base64');
   }
 
-  /** `SHA256:…` of a public key blob, as ssh-keygen prints it. */
+  /** As ssh-keygen prints it. */
   function fingerprintOf(blob, subtle) {
     return subtle.digest('SHA-256', base64ToBytes(blob)).then(function (d) {
       return 'SHA256:' + bytesToBase64(new Uint8Array(d)).replace(/=+$/, '');
     });
   }
 
-  /**
-   * What a fingerprint may do with this client's backup: `yes` opens it,
-   * `login` logs in but cannot open it, `server` is the server's own key,
-   * `no` is not accepted.
-   */
+  /** `yes` opens the backup, `login` logs in but cannot open it, `server` is the server's own key, `no`. */
   function keyVerdict(fingerprint, keys) {
     var hit = (keys || []).filter(function (k) {
       return k.fingerprint === fingerprint;
@@ -212,8 +188,6 @@
       return k.role !== 'server' && k.role !== 'access';
     });
   }
-
-  // ── Steps ─────────────────────────────────────────────────────────────
 
   /** Why Next is off on this step, or '' when it may go on. */
   function blocker(step, state, auto, data) {
@@ -247,7 +221,6 @@
     return list[j];
   }
 
-  /** Every text the page fills in. */
   function fills(state, auto, data) {
     var r = reach(state, auto);
     return {
@@ -274,8 +247,6 @@
         return neg ? !hit : hit;
       });
   }
-
-  // ── DOM ───────────────────────────────────────────────────────────────
 
   function mount(el, doc, win) {
     var dataEl = doc.getElementById('neo-wizard-data');
@@ -424,7 +395,6 @@
       } else if (t.hasAttribute('data-neo-wiz-goto')) {
         state.step = t.getAttribute('data-neo-wiz-goto');
       } else {
-        // data-neo-wiz-set="where=computer"
         var kv = t.getAttribute('data-neo-wiz-set').split('=');
         state[kv[0]] = kv[1];
       }
@@ -433,7 +403,6 @@
       if (top && top.scrollIntoView && t.hasAttribute('data-neo-wiz-next')) top.scrollIntoView({ block: 'nearest' });
     });
 
-    // The rescue form's host field follows the machine answer.
     var hostInput = el.querySelector('form [name="host"]');
     if (hostInput && state.host && !hostInput.value) hostInput.value = rootHost(state.host);
 

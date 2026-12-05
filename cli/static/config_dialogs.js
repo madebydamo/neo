@@ -1,7 +1,4 @@
-// config_dialogs.js
-// Dialogs on the config page that are not tied to one pane: settings.toml download and
-// upload, the changes modal from the action bar, live unit logs, the option helper
-// form. Runs after their markup is parsed.
+// Config page dialogs outside the panes: settings.toml download/upload, changes modal, unit logs, option helper.
 
 (function () {
   function showFailure(msg) {
@@ -9,11 +6,7 @@
     if (status) status.innerHTML = '<div class="alert alert-error text-sm">' + msg + '</div>';
   }
 
-  /**
-   * Download working-tree settings.toml without navigating this document.
-   * A plain <a href="/settings/download"> would replace the page when this UI
-   * is embedded in the navigator iframe (or when the attachment is blocked).
-   */
+  // A plain <a href="/settings/download"> would replace the page inside the navigator iframe.
   function downloadSettingsToml() {
     fetch('/settings/download')
       .then(function (res) {
@@ -40,10 +33,6 @@
       });
   }
 
-  /**
-   * Replace working-tree settings.toml from a file input (Settings tab).
-   * @param {HTMLInputElement} input
-   */
   function confirmUpload(input) {
     var file = input.files && input.files[0];
     input.value = '';
@@ -87,7 +76,6 @@
       });
   }
 
-  // The settings.toml card is swapped in with the Settings tab: delegate.
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('[data-neo-settings-download]')) downloadSettingsToml();
   });
@@ -95,9 +83,6 @@
     if (e.target.matches && e.target.matches('input[data-neo-settings-upload]')) confirmUpload(e.target);
   });
 
-  // Action bar (pushed over the WS): [data-neo-changes-open="<url>"] opens the
-  // changes modal titled data-neo-changes-title (plus data-neo-changes-time, faint)
-  // and loads the URL into it.
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-neo-changes-open]');
     if (!b || !document.getElementById('changes-modal')) return;
@@ -105,8 +90,6 @@
     htmx.ajax('GET', b.getAttribute('data-neo-changes-open'), { target: '#changes-body', swap: 'innerHTML' });
   });
 
-  // Live unit logs (SSE from /sse/logs/<unit>). The output panel is the same
-  // logPane activation and update use, including Latest when follow is paused.
   var currentLogSource = null;
   var unitLogsPane = null;
 
@@ -163,13 +146,11 @@
   if (ld) {
     ld.addEventListener('close', stopUnitLogs);
   }
-  // Unit controls (swapped in and pushed over the WS): [data-neo-unit-logs="<unit>"].
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-neo-unit-logs]');
     if (b) openUnitLogs(b.getAttribute('data-neo-unit-logs'));
   });
 
-  // Option helper form dialog (password/hash generators etc.)
   var helperDialogOnApply = null;
   window.openHelperDialog = function (helper, onApply) {
     var dlg = document.getElementById('helper-dialog');

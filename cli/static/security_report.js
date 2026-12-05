@@ -12,11 +12,7 @@
 
   var POLL_MS = 10000;
 
-  /**
-   * What the header shows after a poll of /status: 'busy' while a check runs or
-   * is requested, then 'done' when it produced a new report (`shownFinished`
-   * is the finished_at the page was rendered with), else 'idle'.
-   */
+  /** 'busy' while a check runs, 'done' when it made a report newer than `shownFinished` (the page's), else 'idle'. */
   function stateAfter(st, shownFinished) {
     if (st.running || st.requested) return 'busy';
     return String(st.finished_at) !== String(shownFinished) ? 'done' : 'idle';
@@ -38,8 +34,7 @@
     });
   }
 
-  // A finished check offers a reload instead of reloading itself, so an open
-  // chat is not cut off.
+  // A finished check offers a reload instead of reloading itself, so an open chat is not cut off.
   var polling = null;
   function poll() {
     if (polling) return;
@@ -63,7 +58,6 @@
 
   var post = NeoUtil.postJson;
 
-  /** Accept / undo / review again, then reload on this finding. */
   function decide(id, action, reason) {
     return post('/findings/' + id + '/' + action, action === 'accept' ? { reason: reason || '' } : {}).then(
       function (r) {
@@ -95,7 +89,6 @@
       });
   }
 
-  /** `@` chips and links point at #f-<id>: open that finding. */
   function openFinding() {
     var doc = win.document;
     var hash = win.location.hash;

@@ -1,8 +1,4 @@
-// agent_chat_status.js — where a turn of the assistant chat stands
-// (agent_chat.js): phase, the status line (elapsed time, current tool), the
-// drawer buttons, the header indicator, what survives a reload, and polling
-// GET /agent/run/<id> for a turn this page does not stream. Adds its functions
-// to the drawer namespace (agent_chat_log.js).
+// Chat turn status: phase, status line, header indicator, persistence, and polling a turn this page does not stream.
 (function (root) {
   'use strict';
 
@@ -14,8 +10,6 @@
 
   var STORE_RUN = 'neo-agent-run';
   var STORE_UNREAD = 'neo-agent-unread';
-
-  // ---- status: buttons, status line, header indicator -------------------------
 
   function paintControls() {
     var on = busy();
@@ -55,7 +49,6 @@
     }
   }
 
-  /** The header Assistant button: working ring, approval color, unread dot. */
   function paintHeader() {
     var st = core.headerState(state.phase, state.unread);
     document.querySelectorAll('[data-neo-agent-launch]').forEach(function (b) {
@@ -65,7 +58,6 @@
     });
   }
 
-  /** Remember the running turn / the unread reply across reloads. */
   function persist() {
     var p = core.persistedState(state);
     A.storeSet(STORE_RUN, p.run);
@@ -95,14 +87,11 @@
     if (wantPoll() && !state.poll) schedulePoll(state.mode === 'poll' ? 0 : 5000);
   }
 
-  /** The current activity ("Running a command") without repainting the rest. */
   function setActivity(text) {
     if (state.activity === text) return;
     state.activity = text;
     paintStatus();
   }
-
-  // ---- polling a run (after a reload, a broken stream, or while waiting) -----
 
   function wantPoll() {
     return !!state.run && (state.mode === 'poll' || state.phase === 'waiting');
@@ -159,7 +148,6 @@
       });
   }
 
-  /** "Still working…" row of a turn this page does not stream. */
   function showLiveRow() {
     if (state.liveRow && state.liveRow.isConnected) return;
     state.liveRow = A.spinnerNote('Still working on the reply. It shows up here when it is done.');

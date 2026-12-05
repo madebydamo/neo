@@ -1,6 +1,4 @@
-// agent_chat_turn.js — one turn of the assistant chat as a timeline (text
-// segments, collapsible tool calls) for agent_chat.js. Adds `Turn` to the
-// drawer namespace (agent_chat_log.js).
+// One chat turn as a timeline; adds `Turn` to the drawer namespace `A`.
 (function (root) {
   'use strict';
 
@@ -10,12 +8,7 @@
   var toolLabel = core.toolLabel;
   var toolDetail = core.toolDetail;
 
-  /**
-   * One turn as a timeline: text segments, tool groups and approval cards are
-   * appended in the order their events arrive. Consecutive tool calls share a
-   * collapsible group; a finished call marks the earliest running call with the
-   * same name (calls can run in parallel and finish in any order).
-   */
+  /** A finished call marks the earliest running call of that name: parallel calls finish in any order. */
   function Turn(log) {
     this.log = log;
     this.seg = null; // last appended element of this turn
@@ -68,7 +61,6 @@
     }
   };
 
-  /** Summary row of one tool call: icon, plain label, duration. */
   function paintLine(line) {
     var s = line.sum;
     s.textContent = '';
@@ -82,7 +74,7 @@
     if (line.el.open) paintDetail(line, d);
   }
 
-  /** Expanded body: tool name, pretty input, output (filled lazily on open). */
+  /** Filled lazily on open. */
   function paintDetail(line, d) {
     d = d || toolDetail(line);
     var body = line.body;
@@ -97,7 +89,6 @@
     });
   }
 
-  /** A collapsible tool call inside group `g`. */
   function toolLine(g, data) {
     var sum = h('summary');
     var body = h('div', { class: 'neo-agent-tool-body' });
@@ -152,7 +143,6 @@
     this.summarize(g, false);
   };
 
-  /** Tool calls of this turn still running. */
   Turn.prototype.running = function () {
     return this.lines.filter(function (l) { return l.status === 'running'; });
   };
@@ -165,8 +155,7 @@
       paintLine(l);
     });
     this.groups.forEach(function (g) { self.summarize(g, false); });
-    // The final answer arrives in full with assistant.completed; it is the
-    // streamed text when there was any.
+    // assistant.completed repeats the streamed text in full.
     if (!this.texts.length && finalText && finalText.trim()) this.text(finalText);
     var chain = Promise.resolve();
     this.texts.forEach(function (t) {

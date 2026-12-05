@@ -1,6 +1,4 @@
-// agent_chat_core.js — the assistant chat's logic without DOM access: SSE parsing,
-// @ references, tool rows, time and run formatting, approval answers and the
-// drawer state that survives a reload. Tested by agent_chat.test.js.
+// Assistant chat logic without DOM access (SSE, @ references, tool rows, formatting, approvals, saved state).
 (function (root) {
   'use strict';
 
@@ -58,10 +56,7 @@
     return 'Working (' + n.replace(/^mcp_[a-z]+_/, '') + ')';
   }
 
-  // ---- @ references -------------------------------------------------------
-  // Same token rules as web/chat/refs.rs parse_refs: `@` after the start, a space,
-  // an opening bracket or quote; token chars [A-Za-z0-9_.:-]; trailing . : -
-  // are punctuation, not part of the token.
+  // @ tokens: same rules as web/chat/refs.rs parse_refs (trailing . : - are punctuation).
 
   var TOKEN_CHAR = /[A-Za-z0-9_.:\-]/;
   var BEFORE_AT = /[\s([{"']/;
@@ -80,7 +75,7 @@
     return { start: at, query: text.slice(i, caret) };
   }
 
-  /** Text split into [{ text } | { ref }] segments for chips in a bubble. */
+  /** [{ text } | { ref }] segments. */
   function splitRefs(text) {
     var out = [];
     var buf = '';
@@ -115,12 +110,7 @@
     return /[a-z0-9]/.test(p) && /[A-Z]/.test(c);
   }
 
-  /**
-   * Fuzzy score of `query` against `text` (higher is better), or -1 when the
-   * query is not a subsequence. Rewards matches at word starts (also camelCase
-   * and after . : -), consecutive runs and a match at the very start; gaps
-   * cost a little. "nxtc" matches "nextcloud".
-   */
+  /** Higher is better, -1 when `query` is not a subsequence; word starts and runs score, gaps cost. */
   function fuzzyScore(query, text) {
     var q = String(query || '').toLowerCase();
     var raw = String(text || '');
@@ -163,12 +153,7 @@
     return best;
   }
 
-  /**
-   * Best `limit` candidates for `query`. Empty query: installed services and
-   * guides in server order. Settings rank below apps and guides unless the
-   * query names one (contains a dot); installed beats not installed and
-   * plumbing (advanced) comes last.
-   */
+  /** Settings rank below apps and guides unless the query has a dot; empty query: installed apps and guides. */
   function rankRefs(items, query, limit) {
     limit = limit || 8;
     var q = String(query || '');
@@ -197,7 +182,6 @@
     });
   }
 
-  /** Text after inserting `@token ` for the query at `start..caret`. */
   function insertRef(text, start, caret, token) {
     var after = text.slice(caret);
     var rest = after.replace(/^[A-Za-z0-9_.:\-]*/, '');
@@ -205,8 +189,6 @@
     var head = text.slice(0, start) + '@' + token + gap;
     return { text: head + rest, caret: head.length };
   }
-
-  // ---- tool call details ----------------------------------------------------
 
   var MAX_DETAIL = 6000;
 
@@ -217,7 +199,6 @@
     return s.slice(0, max) + '\n… (' + (s.length - max) + ' more characters)';
   }
 
-  /** Pretty JSON for arguments / results; JSON text is parsed first. */
   function prettyValue(v, max) {
     if (v == null || v === '') return '';
     if (typeof v === 'string') {
@@ -277,10 +258,7 @@
 
   var STATUS_TEXT = { running: 'Running', done: 'Done', error: 'Failed', stopped: 'Stopped' };
 
-  /**
-   * What the expanded tool call shows: status line + sections (label, text).
-   * `line`: { name, args, preview, status, started, ended, result }.
-   */
+  /** `line`: { name, args, preview, status, started, ended, result } → { meta, duration, sections }. */
   function toolDetail(line) {
     var meta = [STATUS_TEXT[line.status] || 'Done'];
     var dur = line.started != null && line.ended != null ? formatDuration(line.ended - line.started) : '';
@@ -301,8 +279,6 @@
     return { status: line.status || 'done', meta: meta.join(' · '), duration: dur, sections: sections };
   }
 
-  // ---- chat status, history list ---------------------------------------------
-
   /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", else a date. */
   function relativeTime(tsSec, nowMs) {
     if (!tsSec) return '';
@@ -321,17 +297,13 @@
     return out;
   }
 
-  /** Approval card countdown: "Expires in 4:05", or "Expired". */
   function countdownText(remainingSec) {
     if (remainingSec == null || !isFinite(remainingSec)) return '';
     if (remainingSec <= 0) return 'Expired';
     return 'Expires in ' + clockText(Math.ceil(remainingSec));
   }
 
-  /**
-   * The status line under the chat while a turn runs.
-   * `s`: { phase: connecting|working|waiting|stopping, elapsed (s), activity, background }.
-   */
+  /** `s`: { phase: connecting|working|waiting|stopping, elapsed (s), activity, background }. */
   function statusLine(s) {
     var clock = clockText(s.elapsed || 0);
     switch (s.phase) {
@@ -349,10 +321,7 @@
     }
   }
 
-  /**
-   * Past chats as list sections, newest first in each. From a page with its
-   * own context (an app, a guide), that page's chats come first.
-   */
+  /** Newest first; on a page with its own context (an app, a guide) that page's chats come first. */
   function groupSessions(items, context) {
     var sorted = (items || []).slice().sort(function (a, b) {
       return (b.last_active || 0) - (a.last_active || 0);
@@ -403,8 +372,6 @@
     };
   }
 
-  // ---- drawer state (status, header, persistence) ---------------------------
-
   var HEADER_LABEL = {
     working: 'Assistant is working…',
     waiting: 'The assistant is waiting for your approval',
@@ -436,12 +403,9 @@
     };
   }
 
-  /** Phase of a polled turn that is not done. */
   function polledPhase(anyOpen, status) {
     return anyOpen || status === 'waiting_for_approval' ? 'waiting' : 'working';
   }
-
-  // ---- approvals ---------------------------------------------------------------
 
   var APPROVAL_LABELS = { once: 'Allow once', session: 'Allow for this chat', always: 'Always allow', deny: 'Deny' };
 
@@ -458,10 +422,7 @@
     return answer;
   }
 
-  /**
-   * What an answer did, from the /agent/approve reply `j` ({ok} or the error
-   * JSON): { end: true, text, cls } ends the card, { end: false, … } keeps it open.
-   */
+  /** From the /agent/approve reply: { end: true, text, cls } ends the card, { end: false, … } keeps it open. */
   function approvalResult(j, choice) {
     if (j.ok) {
       return choice === 'deny'
@@ -477,11 +438,8 @@
     return !!(a.open && !a.sending && a.id && pendingIds.indexOf(a.id) < 0);
   }
 
-  // ---- tool rows -----------------------------------------------------------------
-
   var TOOL_STATUS_ICON = { running: '…', done: '✓', error: '✗', stopped: '–' };
 
-  /** Collapsed header of a finished tool group ("✓ Used 2 tools"). */
   function toolGroupSummary(lines) {
     var failed = lines.filter(function (l) { return l.status === 'error'; }).length;
     return (failed ? '⚠ ' : '✓ ') + 'Used ' + lines.length + (lines.length === 1 ? ' tool' : ' tools') +
@@ -510,9 +468,6 @@
     });
   }
 
-  // ---- past chats ------------------------------------------------------------------
-
-  /** Second line and fallback icon of a past chat in the list. */
   function historyMeta(s, nowMs) {
     var bits = [s.label, relativeTime(s.last_active, nowMs)];
     if (s.message_count) bits.push(s.message_count + (s.message_count === 1 ? ' message' : ' messages'));
@@ -523,7 +478,6 @@
   var KIND_LABEL = { service: 'App', option: 'Setting', guide: 'Guide', privacy: 'Privacy', finding: 'Finding' };
   var KIND_ICON = { option: '⚙', guide: '☰', privacy: '◎', finding: '!' };
 
-  /** Fallback icon of a reference or chat kind. */
   function kindIcon(kind) {
     return Object.prototype.hasOwnProperty.call(KIND_ICON, kind) ? KIND_ICON[kind] : '▣';
   }

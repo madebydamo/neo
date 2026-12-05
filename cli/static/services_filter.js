@@ -1,11 +1,4 @@
-// services_filter.js
-// Pure matching predicate for the Services tab (search + status/category/plugin
-// source filters). No DOM access, so it is shared as-is between the live UI
-// (services_grid.js) and its Node unit tests via require().
-//
-// A "card" is the plain-data shape read off a `[data-svc]` element's dataset;
-// `cardFromDataset` adapts a DOMStringMap (or any {enabled,cat,pluginIds,search}
-// object) into it.
+// Services tab matching without DOM access (services_grid.js, tests).
 (function (root) {
   'use strict';
 
@@ -32,7 +25,6 @@
     return NeoUtil.matchesWords(filters.q, card.search);
   }
 
-  /** Adapt a `[data-svc]` element's `dataset` (or a plain lookalike) into a card. */
   function cardFromDataset(dataset) {
     dataset = dataset || {};
     return {

@@ -1,10 +1,4 @@
-// access_map.js
-// Draws the lines of the access map (access.html.hbs, [data-neo-map]):
-// where from → doors → app groups. Nodes are [data-neo-node="<id>"], lines are
-// declared as [data-neo-edge] (data-from, data-to, data-tone, data-dashed) by
-// routes/access_map.rs. Lines are only drawn where the columns stand side by
-// side; on a phone the nodes say in words where they are reached from.
-// Hovering a node highlights every path through it.
+// Draws the access map's [data-neo-edge] lines (routes/access_map.rs) where the columns stand side by side.
 (function (root) {
   'use strict';
 
@@ -24,7 +18,6 @@
     return n <= 1 ? rect.top + rect.height / 2 : top + (span * i) / (n - 1);
   }
 
-  /** Horizontal S-curve from (x1, y1) to (x2, y2). */
   function curve(x1, y1, x2, y2) {
     var dx = Math.max(24, (x2 - x1) * 0.5);
     return 'M' + x1 + ' ' + y1 + ' C' + (x1 + dx) + ' ' + y1 + ' ' + (x2 - dx) + ' ' + y2 + ' ' + x2 + ' ' + y2;
@@ -117,7 +110,6 @@
       p._neoEdge = e;
       svg.appendChild(p);
     });
-    // End dots where a line meets a node.
     drawn.forEach(function (e) {
       var b = rects[e.to];
       var c = document.createElementNS(SVG_NS, 'circle');
@@ -131,7 +123,6 @@
     });
   }
 
-  // Selected box: the same look in every column.
   var SELECTED = ['border-base-content!', 'ring-2', 'ring-base-content/15'];
   var PIN_KEY = 'neo.accessPin';
 
@@ -139,7 +130,6 @@
     return root.NeoUtil ? root.NeoUtil.store('session') : null;
   }
 
-  /** Select `id` (null: none), show its paths, remember it, tell the page. */
   function pin(map, id) {
     var prev = map._neoPinned || null;
     map._neoPinned = id || null;
@@ -182,8 +172,7 @@
     });
   }
 
-  /** Read the edges, draw, and redraw when the map changes size.
-   *  `fallback`: box to select when none was selected before (phone: Internet). */
+  /** `fallback`: box to select when none was selected before (phone: Internet). */
   function mount(map, fallback) {
     if (!map || map._neoMounted) return;
     map._neoMounted = true;

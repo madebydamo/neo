@@ -1,16 +1,10 @@
-// agent_chat_refs.js — the `@` reference popup of the assistant chat input.
 (function (root) {
   'use strict';
 
   var core = root.NeoAgentCore;
   var h = root.NeoUtil.h;
 
-  /**
-   * The `@` popup on the chat input: opens while an `@query` is typed, filters
-   * fuzzily, ↑/↓ choose, Enter/Tab insert, Esc closes, click inserts.
-   * `loadRefs()` returns a promise of the candidates; `key(e)` returns true when it
-   * handled the key.
-   */
+  /** The `@` popup of the chat input; `key(e)` returns true when it handled the key. */
   function picker(input, pop, loadRefs) {
     var st = { open: false, q: null, list: [], sel: 0, seq: 0 };
     if (!pop) return { key: function () { return false; }, close: function () {} };

@@ -1,9 +1,4 @@
-// access_filter.js
-// Quick filters of the Access page (access.html.hbs, x-data="accessFilter()").
-// Rows carry their tags in data-neo-tags (computed in routes/access.rs and
-// routes/access_ports.rs). Apps that do not match are hidden; the port diagram
-// dims them instead, so its lines keep their places. The choice survives the
-// re-render after every toggle (sessionStorage).
+// Access page quick filters over data-neo-tags; the port diagram dims instead of hiding so its lines keep their places.
 (function (root) {
   'use strict';
 
@@ -21,7 +16,7 @@
     return !origin || hasToken(from, origin);
   }
 
-  /** Show, hide or dim every tagged element under `el`; returns matches per section. */
+  /** Returns matches per section. */
   function applyFilter(el, filter) {
     var found = {};
     el.querySelectorAll('[data-neo-tags]').forEach(function (row) {
@@ -42,7 +37,6 @@
 
   var STORE_KEY = 'neo.accessFilter';
 
-  /** Alpine component on #access-page. */
   function accessFilter() {
     var session = root.NeoUtil ? root.NeoUtil.store('session') : null;
     return {

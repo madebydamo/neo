@@ -1,16 +1,5 @@
-// resources_panel.js — system resources widget on the services overview
-// (compact CPU/RAM/disk strip that expands into a btop-inspired detail view:
-// per-core CPU, memory incl. ZFS ARC as its own segment, swap, disks/pools,
-// network throughput, top processes).
-//
-// Pure formatting/sorting helpers (NeoResources) are unit tested directly
-// (resources_panel.test.js, `just test-widgets`); resourcesPanel() is the
-// Alpine component (partials/resources_panel.html.hbs) that polls
-// GET /resources/snapshot and wires those helpers into the DOM.
-//
-// Polling: ~2s while the detail view is expanded, ~5s for the compact strip
-// alone, paused entirely while document.hidden or once the element leaves
-// the DOM (mirrors service_status.js / versioning.js's poll patterns).
+// System resources widget on the services overview: formatting helpers (NeoResources) and the
+// Alpine component resourcesPanel() polling GET /resources/snapshot.
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -33,13 +22,10 @@
       i++;
     }
     var digits = i === 0 ? 0 : n < 10 ? 1 : 0;
-    // Drop a trailing ".0" (e.g. "3.0 MB" -> "3 MB") without losing real
-    // fractional precision (e.g. "1.5 KB" stays as-is).
     var out = n.toFixed(digits).replace(/\.0$/, '');
     return out + ' ' + UNITS[i];
   }
 
-  /** Bytes/sec -> "1.2 MB/s". */
   function formatRate(bytesPerSec) {
     return formatBytes(bytesPerSec) + '/s';
   }
@@ -57,7 +43,6 @@
     return m + 'm';
   }
 
-  /** Usage percent -> daisyUI tone suffix ('success' | 'warning' | 'error'). */
   function pctTone(pct) {
     pct = Number(pct) || 0;
     if (pct >= 90) return 'error';
@@ -80,7 +65,6 @@
     return list;
   }
 
-  /** Percent used, guarding against a zero/missing total. */
   function usedPct(used, total) {
     total = Number(total) || 0;
     if (total <= 0) return 0;
@@ -143,8 +127,6 @@
           });
       },
 
-      // ---- view helpers (template calls these; kept here so the .hbs stays declarative) ----
-
       cpuPct: function () {
         return this.snap ? this.snap.cpu.overall_pct : 0;
       },
@@ -166,7 +148,6 @@
       rootDiskPct: function () {
         return this.diskPct(this.rootDisk());
       },
-      /** Share (%) of total memory for one segment of the used/cache/arc/free bar. */
       memShare: function (bytes) {
         if (!this.snap) return 0;
         return usedPct(bytes || 0, this.snap.mem.total_bytes);

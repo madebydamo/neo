@@ -1,18 +1,5 @@
-// agent_chat.js — the assistant chat drawer (Hermes via /agent/*).
-//
-// NeoAgent.open(context, { title, starter }) opens the drawer for a context
-// ("general", "service:<name>", "guide:<id>"), resumes that chat and, for a
-// new chat with a starter, sends it. Turns stream Hermes' session SSE events
-// (assistant.delta, tool.*, approval.request, assistant.completed, …).
-// Assistant replies are rendered server-side (/agent/render, same Markdown and
-// neo links as guides); /proposals/<id> links in a reply become the proposal
-// card (Save / Save & apply / Reject).
-//
-// This file sends turns, opens chats and wires the drawer. The rest lives in
-// the drawer namespace NeoAgentChat, loaded before it: agent_chat_log.js
-// (state, message log, view), agent_chat_turn.js (a turn's timeline),
-// agent_chat_approvals.js (approval cards), agent_chat_status.js (phase,
-// status line, header, reload, polling), agent_chat_history.js (past chats).
+// Assistant chat drawer: sends turns, opens chats, wires the drawer; NeoAgent.open(context, { title, starter })
+// is its entry point. The rest lives in NeoAgentChat (agent_chat_log.js and friends, loaded before it).
 (function (root) {
   'use strict';
 
@@ -85,7 +72,6 @@
         case 'run.failed':
         case 'run.cancelled':
         case 'run.interrupted':
-          // The turn transcript carries each tool call's output.
           if (Array.isArray(d.messages)) core.matchToolResults(turn.lines, toolCallsFromMessages(d.messages));
           outcome = ev.event.slice(4);
           if (d.error) failure = typeof d.error === 'string' ? d.error : d.error.message || null;
@@ -135,8 +121,7 @@
       .then(function () {
         if (waiting) waiting.remove();
         if (!outcome && state.run) {
-          // The stream ended before the turn did (connection lost, neo-web
-          // restarted): the turn goes on in Hermes, so follow it by polling.
+          // The stream ended before the turn did (neo-web restart): it goes on in Hermes, so poll it.
           state.mode = 'poll';
           A.showLiveRow();
           A.setPhase(state.phase === 'stopping' ? 'stopping' : 'working');
@@ -157,9 +142,6 @@
       });
   }
 
-  // ---- chats: new, reopen ------------------------------------------------------
-
-  /** Earlier messages of a chat (from /agent/open) into the log. */
   function replay(msgs) {
     var log = A.el('neo-agent-log');
     var chain = Promise.resolve();
@@ -176,7 +158,6 @@
     return chain;
   }
 
-  /** A new chat for `context`: only an id until the first message is sent. */
   function startNew(context, opts) {
     opts = opts || {};
     ++state.seq;
@@ -198,13 +179,11 @@
     });
   }
 
-  /** Reopen a chat: its latest messages, plus the live turn when one runs. */
   function loadChat(id, opts) {
     opts = opts || {};
     ++state.seq;
     state.session = id;
-    // Not "loaded" until the messages are in: a poll meanwhile must not put
-    // approval cards above the history (they are added below once it is).
+    // Not "loaded" until the messages are in: a poll meanwhile must not put approval cards above them.
     state.loaded = false;
     if (!opts.keepView) A.showView('chat');
     if (opts.title) A.setTitle(opts.title);
@@ -230,10 +209,7 @@
     });
   }
 
-  /**
-   * Clear the log and POST /agent/open; onOpen(reply) runs unless another
-   * chat was opened meanwhile (state.seq), errors replace the loading note.
-   */
+  /** POST /agent/open; onOpen(reply) runs unless another chat was opened meanwhile (state.seq). */
   function openSession(body, waiting, onOpen) {
     var seq = state.seq;
     A.clearLog();
@@ -251,13 +227,7 @@
       });
   }
 
-  // ---- drawer --------------------------------------------------------------
-
-  /**
-   * Open the drawer. A running turn (or a reply that came in while the drawer
-   * was closed) stays in front; otherwise every open starts a new chat for
-   * `context` (reusing an empty one), and past chats are one click away.
-   */
+  /** A running turn or an unread reply stays in front; otherwise every open starts a new chat (reusing an empty one). */
   function open(context, opts) {
     opts = opts || {};
     var drawer = A.el('neo-agent');
@@ -289,14 +259,12 @@
   }
 
   function close() {
-    // Only hides the drawer: a running turn keeps streaming.
     var drawer = A.el('neo-agent');
     if (drawer) drawer.classList.add('hidden');
     document.body.classList.remove('neo-agent-open');
     state.isOpen = false;
     A.paintHeader();
   }
-
 
   function stop() {
     if (!state.run || state.phase === 'stopping') return;
@@ -359,13 +327,11 @@
         form.requestSubmit();
       }
     });
-    // The drawer's own buttons: data-neo-agent-action="<NeoAgent method>".
     A.el('neo-agent').addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-neo-agent-action]');
       var fn = b && DRAWER_ACTIONS[b.getAttribute('data-neo-agent-action')];
       if (fn) fn();
     });
-    // Buttons anywhere (also in swapped content): data-neo-agent="<context>".
     document.body.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-neo-agent]');
       if (!b) return;
@@ -379,8 +345,7 @@
     restore();
   });
 
-  // A saved proposal changes settings.toml under an open settings form: reload
-  // that pane so a later form Save does not write the old values back.
+  // A saved proposal changes settings.toml under an open form: reload it so a later Save does not write old values back.
   document.addEventListener('htmx:afterSwap', function () {
     var pane = document.getElementById('options-pane');
     if (!pane || pane.getAttribute('data-is-core') === 'true') return;

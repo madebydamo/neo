@@ -1,9 +1,4 @@
-// Secret inputs on assistant proposal cards (templates/proposal_card.html.hbs).
-// - Show / Generate buttons next to each input ([data-neo-ask-toggle|generate]);
-//   Generate makes a random 24-character password in the browser.
-// - Save / Save & apply ([data-neo-ask-save]) send the inputs with htmx
-//   (hx-include); while one is empty the request is cancelled and the input
-//   flagged. The server checks again.
+// Secret inputs on assistant proposal cards: Show / Generate, and Save stays cancelled while one is empty.
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -14,7 +9,7 @@
 })(typeof window !== 'undefined' ? window : null, function () {
   var ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-  /** Random alphanumeric string; `fill(Uint32Array)` is crypto.getRandomValues. */
+  /** `fill(Uint32Array)` is crypto.getRandomValues. */
   function generate(length, fill) {
     var n = length || 24;
     var out = '';
@@ -30,7 +25,6 @@
     return out;
   }
 
-  /** Inputs (`{ value }`) still empty. */
   function missing(inputs) {
     return Array.prototype.filter.call(inputs, function (el) {
       return !String(el.value || '').trim();

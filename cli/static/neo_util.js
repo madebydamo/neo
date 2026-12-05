@@ -1,6 +1,4 @@
-// Small helpers shared by every page's scripts. Loaded first on both pages
-// (configuration, navigator), so it must not touch document.body at load time.
-// Also wires the generic markup hooks every page may use (wireHooks).
+// Helpers shared by every page's scripts. Loaded first, so it must not touch document.body at load time.
 (function (root, factory) {
   var api = factory();
   if (root) {
@@ -20,12 +18,7 @@
       .replace(/'/g, '&#39;');
   }
 
-  /**
-   * Show a transient alert in #toast-host (outside swapped content). Does nothing
-   * on a page without a host.
-   * @param {string} message
-   * @param {'success'|'error'|'info'|'warning'} [type]
-   */
+  /** Transient alert in #toast-host; type: 'success'|'error'|'info'|'warning'. */
   function toast(message, type) {
     var host = document.getElementById('toast-host');
     if (!host) return;
@@ -62,12 +55,7 @@
     }, 4000);
   }
 
-  /**
-   * Browser storage that never throws (private windows, blocked site data):
-   * reads fall back, writes are dropped.
-   * @param {'local'|'session'} kind
-   * @param {Window} [win]
-   */
+  /** 'local' | 'session' storage that never throws (private windows, blocked data): reads fall back, writes drop. */
   function store(kind, win) {
     function area() {
       return (win || window)[kind + 'Storage'];
@@ -112,10 +100,7 @@
     else fn();
   }
 
-  /**
-   * Mark a home-screen launch (iOS sets navigator.standalone; others use
-   * display-mode). Call it from a script at the end of the body.
-   */
+  /** Mark a home-screen launch; call it from a script at the end of the body. */
   function markStandalone() {
     try {
       var standalone =
@@ -129,12 +114,7 @@
     } catch (e) {}
   }
 
-  /**
-   * Reload the open option pane from the server. The leave guard in
-   * configuration.js asks once when the form holds unsaved edits, so callers
-   * do not confirm themselves.
-   * @returns {boolean} false when there is no pane to reload
-   */
+  /** False without a pane. Callers do not confirm: the leave guard in configuration.js asks about unsaved edits. */
   function reloadPane() {
     var pane = document.getElementById('options-pane');
     var url = pane && pane.dataset && pane.dataset.loadUrl;
@@ -143,10 +123,7 @@
     return true;
   }
 
-  /**
-   * Body of a fetch Response as JSON. Rejects with the server's `error` field, or
-   * `<fallback> (<status>).` for any other failure (a proxy's HTML error page, …).
-   */
+  /** Rejects with the server's `error` field, or `<fallback> (<status>).` for any other failure. */
   function readJson(res, fallback) {
     var generic = (fallback || 'Request failed') + ' (' + res.status + ').';
     return res.json().then(
@@ -190,11 +167,7 @@
     });
   }
 
-  /**
-   * Repeats run() every ms (a number or a function) while the tab is visible and
-   * alive() holds. kick() runs now and restarts the clock; schedule() only
-   * restarts it (and stops it while hidden); stop() stops it.
-   */
+  /** run() every ms (number or function) while the tab is visible and alive() holds; kick() runs now. */
   function poller(opts) {
     var win = opts.win || window;
     var timer = null;
@@ -224,11 +197,7 @@
     );
   }
 
-  /**
-   * Build an element. props: class, text, attrs {name: value}, on {event: fn}; any
-   * other key is set as a property (id, type, title, disabled, …). Empty children
-   * are skipped.
-   */
+  /** props: class, text, attrs {name: value}, on {event: fn}, else element properties; empty children skipped. */
   function h(tag, props, ...children) {
     var el = document.createElement(tag);
     Object.keys(props || {}).forEach(function (k) {
@@ -246,14 +215,9 @@
   }
 
   /**
-   * In-page replacement for window.confirm / alert / prompt: a modal <dialog> made
-   * of ordinary buttons, so browser-driving agents (which cannot reach the
-   * browser's own dialogs) can answer it too. A message whose first paragraph is
-   * followed by a blank line shows that paragraph as the title.
-   * opts: message, okLabel ('OK'), cancelLabel ('Cancel'), cancel (false: no
-   * Cancel button), danger (red OK button), input (string: show a text field
-   * with this value).
-   * Resolves true / false, or with input the text / null when cancelled.
+   * In-page window.confirm / alert / prompt that browser-driving agents can answer. A first paragraph
+   * followed by a blank line is the title. opts: message, okLabel, cancelLabel, cancel (false: no Cancel),
+   * danger, input (show a text field). Resolves true / false, or with input the text / null.
    */
   function dialog(opts) {
     opts = opts || {};
@@ -311,27 +275,19 @@
     });
   }
 
-  /** In-page confirm: resolves true on OK. opts as for dialog. */
   function confirm(message, opts) {
     return dialog(Object.assign({}, opts, { message: message }));
   }
 
-  /** In-page alert with a single OK button. */
   function alert(message, opts) {
     return dialog(Object.assign({}, opts, { message: message, cancel: false })).then(function () {});
   }
 
-  /** In-page prompt: resolves the entered text, or null when cancelled. */
   function prompt(message, value, opts) {
     return dialog(Object.assign({}, opts, { message: message, input: value == null ? '' : value }));
   }
 
-  /**
-   * Checks every htmx request passes before it is sent (unsaved-changes guard).
-   * fn(detail) gets htmx:confirm's detail (elt, target, verb, path) and returns
-   * true/undefined to let it through, false to drop it, or a Promise<boolean>
-   * (e.g. from NeoUtil.confirm). Guards run in order, before hx-confirm's question.
-   */
+  /** fn(htmx:confirm detail) → true/undefined passes, false drops, or a Promise<boolean>; runs before hx-confirm. */
   var requestGuards = [];
   function guardRequests(fn) {
     requestGuards.push(fn);
@@ -352,7 +308,6 @@
     return true;
   }
 
-  /** OK label for an hx-confirm dialog: the button's own short text or label. */
   function confirmLabel(elt) {
     if (!elt || !elt.getAttribute) return 'OK';
     var own = elt.getAttribute('data-neo-confirm-ok');
@@ -368,11 +323,7 @@
     return /cannot be undone|delete|erase|discard/i.test(question || '');
   }
 
-  /**
-   * htmx:confirm: run the request guards, then ask hx-confirm's question in an
-   * in-page dialog instead of window.confirm. issueRequest(true) sends the
-   * request without htmx asking again.
-   */
+  /** issueRequest(true) sends the request without htmx asking again. */
   function onHtmxConfirm(e) {
     var d = e.detail || {};
     var checks = requestGuards.map(function (g) {
@@ -394,21 +345,6 @@
     });
   }
 
-  /**
-   * Delegated handlers for markup hooks, on the document so swapped-in content
-   * works too:
-   * - [data-neo-reload]: click reloads the page.
-   * - [data-neo-scroll-to="<id>"]: click scrolls smoothly to that element
-   *   (in-page links that must not change the URL hash).
-   * - img[data-neo-icon-fallback]: a broken icon hides itself and shows its next
-   *   sibling (the placeholder glyph).
-   * - [data-neo-copy="<id>"]: click copies that element's text to the clipboard;
-   *   the button says "Copied" for a moment.
-   * - [data-neo-remove-closest="<selector>"]: click removes the closest ancestor
-   *   matching the selector (e.g. Cancel of an inline form).
-   * - hx-confirm: asked in an in-page dialog (onHtmxConfirm), never window.confirm;
-   *   the OK button reads data-neo-confirm-ok, else the button's text.
-   */
   function copyText(doc, button) {
     var src = doc.getElementById(button.getAttribute('data-neo-copy'));
     var clip = doc.defaultView.navigator && doc.defaultView.navigator.clipboard;
@@ -422,6 +358,15 @@
     });
   }
 
+  /**
+   * Delegated markup hooks (swapped-in content too):
+   * - [data-neo-reload]: click reloads the page.
+   * - [data-neo-scroll-to="<id>"]: smooth scroll without changing the URL hash.
+   * - img[data-neo-icon-fallback]: a broken icon hides and shows its next sibling.
+   * - [data-neo-copy="<id>"]: copies that element's text; the button says "Copied".
+   * - [data-neo-remove-closest="<selector>"]: removes the closest match (e.g. Cancel of an inline form).
+   * - hx-confirm: an in-page dialog (onHtmxConfirm); OK reads data-neo-confirm-ok, else the button's text.
+   */
   function wireHooks(doc) {
     doc.addEventListener('htmx:confirm', onHtmxConfirm);
     doc.addEventListener('click', function (e) {

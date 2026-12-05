@@ -1,14 +1,5 @@
-// services_grid.js
-// The Services tab's Alpine component (x-data="servicesGrid()"); matching rules live in
-// services_filter.js.
 
-/**
- * Alpine state for the Services tab: search + status / category / source filters.
- * Cards (`[data-svc]`) carry data-enabled / data-cat / data-plugin-ids / data-search.
- * Filters persist per browser tab (sessionStorage) so returning from a service keeps them.
- * Matching itself lives in services_filter.js (NeoServicesFilter), shared with its
- * Node unit tests, so the tab count badges reuse the exact same rules as the cards.
- */
+/** Services tab filters (kept per browser tab); matching lives in services_filter.js. */
 window.servicesGrid = function servicesGrid() {
   var STORE_KEY = 'neo.servicesFilters';
   var session = window.NeoUtil.store('session');
@@ -33,7 +24,7 @@ window.servicesGrid = function servicesGrid() {
         this.category = saved.category || 'all';
         this.plugin = saved.plugin || 'all';
       }
-      // Drop stale filters (category / plugin no longer present after a config change).
+      // Drop filters whose category / plugin is gone after a config change.
       var root = this.$root;
       var hasCard = function (pred) {
         return Array.prototype.some.call(cards, pred);
@@ -55,7 +46,6 @@ window.servicesGrid = function servicesGrid() {
       session.setJson(STORE_KEY, { q: this.q, status: this.status, category: this.category, plugin: this.plugin });
     },
 
-    /** "/" focuses search (unless typing in another field). */
     onKey(e) {
       if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
       var t = e.target;
@@ -66,15 +56,10 @@ window.servicesGrid = function servicesGrid() {
       if (this.$refs.search) this.$refs.search.focus();
     },
 
-    /**
-     * Match `el` against the current filters, with any of status/category/plugin
-     * replaced by `overrides`. Delegates to NeoServicesFilter (services_filter.js)
-     * so cards, category/source availability and the tab count badges all agree.
-     */
+    /** The current filters, with any of status/category/plugin replaced by `overrides`. */
     matches(el, overrides) {
       overrides = overrides || {};
-      // Read every filter up front so Alpine tracks all of them as dependencies,
-      // even the ones an override below discards.
+      // Read every filter up front so Alpine tracks them all, even the ones an override discards.
       var filters = {
         q: this.q,
         status: 'status' in overrides ? overrides.status : this.status,
@@ -87,7 +72,6 @@ window.servicesGrid = function servicesGrid() {
       );
     },
 
-    /** Cards that would be visible on tab `status`, given the other active filters. */
     tabCount(status) {
       var self = this;
       var cards = this.$root.querySelectorAll('[data-svc]');
@@ -98,7 +82,6 @@ window.servicesGrid = function servicesGrid() {
       return n;
     },
 
-    /** Category chip is offered when some card in it matches the other filters. */
     categoryAvailable(cat) {
       if (cat === this.category) return true;
       var self = this;
@@ -107,7 +90,6 @@ window.servicesGrid = function servicesGrid() {
       });
     },
 
-    /** Source option is offered when some card from it matches the other filters. */
     pluginAvailable(url) {
       if (url === this.plugin) return true;
       var self = this;
