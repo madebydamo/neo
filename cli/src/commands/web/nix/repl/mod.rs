@@ -76,13 +76,8 @@ impl ReplSpec {
             .is_ok_and(|s| s.contains(REBIND_MARKER))
     }
 
-    fn nix_store_cmd(&self) -> PathBuf {
-        let nix = Path::new(&self.nix_cmd);
-        if nix.is_absolute() {
-            nix.with_file_name("nix-store")
-        } else {
-            PathBuf::from("nix-store")
-        }
+    fn nix_store_cmd(&self) -> String {
+        crate::utils::bins::nix_store(&self.nix_cmd)
     }
 }
 

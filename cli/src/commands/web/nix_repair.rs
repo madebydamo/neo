@@ -64,7 +64,7 @@ async fn run_store_verify_repair(config: Arc<AppConfig>, id: String) {
     // sudo -n, not --no-ask-password (a systemctl flag). No --check-contents: a full
     // rehash is very slow, and existence + repair covers missing store paths.
     let mut child = match proc::sudo()
-        .args([&bins::nix_store(), "--verify", "--repair"])
+        .args([&bins::nix_store(&bins::nix()), "--verify", "--repair"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

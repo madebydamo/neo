@@ -9,6 +9,7 @@ use tokio::process::Command as AsyncCommand;
 use tokio::sync::Mutex as AsyncMutex;
 
 use super::super::util::{service_name_ok, unit_name_valid};
+use crate::utils::bins;
 
 /// Type / RemainAfterExit / Result / ExecMainExitTimestampMonotonic tell a finished
 /// setup or oneshot job ("done") apart from a stopped daemon.
@@ -270,7 +271,7 @@ pub async fn query_unit_states(units: &[String]) -> HashMap<String, UnitStatus> 
     if units.is_empty() {
         return HashMap::new();
     }
-    let mut cmd = AsyncCommand::new(crate::utils::bins::systemctl());
+    let mut cmd = AsyncCommand::new(bins::systemctl());
     cmd.arg("show")
         .arg("--no-pager")
         .arg(format!("--property={SHOW_PROPERTIES}"))

@@ -318,7 +318,7 @@ fn web_port() -> String {
 }
 
 fn tunnel_down() -> bool {
-    std::process::Command::new("systemctl")
+    std::process::Command::new(crate::utils::bins::systemctl())
         .args(["is-active", "--quiet", "backup-store-tunnel"])
         .status()
         .is_ok_and(|s| !s.success())

@@ -63,7 +63,7 @@ fn request_file() -> String {
 
 /// The scan unit is running (a oneshot is `activating` while it works).
 fn scan_running() -> bool {
-    std::process::Command::new("systemctl")
+    std::process::Command::new(crate::utils::bins::systemctl())
         .args(["is-active", "neo-security-scan.service"])
         .output()
         .is_ok_and(|o| {
