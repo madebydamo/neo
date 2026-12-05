@@ -52,13 +52,7 @@
       };
     };
     lines = lib.splitString "\n" r.streamMap;
-    expectTrue = name: cond:
-      if cond
-      then ""
-      else ''
-        echo "FAIL ${name}" >&2
-        fail=1
-      '';
+    inherit (import ../../output/_check.nix {inherit lib;}) expectTrue;
     body = lib.concatStrings [
       (expectTrue "no-regex" (!lib.any (l: lib.hasPrefix "~" l) lines))
       (expectTrue "tunnel-wildcard" (lib.elem "*.dev1.example.com ${at "dev1"};" lines))
