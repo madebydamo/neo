@@ -10,15 +10,8 @@
     cfg = config.neo.services.hermes;
     supervise = cfg.enabled && cfg.superviseUpdates;
     hermesPkg = config.services.hermes-agent.package;
-    updaterPaths = lib.neo.mkUpdaterPaths config.neo.core.volumes.appdata;
-    updaterStateDir = updaterPaths.stateDir;
     dockerManifest = "${config.neo.services.docker-updater.appdata}/last.json";
     systemManifest = "${config.neo.services.system-updater.appdata}/last.json";
-
-    telegramHomeChannel =
-      if cfg.telegramAllowedUserId == []
-      then null
-      else toString (builtins.head cfg.telegramAllowedUserId);
 
     superviseEnv = lib.filterAttrs (_: v: v != null && v != "") {
       HOME = cfg.stateDir;
@@ -26,7 +19,7 @@
       # Same as the gateway (default.nix): users > 0; group chats < 0 and telegramGroups.
       TELEGRAM_ALLOWED_USERS = config.services.hermes-agent.environment.TELEGRAM_ALLOWED_USERS or null;
       TELEGRAM_GROUP_ALLOWED_CHATS = config.services.hermes-agent.environment.TELEGRAM_GROUP_ALLOWED_CHATS or null;
-      TELEGRAM_HOME_CHANNEL = telegramHomeChannel;
+      TELEGRAM_HOME_CHANNEL = config.services.hermes-agent.environment.TELEGRAM_HOME_CHANNEL or null;
     };
 
     # Secret half: rendered at activation, read through EnvironmentFile=.
@@ -129,81 +122,72 @@
 
     # Restart covers transient gateway/model failures after switch (and ExecStart
     # overlays that only replace the supervise binary). StartLimitBurst bounds it.
-    superviseServiceConfig = execStart: {
-      Type = "oneshot";
-      User = "hermes";
-      Group = "hermes";
-      WorkingDirectory = "${cfg.stateDir}/workspace";
-      TimeoutStartSec = "15min";
-      Restart = "on-failure";
-      RestartSec = "20";
-      ExecStart = execStart;
-      EnvironmentFile = superviseEnvFile;
+    superviseUnit = {
+      description,
+      updater,
+      kind,
+      extraPath ? [],
+    }: {
+      inherit description;
+      # hermes-agent: switch often restarts it; order + Wants so we do not race a dead gateway.
+      after = ["network-online.target" updater "hermes-agent.service"];
+      wants = ["network-online.target" "hermes-agent.service"];
+      path = [pkgs.jq pkgs.systemd pkgs.sudo] ++ extraPath ++ [hermesPkg];
+      environment = superviseEnv;
+      # [Unit] keys: systemd ignores StartLimitIntervalSec under [Service].
+      unitConfig = {
+        StartLimitBurst = 8;
+        StartLimitIntervalSec = 600;
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        User = "hermes";
+        Group = "hermes";
+        WorkingDirectory = "${cfg.stateDir}/workspace";
+        TimeoutStartSec = "15min";
+        Restart = "on-failure";
+        RestartSec = "20";
+        ExecStart = "${lib.getExe superviseScript} ${kind}";
+        EnvironmentFile = superviseEnvFile;
+      };
     };
-    # [Unit] keys: systemd ignores StartLimitIntervalSec under [Service].
-    superviseUnitConfig = {
-      StartLimitBurst = 8;
-      StartLimitIntervalSec = 600;
-    };
+
+    # The same unit on success and failure: it classifies either outcome.
+    hookOn = updaterEnabled: unit:
+      lib.mkIf updaterEnabled {
+        onSuccess = lib.mkAfter [unit];
+        onFailure = lib.mkAfter [unit];
+      };
+    systemUpdaterOn = config.neo.services.system-updater.enabled or false;
   in {
     config = lib.mkIf supervise {
       environment.systemPackages = [superviseScript];
 
       neo.core.secrets.templates."hermes-supervise.env".env = superviseSecretEnv;
 
-      system.activationScripts.neo-updater-state = lib.neo.mkUpdaterHistoryDirs config [
-        updaterStateDir
-        updaterPaths.dockerHistoryDir
-        updaterPaths.systemHistoryDir
-      ];
-
-      systemd.services.neo-hermes-supervise-system-update = {
+      systemd.services.neo-hermes-supervise-system-update = superviseUnit {
         description = "Hermes supervision of neo-auto-update";
-        # hermes-agent: switch often restarts it; order + Wants so we do not race a dead gateway.
-        after = ["network-online.target" "neo-auto-update.service" "hermes-agent.service"];
-        wants = ["network-online.target" "hermes-agent.service"];
-        path = [pkgs.jq pkgs.systemd pkgs.sudo hermesPkg];
-        environment = superviseEnv;
-        unitConfig = superviseUnitConfig;
-        serviceConfig = superviseServiceConfig "${lib.getExe superviseScript} system";
+        updater = "neo-auto-update.service";
+        kind = "system";
       };
 
       # After the boot an update restarted into (neo-auto-update-verify).
-      systemd.services.neo-hermes-supervise-after-restart = {
+      systemd.services.neo-hermes-supervise-after-restart = superviseUnit {
         description = "Hermes supervision after a restart an update needed";
-        after = ["network-online.target" "neo-auto-update-verify.service" "hermes-agent.service"];
-        wants = ["network-online.target" "hermes-agent.service"];
-        path = [pkgs.jq pkgs.systemd pkgs.sudo hermesPkg];
-        environment = superviseEnv;
-        unitConfig = superviseUnitConfig;
-        serviceConfig = superviseServiceConfig "${lib.getExe superviseScript} restart";
+        updater = "neo-auto-update-verify.service";
+        kind = "restart";
       };
 
-      systemd.services.neo-hermes-supervise-docker-update = {
+      systemd.services.neo-hermes-supervise-docker-update = superviseUnit {
         description = "Hermes supervision of neo-docker-updater";
-        after = ["network-online.target" "neo-docker-updater.service" "hermes-agent.service"];
-        wants = ["network-online.target" "hermes-agent.service"];
-        path = [pkgs.jq pkgs.systemd pkgs.sudo pkgs.docker hermesPkg];
-        environment = superviseEnv;
-        unitConfig = superviseUnitConfig;
-        serviceConfig = superviseServiceConfig "${lib.getExe superviseScript} docker";
+        updater = "neo-docker-updater.service";
+        kind = "docker";
+        extraPath = [pkgs.docker];
       };
 
-      # Same unit on success and failure is intentional (classify either outcome).
-      systemd.services.neo-auto-update = lib.mkIf (config.neo.services.system-updater.enabled or false) {
-        onSuccess = lib.mkAfter ["neo-hermes-supervise-system-update.service"];
-        onFailure = lib.mkAfter ["neo-hermes-supervise-system-update.service"];
-      };
-
-      systemd.services.neo-auto-update-verify = lib.mkIf (config.neo.services.system-updater.enabled or false) {
-        onSuccess = lib.mkAfter ["neo-hermes-supervise-after-restart.service"];
-        onFailure = lib.mkAfter ["neo-hermes-supervise-after-restart.service"];
-      };
-
-      systemd.services.neo-docker-updater = lib.mkIf (config.neo.services.docker-updater.enabled or false) {
-        onSuccess = lib.mkAfter ["neo-hermes-supervise-docker-update.service"];
-        onFailure = lib.mkAfter ["neo-hermes-supervise-docker-update.service"];
-      };
+      systemd.services.neo-auto-update = hookOn systemUpdaterOn "neo-hermes-supervise-system-update.service";
+      systemd.services.neo-auto-update-verify = hookOn systemUpdaterOn "neo-hermes-supervise-after-restart.service";
+      systemd.services.neo-docker-updater = hookOn (config.neo.services.docker-updater.enabled or false) "neo-hermes-supervise-docker-update.service";
     };
   };
 }
