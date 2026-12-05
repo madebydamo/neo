@@ -25,43 +25,13 @@
   var toolLabel = core.toolLabel;
   var toolCallsFromMessages = core.toolCallsFromMessages;
 
-  var busy = A.busy;
-  var el = A.el;
-  var bubble = A.bubble;
-  var note = A.note;
-  var spinnerNote = A.spinnerNote;
-  var loadRefs = A.loadRefs;
-  var userBubble = A.userBubble;
-  var post = A.post;
-  var jsonOrThrow = A.jsonOrThrow;
-  var renderInto = A.renderInto;
-  var setTitle = A.setTitle;
-  var clearLog = A.clearLog;
-  var showView = A.showView;
-  var focusInput = A.focusInput;
-  var Turn = A.Turn;
-  var findApproval = A.findApproval;
-  var approvalCard = A.approvalCard;
-  var endApprovals = A.endApprovals;
-  var paintControls = A.paintControls;
-  var paintHeader = A.paintHeader;
-  var persist = A.persist;
-  var setPhase = A.setPhase;
-  var setActivity = A.setActivity;
-  var schedulePoll = A.schedulePoll;
-  var stopPoll = A.stopPoll;
-  var showLiveRow = A.showLiveRow;
-  var outcomeNote = A.outcomeNote;
-  var markUnread = A.markUnread;
-  var toggleHistory = A.toggleHistory;
-
   function send(text) {
     text = (text || '').trim();
-    if (!text || busy() || !state.session) return;
-    if (state.view !== 'chat') showView('chat');
-    userBubble(text);
+    if (!text || A.busy() || !state.session) return;
+    if (state.view !== 'chat') A.showView('chat');
+    A.userBubble(text);
     state.empty = false;
-    var turn = new Turn(el('neo-agent-log'));
+    var turn = new A.Turn(A.el('neo-agent-log'));
     var waiting = turn.append(h('div', {
       class: 'neo-agent-msg neo-agent-msg--note',
       innerHTML: '<span class="loading loading-dots loading-xs"></span>',
@@ -74,7 +44,7 @@
     state.mode = 'stream';
     state.run = null;
     state.started = Date.now();
-    setPhase('connecting', '');
+    A.setPhase('connecting', '');
 
     function handle(ev) {
       var d = ev.data || {};
@@ -85,15 +55,15 @@
       switch (ev.event) {
         case 'run.started':
           if (d.run_id) state.run = d.run_id;
-          if (state.phase === 'connecting') setPhase('working', 'Thinking');
+          if (state.phase === 'connecting') A.setPhase('working', 'Thinking');
           else {
-            persist();
-            paintControls();
+            A.persist();
+            A.paintControls();
           }
           break;
         case 'assistant.delta':
           if (d.delta) turn.text(d.delta);
-          setActivity('Writing the reply');
+          A.setActivity('Writing the reply');
           break;
         case 'assistant.commentary':
           if (!d.already_streamed && d.text) {
@@ -103,13 +73,13 @@
           break;
         case 'tool.started':
           turn.toolStarted(d);
-          setActivity(toolLabel(d.tool_name));
+          A.setActivity(toolLabel(d.tool_name));
           break;
         case 'tool.completed':
         case 'tool.failed':
           turn.toolDone(d, ev.event === 'tool.failed');
           var open = turn.running();
-          setActivity(open.length ? toolLabel(open[open.length - 1].name) : 'Thinking');
+          A.setActivity(open.length ? toolLabel(open[open.length - 1].name) : 'Thinking');
           break;
         case 'run.completed':
         case 'run.failed':
@@ -123,17 +93,17 @@
         case 'approval.request':
           turn.seg = null;
           d.run_id = d.run_id || state.run;
-          approvalCard(d);
+          A.approvalCard(d);
           break;
         case 'approval.settled':
-          var a = findApproval(d.request_id || d.prompt_id);
+          var a = A.findApproval(d.request_id || d.prompt_id);
           if (a && !a.sending) a.end('This request already ended (it timed out or was answered).', 'text-base-content/60');
           break;
         case 'assistant.completed':
           finalText = d.content || '';
           break;
         case 'error':
-          note(d.message || 'Something went wrong.', 'neo-agent-error');
+          A.note(d.message || 'Something went wrong.', 'neo-agent-error');
           turn.seg = null;
           break;
         default:
@@ -141,7 +111,7 @@
       }
     }
 
-    post('/agent/chat', { session_id: state.session, message: text, context: state.context, first: first })
+    A.post('/agent/chat', { session_id: state.session, message: text, context: state.context, first: first })
       .then(function (resp) {
         if (!resp.ok || !resp.body) throw new Error('The assistant did not answer (' + resp.status + ').');
         var reader = resp.body.getReader();
@@ -160,7 +130,7 @@
         return pump();
       })
       .catch(function (e) {
-        note(e.message || String(e), 'neo-agent-error');
+        A.note(e.message || String(e), 'neo-agent-error');
       })
       .then(function () {
         if (waiting) waiting.remove();
@@ -168,21 +138,21 @@
           // The stream ended before the turn did (connection lost, neo-web
           // restarted): the turn goes on in Hermes, so follow it by polling.
           state.mode = 'poll';
-          showLiveRow();
-          setPhase(state.phase === 'stopping' ? 'stopping' : 'working');
-          schedulePoll(0);
+          A.showLiveRow();
+          A.setPhase(state.phase === 'stopping' ? 'stopping' : 'working');
+          A.schedulePoll(0);
           return;
         }
         // Refused before the turn began: the chat may not exist yet in Hermes.
         if (!state.run && !outcome && first) state.first = true;
         state.run = null;
         state.mode = null;
-        stopPoll();
-        endApprovals('The reply ended before this was answered.');
-        setPhase('idle');
+        A.stopPoll();
+        A.endApprovals('The reply ended before this was answered.');
+        A.setPhase('idle');
         return turn.finish(finalText).then(function () {
-          if (outcome) outcomeNote(outcome, failure);
-          markUnread();
+          if (outcome) A.outcomeNote(outcome, failure);
+          A.markUnread();
         });
       });
   }
@@ -191,15 +161,15 @@
 
   /** Earlier messages of a chat (from /agent/open) into the log. */
   function replay(msgs) {
-    var log = el('neo-agent-log');
+    var log = A.el('neo-agent-log');
     var chain = Promise.resolve();
     msgs.forEach(function (m) {
-      if (m.role === 'user') userBubble(m.content);
-      else if (m.role === 'tools') new Turn(log).replayTools(m.calls || []);
+      if (m.role === 'user') A.userBubble(m.content);
+      else if (m.role === 'tools') new A.Turn(log).replayTools(m.calls || []);
       else {
-        var b = bubble('assistant', null, m.content);
+        var b = A.bubble('assistant', null, m.content);
         chain = chain.then(function () {
-          return renderInto(b, m.content);
+          return A.renderInto(b, m.content);
         });
       }
     });
@@ -209,7 +179,7 @@
   /** A new chat for `context`: only an id until the first message is sent. */
   function startNew(context, opts) {
     opts = opts || {};
-    var seq = ++state.seq;
+    ++state.seq;
     state.context = context || 'general';
     state.starter = opts.starter || null;
     state.hint = opts.hint || null;
@@ -218,69 +188,66 @@
     state.loaded = true;
     state.first = true;
     state.empty = true;
-    setTitle(state.defaultTitle);
-    showView('chat');
-    clearLog();
-    var loading = spinnerNote('Connecting to the assistant…');
-    loadRefs().catch(function () {});
-    return post('/agent/open', { context: state.context })
-      .then(jsonOrThrow)
-      .then(function (j) {
-        if (seq !== state.seq) return;
-        loading.remove();
-        state.session = j.session_id;
-        if (opts.starter) send(opts.starter);
-        else note(opts.hint || 'Ask anything about your homeserver.');
-        focusInput();
-      })
-      .catch(function (e) {
-        if (seq !== state.seq) return;
-        loading.textContent = e.message || String(e);
-        loading.classList.add('neo-agent-error');
-      });
+    A.setTitle(state.defaultTitle);
+    A.showView('chat');
+    return openSession({ context: state.context }, 'Connecting to the assistant…', function (j) {
+      state.session = j.session_id;
+      if (opts.starter) send(opts.starter);
+      else A.note(opts.hint || 'Ask anything about your homeserver.');
+      A.focusInput();
+    });
   }
 
   /** Reopen a chat: its latest messages, plus the live turn when one runs. */
   function loadChat(id, opts) {
     opts = opts || {};
-    var seq = ++state.seq;
+    ++state.seq;
     state.session = id;
     // Not "loaded" until the messages are in: a poll meanwhile must not put
     // approval cards above the history (they are added below once it is).
     state.loaded = false;
-    if (!opts.keepView) showView('chat');
-    if (opts.title) setTitle(opts.title);
-    clearLog();
-    var loading = spinnerNote('Loading the chat…');
-    loadRefs().catch(function () {});
-    return post('/agent/open', { session_id: id })
-      .then(jsonOrThrow)
+    if (!opts.keepView) A.showView('chat');
+    if (opts.title) A.setTitle(opts.title);
+    return openSession({ session_id: id }, 'Loading the chat…', function (j) {
+      state.loaded = true;
+      if (j.context) state.context = j.context;
+      var msgs = j.messages || [];
+      state.first = msgs.length === 0;
+      state.empty = msgs.length === 0;
+      if (j.truncated) A.note('Earlier messages are not shown.', 'neo-agent-end');
+      var rendered = replay(msgs);
+      if (!msgs.length && !A.busy()) A.note('This chat has no messages yet.');
+      if (A.busy() && state.mode === 'poll') {
+        A.showLiveRow();
+        ((state.lastRun && state.lastRun.approvals) || []).forEach(function (a) {
+          a.run_id = state.run;
+          A.approvalCard(a);
+        });
+      }
+      A.persist();
+      if (!opts.keepView) A.focusInput();
+      return rendered;
+    });
+  }
+
+  /**
+   * Clear the log and POST /agent/open; onOpen(reply) runs unless another
+   * chat was opened meanwhile (state.seq), errors replace the loading note.
+   */
+  function openSession(body, waiting, onOpen) {
+    var seq = state.seq;
+    A.clearLog();
+    var loading = A.spinnerNote(waiting);
+    A.loadRefs().catch(function () {});
+    return A.post('/agent/open', body)
+      .then(A.jsonOrThrow)
       .then(function (j) {
         if (seq !== state.seq) return;
         loading.remove();
-        state.loaded = true;
-        if (j.context) state.context = j.context;
-        var msgs = j.messages || [];
-        state.first = msgs.length === 0;
-        state.empty = msgs.length === 0;
-        if (j.truncated) note('Earlier messages are not shown.', 'neo-agent-end');
-        var rendered = replay(msgs);
-        if (!msgs.length && !busy()) note('This chat has no messages yet.');
-        if (busy() && state.mode === 'poll') {
-          showLiveRow();
-          ((state.lastRun && state.lastRun.approvals) || []).forEach(function (a) {
-            a.run_id = state.run;
-            approvalCard(a);
-          });
-        }
-        persist();
-        if (!opts.keepView) focusInput();
-        return rendered;
+        return onOpen(j);
       })
       .catch(function (e) {
-        if (seq !== state.seq) return;
-        loading.textContent = e.message || String(e);
-        loading.classList.add('neo-agent-error');
+        if (seq === state.seq) A.failNote(loading, e);
       });
   }
 
@@ -293,7 +260,7 @@
    */
   function open(context, opts) {
     opts = opts || {};
-    var drawer = el('neo-agent');
+    var drawer = A.el('neo-agent');
     if (!drawer) return;
     drawer.classList.remove('hidden');
     document.body.classList.add('neo-agent-open');
@@ -301,21 +268,21 @@
     context = context || 'general';
     var unread = state.unread;
     state.unread = false;
-    persist();
-    paintHeader();
-    if (busy() || (unread && state.session && !opts.starter)) {
-      showView('chat');
+    A.persist();
+    A.paintHeader();
+    if (A.busy() || (unread && state.session && !opts.starter)) {
+      A.showView('chat');
       if (state.session && !state.loaded) loadChat(state.session, { title: state.title });
-      else if (busy() && context !== state.context) {
-        note('The assistant is still answering here. Stop it or wait to start another chat.');
+      else if (A.busy() && context !== state.context) {
+        A.note('The assistant is still answering here. Stop it or wait to start another chat.');
       }
-      focusInput();
+      A.focusInput();
       return;
     }
     if (state.session && state.loaded && state.empty && state.context === context && !opts.starter) {
-      if (opts.title) setTitle(opts.title);
-      showView('chat');
-      focusInput();
+      if (opts.title) A.setTitle(opts.title);
+      A.showView('chat');
+      A.focusInput();
       return;
     }
     startNew(context, opts);
@@ -323,25 +290,25 @@
 
   function close() {
     // Only hides the drawer: a running turn keeps streaming.
-    var drawer = el('neo-agent');
+    var drawer = A.el('neo-agent');
     if (drawer) drawer.classList.add('hidden');
     document.body.classList.remove('neo-agent-open');
     state.isOpen = false;
-    paintHeader();
+    A.paintHeader();
   }
 
 
   function stop() {
     if (!state.run || state.phase === 'stopping') return;
     var before = state.phase;
-    setPhase('stopping');
-    post('/agent/stop', { run_id: state.run })
+    A.setPhase('stopping');
+    A.post('/agent/stop', { run_id: state.run })
       .then(function (r) {
         if (!r.ok) throw new Error('stop refused');
       })
       .catch(function () {
-        if (state.phase === 'stopping') setPhase(before);
-        note('Could not stop the assistant. Try again.', 'neo-agent-error');
+        if (state.phase === 'stopping') A.setPhase(before);
+        A.note('Could not stop the assistant. Try again.', 'neo-agent-error');
       });
   }
 
@@ -356,8 +323,8 @@
       state.mode = 'poll';
       state.loaded = false;
       state.empty = false;
-      setTitle(saved.title);
-      setPhase('working');
+      A.setTitle(saved.title);
+      A.setPhase('working');
       return;
     }
     var unread = parseSavedRun(A.storeGet(A.STORE_UNREAD));
@@ -367,20 +334,20 @@
       state.loaded = false;
       state.empty = false;
       state.unread = true;
-      setTitle(unread.title);
+      A.setTitle(unread.title);
     }
-    paintHeader();
+    A.paintHeader();
   }
 
   root.NeoUtil.onReady(document, function () {
-    var form = el('neo-agent-form');
+    var form = A.el('neo-agent-form');
     if (!form) return;
-    var input = el('neo-agent-input');
-    var picker = root.NeoAgentRefs.picker(input, el('neo-agent-refs'), loadRefs);
+    var input = A.el('neo-agent-input');
+    var picker = root.NeoAgentRefs.picker(input, A.el('neo-agent-refs'), A.loadRefs);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       picker.close();
-      if (busy()) return; // keep the draft until the reply is done
+      if (A.busy()) return; // keep the draft until the reply is done
       var t = input.value;
       input.value = '';
       send(t);
@@ -393,7 +360,7 @@
       }
     });
     // The drawer's own buttons: data-neo-agent-action="<NeoAgent method>".
-    el('neo-agent').addEventListener('click', function (e) {
+    A.el('neo-agent').addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-neo-agent-action]');
       var fn = b && DRAWER_ACTIONS[b.getAttribute('data-neo-agent-action')];
       if (fn) fn();
@@ -430,7 +397,7 @@
   });
 
   function newChat() {
-    if (busy()) return;
+    if (A.busy()) return;
     startNew(state.context, {
       title: state.defaultTitle || state.title,
       starter: state.starter || undefined,
@@ -438,7 +405,7 @@
     });
   }
 
-  var DRAWER_ACTIONS = { history: toggleHistory, new: newChat, close: close, stop: stop };
+  var DRAWER_ACTIONS = { history: A.toggleHistory, new: newChat, close: close, stop: stop };
 
   A.startNew = startNew;
   A.loadChat = loadChat;
@@ -447,7 +414,7 @@
     open: open,
     close: close,
     stop: stop,
-    history: toggleHistory,
+    history: A.toggleHistory,
     newChat: newChat,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

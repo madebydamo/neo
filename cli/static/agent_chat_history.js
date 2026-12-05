@@ -29,8 +29,7 @@
         if (state.view === 'history') renderHistory(j.items || []);
       })
       .catch(function (e) {
-        loading.textContent = e.message || String(e);
-        loading.classList.add('neo-agent-error');
+        A.failNote(loading, e);
       });
   }
 

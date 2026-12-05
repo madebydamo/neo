@@ -95,6 +95,12 @@
     return n;
   }
 
+  /** Turn a loading note into the error that ended it. */
+  function failNote(n, e) {
+    n.textContent = e.message || String(e);
+    n.classList.add('neo-agent-error');
+  }
+
   // ---- @ references (DOM) -------------------------------------------------
 
   var refs = { promise: null, at: 0, byToken: {} };
@@ -234,6 +240,7 @@
     bubble: bubble,
     note: note,
     spinnerNote: spinnerNote,
+    failNote: failNote,
     loadRefs: loadRefs,
     userBubble: userBubble,
     post: post,
