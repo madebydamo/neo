@@ -18,6 +18,7 @@ use anyhow::{bail, Context, Result};
 use std::env;
 use std::fs;
 use std::io::Write;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -167,7 +168,6 @@ pub fn bootstrap(
         println!("A new config repo goes into {dir_s}. Enter takes the suggestion in [brackets].");
     }
 
-    // 1. The server.
     section("1/5 The new server");
     let host = match &args.host {
         Some(h) => with_user(h, "root"),
@@ -209,7 +209,6 @@ pub fn bootstrap(
     state.host = Some(host.clone());
     state.key = Some(key.display().to_string());
 
-    // 2. Name and domain.
     section("2/5 Name and domain");
     let hostname = match &args.hostname {
         Some(h) => h.clone(),
@@ -238,74 +237,8 @@ pub fn bootstrap(
         )?,
     };
 
-    // 3. Logins.
-    section("3/5 Logins");
-    let mut keys = strings(&doc, &["core", "ssh", "authorizedKeys"]);
-    match finish::public_key_of(&key) {
-        Ok(own) => {
-            let short = |k: &str| k.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
-            let known = keys.iter().any(|k| short(k) == short(&own));
-            if !known
-                && (keys.is_empty()
-                    || p.yes_no(&format!("Add your key ({own}) to the SSH keys?"), true)?)
-            {
-                keys.push(own);
-            }
-        }
-        Err(e) => println!("! {e:#}"),
-    }
-    if keys.is_empty() {
-        bail!(
-            "no SSH key for the new server: put your public key next to {} (.pub)",
-            key.display()
-        );
-    }
-    println!("SSH keys: {} (log in as homeserver@ or admin@)", keys.len());
+    let (keys, web_users, linux_password_hash) = ask_logins(&p, &doc, &key, &mut state)?;
 
-    let existing_users = strings(&doc, &["services", "tinyauth", "users"]);
-    let web_users = if !existing_users.is_empty()
-        && p.yes_no(
-            &format!(
-                "Keep the web login {}?",
-                user_names(&existing_users).join(", ")
-            ),
-            true,
-        )? {
-        existing_users
-    } else {
-        let default_user = state
-            .web_user
-            .clone()
-            .or_else(|| env::var("USER").ok())
-            .filter(|u| check_username(u).is_ok() && u != "root");
-        let user = p.text(
-            "Web login user (for the Neo web UI and your apps)",
-            default_user.as_deref(),
-            check_username,
-        )?;
-        let pw = p
-            .password("Web login password", false)?
-            .context("a web login password is needed")?;
-        vec![finish::web_user_line(&user, &pw)?]
-    };
-    state.web_user = user_names(&web_users).into_iter().next();
-
-    let has_linux_pw = string(&doc, &["core", "hashedLinuxPassword"]).is_some();
-    let linux_password_hash =
-        if has_linux_pw && p.yes_no("Keep the Linux password (console and sudo)?", true)? {
-            None
-        } else {
-            match p.password(
-                "Linux password for the console and sudo (empty: SSH keys only)",
-                true,
-            )? {
-                Some(pw) => Some(finish::linux_password_hash(&pw)?),
-                None if has_linux_pw => Some(String::new()),
-                None => None,
-            }
-        };
-
-    // 4. Disk.
     section("4/5 Disk (erased by the install)");
     let current_disk = string(&doc, &["disko", "mainDisk"]);
     let disk = match &args.disk {
@@ -330,87 +263,8 @@ pub fn bootstrap(
         snapshots_before,
     )?);
 
-    // 5. How the internet reaches it.
-    section("5/5 Reachable from the internet");
-    let tunnel_before = bool_at(&doc, &["services", "rathole", "enabled"]).unwrap_or(false);
-    let public = match args.public {
-        Some(b) => b,
-        None => {
-            let found = if public_ips.is_empty() {
-                "no public address found on it".to_string()
-            } else {
-                let l: Vec<String> = public_ips.iter().map(|a| a.to_string()).collect();
-                format!("public address {}", l.join(", "))
-            };
-            p.yes_no(
-                &format!(
-                    "Does the internet reach this server directly on ports 80 and 443 ({found})? No: through a streamproxy edge"
-                ),
-                !tunnel_before && !public_ips.is_empty(),
-            )?
-        }
-    };
-    let mut edge = None;
-    let access = if public {
-        Access::Public
-    } else {
-        let spec = match &args.edge {
-            Some(e) => e.clone(),
-            None => p.text(
-                "Streamproxy edge ([homeserver@]host of a Neo server with a public address)",
-                state.edge.as_deref(),
-                non_empty,
-            )?,
-        };
-        println!("Connecting to the edge …");
-        let e = Edge::connect(&spec)?;
-        state.edge = Some(spec);
-        let entries = e.entries()?;
-        if !entries.is_empty() {
-            let l: Vec<String> = entries.iter().map(|(n, u)| format!("{n} ({u})")).collect();
-            println!("  tunnels on the edge: {}", l.join(", "));
-        }
-        let default_name =
-            string(&doc, &["services", "rathole", "name"]).unwrap_or_else(|| hostname.clone());
-        let check_name = |n: &str| -> Result<(), String> {
-            check_hostname(n)?;
-            match entries.iter().find(|(name, _)| name == n) {
-                Some((_, url)) if url != &domain => Err(format!(
-                    "the edge uses {n} for {url} already; pick another name"
-                )),
-                _ => Ok(()),
-            }
-        };
-        let name = p.text("Tunnel name on the edge", Some(&default_name), check_name)?;
-        let token = match string(&doc, &["services", "rathole", "token"]) {
-            Some(t) => t,
-            None => crate::utils::fsutil::random_hex(24)?,
-        };
-        // The SSH name can be private (ssh_config alias, NetBird): the tunnel
-        // needs the edge's public address.
-        let edge_public = e.public_addresses()?;
-        let suggested = string(&doc, &["services", "rathole", "remoteAddr"])
-            .or_else(|| {
-                edge_public
-                    .iter()
-                    .find(|a| a.is_ipv4())
-                    .or(edge_public.first())
-                    .map(|a| a.to_string())
-            })
-            .unwrap_or_else(|| e.address().to_string());
-        let remote_addr = p.text(
-            "Public address of the edge (the tunnel connects there)",
-            Some(&suggested),
-            non_empty,
-        )?;
-        let tunnel = Tunnel {
-            remote_addr,
-            name,
-            token,
-        };
-        edge = Some(e);
-        Access::Edge(tunnel)
-    };
+    let (access, mut edge) =
+        ask_access(&p, args, &doc, &mut state, &hostname, &domain, &public_ips)?;
 
     let a = Answers {
         hostname: hostname.clone(),
@@ -431,7 +285,6 @@ pub fn bootstrap(
         return Ok(());
     }
 
-    // The repo.
     section("Config repo");
     let tmp = TempDir::new("neo-bootstrap")?;
     let source = tmp.join(settings::FILE);
@@ -463,39 +316,10 @@ pub fn bootstrap(
         string(&doc, &["services", "swag", "domain"]).context("services.swag.domain is empty")?;
     let tunnel = bool_at(&doc, &["services", "rathole", "enabled"]).unwrap_or(false);
 
-    // The edge.
     if tunnel {
-        section("Streamproxy edge");
-        let e = match edge {
-            Some(e) => e,
-            None => Edge::connect(
-                state
-                    .edge
-                    .as_deref()
-                    .context("rathole is on but no edge is known: run again and answer No to the internet question")?,
-            )?,
-        };
-        let name = string(&doc, &["services", "rathole", "name"])
-            .context("services.rathole.name is empty")?;
-        let token = string(&doc, &["services", "rathole", "token"])
-            .context("services.rathole.token is empty")?;
-        let push = match e.existing(&name, &domain)? {
-            Existing::None => true,
-            Existing::Same => p.yes_no(
-                &format!("The edge already has the tunnel {name} for {domain}. Write its password again and activate the edge?"),
-                false,
-            )?,
-            Existing::Other(url) => bail!("the edge uses the tunnel {name} for {url}: change the tunnel name and run again"),
-        };
-        if push {
-            e.push(&name, &domain, &token)?;
-            e.activate()?;
-            println!("✓ The edge forwards {domain} and *.{domain} to the tunnel {name}");
-        }
-        edge = Some(e);
+        edge = Some(push_edge(&p, &doc, &state, edge, &domain)?);
     }
 
-    // DNS.
     section("DNS");
     let neo_host = format!(
         "{}.{domain}",
@@ -580,7 +404,228 @@ pub fn bootstrap(
     };
     super::restore::remote::run(&restore, &install_host)?;
 
-    // Wait for the web UI.
+    first_boot(
+        &login,
+        &neo_host,
+        expected.first().copied(),
+        &state,
+        &hostname,
+        &dir_s,
+    )
+}
+
+/// SSH keys, the web login and the Linux password.
+fn ask_logins(
+    p: &Prompt,
+    doc: &DocumentMut,
+    key: &Path,
+    state: &mut State,
+) -> Result<(Vec<String>, Vec<String>, Option<String>)> {
+    section("3/5 Logins");
+    let mut keys = strings(doc, &["core", "ssh", "authorizedKeys"]);
+    match finish::public_key_of(key) {
+        Ok(own) => {
+            let short = |k: &str| k.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
+            let known = keys.iter().any(|k| short(k) == short(&own));
+            if !known
+                && (keys.is_empty()
+                    || p.yes_no(&format!("Add your key ({own}) to the SSH keys?"), true)?)
+            {
+                keys.push(own);
+            }
+        }
+        Err(e) => println!("! {e:#}"),
+    }
+    if keys.is_empty() {
+        bail!(
+            "no SSH key for the new server: put your public key next to {} (.pub)",
+            key.display()
+        );
+    }
+    println!("SSH keys: {} (log in as homeserver@ or admin@)", keys.len());
+
+    let existing_users = strings(doc, &["services", "tinyauth", "users"]);
+    let web_users = if !existing_users.is_empty()
+        && p.yes_no(
+            &format!(
+                "Keep the web login {}?",
+                user_names(&existing_users).join(", ")
+            ),
+            true,
+        )? {
+        existing_users
+    } else {
+        let default_user = state
+            .web_user
+            .clone()
+            .or_else(|| env::var("USER").ok())
+            .filter(|u| check_username(u).is_ok() && u != "root");
+        let user = p.text(
+            "Web login user (for the Neo web UI and your apps)",
+            default_user.as_deref(),
+            check_username,
+        )?;
+        let pw = p
+            .password("Web login password", false)?
+            .context("a web login password is needed")?;
+        vec![finish::web_user_line(&user, &pw)?]
+    };
+    state.web_user = user_names(&web_users).into_iter().next();
+
+    let has_linux_pw = string(doc, &["core", "hashedLinuxPassword"]).is_some();
+    let linux_password_hash =
+        if has_linux_pw && p.yes_no("Keep the Linux password (console and sudo)?", true)? {
+            None
+        } else {
+            match p.password(
+                "Linux password for the console and sudo (empty: SSH keys only)",
+                true,
+            )? {
+                Some(pw) => Some(finish::linux_password_hash(&pw)?),
+                None if has_linux_pw => Some(String::new()),
+                None => None,
+            }
+        };
+    Ok((keys, web_users, linux_password_hash))
+}
+
+/// Public address, or a tunnel through a streamproxy edge (connected here).
+fn ask_access(
+    p: &Prompt,
+    args: &BootstrapArgs,
+    doc: &DocumentMut,
+    state: &mut State,
+    hostname: &str,
+    domain: &str,
+    public_ips: &[IpAddr],
+) -> Result<(Access, Option<Edge>)> {
+    section("5/5 Reachable from the internet");
+    let tunnel_before = bool_at(doc, &["services", "rathole", "enabled"]).unwrap_or(false);
+    let public = match args.public {
+        Some(b) => b,
+        None => {
+            let found = if public_ips.is_empty() {
+                "no public address found on it".to_string()
+            } else {
+                let l: Vec<String> = public_ips.iter().map(|a| a.to_string()).collect();
+                format!("public address {}", l.join(", "))
+            };
+            p.yes_no(
+                &format!(
+                    "Does the internet reach this server directly on ports 80 and 443 ({found})? No: through a streamproxy edge"
+                ),
+                !tunnel_before && !public_ips.is_empty(),
+            )?
+        }
+    };
+    let mut edge = None;
+    let access = if public {
+        Access::Public
+    } else {
+        let spec = match &args.edge {
+            Some(e) => e.clone(),
+            None => p.text(
+                "Streamproxy edge ([homeserver@]host of a Neo server with a public address)",
+                state.edge.as_deref(),
+                non_empty,
+            )?,
+        };
+        println!("Connecting to the edge …");
+        let e = Edge::connect(&spec)?;
+        state.edge = Some(spec);
+        let entries = e.entries()?;
+        if !entries.is_empty() {
+            let l: Vec<String> = entries.iter().map(|(n, u)| format!("{n} ({u})")).collect();
+            println!("  tunnels on the edge: {}", l.join(", "));
+        }
+        let default_name =
+            string(doc, &["services", "rathole", "name"]).unwrap_or_else(|| hostname.to_string());
+        let check_name = |n: &str| -> Result<(), String> {
+            check_hostname(n)?;
+            match entries.iter().find(|(name, _)| name == n) {
+                Some((_, url)) if url != domain => Err(format!(
+                    "the edge uses {n} for {url} already; pick another name"
+                )),
+                _ => Ok(()),
+            }
+        };
+        let name = p.text("Tunnel name on the edge", Some(&default_name), check_name)?;
+        let token = match string(doc, &["services", "rathole", "token"]) {
+            Some(t) => t,
+            None => crate::utils::fsutil::random_hex(24)?,
+        };
+        // The SSH name can be private (ssh_config alias, NetBird): the tunnel
+        // needs the edge's public address.
+        let edge_public = e.public_addresses()?;
+        let suggested = string(doc, &["services", "rathole", "remoteAddr"])
+            .or_else(|| {
+                edge_public
+                    .iter()
+                    .find(|a| a.is_ipv4())
+                    .or(edge_public.first())
+                    .map(|a| a.to_string())
+            })
+            .unwrap_or_else(|| e.address().to_string());
+        let remote_addr = p.text(
+            "Public address of the edge (the tunnel connects there)",
+            Some(&suggested),
+            non_empty,
+        )?;
+        let tunnel = Tunnel {
+            remote_addr,
+            name,
+            token,
+        };
+        edge = Some(e);
+        Access::Edge(tunnel)
+    };
+    Ok((access, edge))
+}
+
+/// Write the tunnel's password to the edge and activate it.
+fn push_edge(
+    p: &Prompt,
+    doc: &DocumentMut,
+    state: &State,
+    edge: Option<Edge>,
+    domain: &str,
+) -> Result<Edge> {
+    section("Streamproxy edge");
+    let e = match edge {
+        Some(e) => e,
+        None => Edge::connect(state.edge.as_deref().context(
+            "rathole is on but no edge is known: run again and answer No to the internet question",
+        )?)?,
+    };
+    let name =
+        string(doc, &["services", "rathole", "name"]).context("services.rathole.name is empty")?;
+    let token = string(doc, &["services", "rathole", "token"])
+        .context("services.rathole.token is empty")?;
+    let push = match e.existing(&name, domain)? {
+        Existing::None => true,
+        Existing::Same => p.yes_no(
+            &format!("The edge already has the tunnel {name} for {domain}. Write its password again and activate the edge?"),
+            false,
+        )?,
+        Existing::Other(url) => bail!("the edge uses the tunnel {name} for {url}: change the tunnel name and run again"),
+    };
+    if push {
+        e.push(&name, domain, &token)?;
+        e.activate()?;
+        println!("✓ The edge forwards {domain} and *.{domain} to the tunnel {name}");
+    }
+    Ok(e)
+}
+
+/// Wait for SSH and the web UI, then say where things are.
+fn first_boot(
+    login: &Login,
+    neo_host: &str,
+    pin: Option<IpAddr>,
+    state: &State,
+    hostname: &str,
+    dir_s: &str,
+) -> Result<()> {
     section("First boot");
     let admin = login.with_user("homeserver");
     println!("Waiting for {} to boot …", admin.user_host);
@@ -590,8 +635,7 @@ pub fn bootstrap(
         println!("  ! no SSH login after 15 minutes; check the server's console");
     }
     println!("Waiting for the web UI (the first start pulls the containers and the certificate) …");
-    let pin = expected.first().copied();
-    let web_ok = finish::wait_for_web(&neo_host, pin, Duration::from_secs(20 * 60))?;
+    let web_ok = finish::wait_for_web(neo_host, pin, Duration::from_secs(20 * 60))?;
 
     let user = state.web_user.clone().unwrap_or_default();
     println!();
