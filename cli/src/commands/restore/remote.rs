@@ -404,7 +404,7 @@ fn pinned_neo(repo: &Path) -> String {
         l["rev"].as_str(),
     ) {
         (Some("github"), Some(o), Some(r), Some(rev)) => format!("github:{o}/{r}/{rev}"),
-        _ => "github:madebydamo/neo".into(),
+        _ => crate::utils::profile::DEFAULT_NEO_INPUT.into(),
     }
 }
 

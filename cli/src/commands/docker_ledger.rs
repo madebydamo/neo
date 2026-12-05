@@ -15,9 +15,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::utils::bins;
+use crate::utils::command::stdout_checked;
 use crate::utils::docker_ledger::{
-    self as ledger, keep_set, parse_age, reconcile, select, valid_id, KeepKind, Ledger, LocalImage,
-    PlanImage, State, Target, LEDGER_PATH,
+    self as ledger, keep_set, parse_age, reconcile, select, short_id, valid_id, KeepKind, Ledger,
+    LocalImage, PlanImage, State, Target, LEDGER_PATH,
 };
 use crate::utils::fsutil::read_json;
 use crate::utils::text;
@@ -193,15 +194,10 @@ fn docker(args: &[&str]) -> std::io::Result<std::process::Output> {
 
 /// stdout of a docker command that must succeed.
 fn docker_ok(args: &[&str]) -> Result<String> {
-    let out = docker(args).with_context(|| format!("run docker {}", args.join(" ")))?;
-    if !out.status.success() {
-        bail!(
-            "docker {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    stdout_checked(
+        Command::new(bins::docker()).args(args),
+        &format!("docker {}", args.join(" ")),
+    )
 }
 
 /// What `reference` points at locally; None when it is not on disk.
@@ -288,11 +284,6 @@ fn repo_tags(id: &str) -> Vec<String> {
     .unwrap_or_default()
 }
 
-fn short(id: &str) -> &str {
-    let hex = id.split_once(':').map(|(_, h)| h).unwrap_or(id);
-    &hex[..hex.len().min(12)]
-}
-
 fn first_line(b: &[u8]) -> String {
     text::first_line(&String::from_utf8_lossy(b)).to_string()
 }
@@ -363,7 +354,7 @@ fn sync_history_tags(keeps: &[ledger::Keep], all: bool, dry_run: bool) -> usize 
         if existing.iter().any(|(t, i)| t == tag && i == id) {
             continue;
         }
-        println!("tag {} as {tag}", short(id));
+        println!("tag {} as {tag}", short_id(id));
         if !dry_run {
             if let Err(e) = docker_ok(&["tag", id, tag]) {
                 eprintln!("  {e:#}");
@@ -418,7 +409,7 @@ fn gc(common: &Common, older_than: i64, keep_refs: Option<&Path>, dry_run: bool)
         } else {
             tags.join(", ")
         };
-        println!("remove {} ({label})", short(id));
+        println!("remove {} ({label})", short_id(id));
         if dry_run {
             removed += 1;
             continue;
@@ -474,7 +465,7 @@ mod tests {
 
     #[test]
     fn short_ids() {
-        assert_eq!(short("sha256:0123456789abcdef"), "0123456789ab");
-        assert_eq!(short("abc"), "abc");
+        assert_eq!(short_id("sha256:0123456789abcdef"), "0123456789ab");
+        assert_eq!(short_id("abc"), "abc");
     }
 }

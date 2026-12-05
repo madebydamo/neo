@@ -60,7 +60,7 @@ pub fn resolve_profile(
 }
 
 /// Default flake input for neo. The server profile uses this unless overridden.
-const DEFAULT_NEO_INPUT: &str = "github:madebydamo/neo";
+pub const DEFAULT_NEO_INPUT: &str = "github:madebydamo/neo";
 
 /// `neo.core.volumes.root` unless the settings move it.
 pub const DEFAULT_VOLUMES_ROOT: &str = "/var/neo";

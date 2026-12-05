@@ -122,10 +122,7 @@ pub fn insert_dotted(table: &mut Table, dotted_key: &str, value: Value) {
     };
     let mut current = table;
     for part in parents.into_iter().flat_map(|p| p.split('.')) {
-        let Some(t) = ensure_table(current, part) else {
-            return;
-        };
-        current = t;
+        current = ensure_table(current, part);
     }
     current.insert(last, Item::Value(value));
 }

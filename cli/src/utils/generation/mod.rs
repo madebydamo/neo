@@ -22,6 +22,10 @@ pub use timeline::GenerationTimeline;
 const SYSTEM_PROFILE: &str = "/nix/var/nix/profiles/system";
 const PROFILES_DIR: &str = "/nix/var/nix/profiles";
 const RUNNING_SYSTEM: &str = "/run/current-system";
+
+fn generation_link(n: u64) -> String {
+    format!("{SYSTEM_PROFILE}-{n}-link")
+}
 /// `<epoch> <system store path>` per activation (boot, switch, test); written by
 /// `system.activationScripts.neo-system-history` (nix/modules/core/base.nix).
 /// Lives on the root filesystem, so a Neo data restore does not rewind it.
@@ -53,7 +57,7 @@ impl GenerationMode {
 /// **Must not run inside the neo-web process** for live `switch`: the activation
 /// stops `neo-web.service`. Web UI triggers this via `systemd-run` oneshot.
 pub fn switch_system_generation(n: u64, mode: GenerationMode, sudo_cmd: &str) -> Result<()> {
-    let link = PathBuf::from(format!("/nix/var/nix/profiles/system-{}-link", n));
+    let link = PathBuf::from(generation_link(n));
     if !link.exists() && !link.is_symlink() {
         bail!("generation {} not found ({})", n, link.display());
     }

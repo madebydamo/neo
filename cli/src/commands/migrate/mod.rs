@@ -198,15 +198,10 @@ fn profile_has_key(doc: &DocumentMut, profile: &str, key: &str) -> bool {
 }
 
 fn get_applied(doc: &DocumentMut) -> Vec<String> {
-    doc.get("migrations")
-        .and_then(|m| m.get("applied"))
-        .and_then(|a| a.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                .collect()
-        })
-        .unwrap_or_default()
+    settings::strings_at(doc, &["migrations", "applied"])
+        .into_iter()
+        .map(String::from)
+        .collect()
 }
 
 /// A `migrations` key neo cannot write to would otherwise lose the record of
@@ -225,10 +220,7 @@ fn set_applied(doc: &mut DocumentMut, applied: &[String]) {
     let Some(tbl) = entry.as_table_mut() else {
         return;
     };
-    let mut arr = Array::new();
-    for s in applied {
-        arr.push(s.as_str());
-    }
+    let arr: Array = applied.iter().map(String::as_str).collect();
     tbl.insert("applied", Item::Value(toml_edit::Value::Array(arr)));
 }
 

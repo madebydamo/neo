@@ -3,7 +3,8 @@
 
 use toml_edit::{value, Array, DocumentMut, Item, Table};
 
-use crate::utils::settings::{ensure_table, item_at, str_at};
+use crate::utils::profile::DEFAULT_NEO_INPUT;
+use crate::utils::settings::{ensure_table, item_at, str_at, strings_at};
 
 /// How the internet reaches the new server.
 #[derive(Debug, Clone, PartialEq)]
@@ -43,8 +44,6 @@ pub struct Answers {
     pub server_neo_input: Option<String>,
 }
 
-pub const DEFAULT_NEO_INPUT: &str = "github:madebydamo/neo";
-
 /// The table at `path`; new parent tables stay implicit (no empty `[services]`).
 fn table<'a>(doc: &'a mut DocumentMut, path: &[&str]) -> &'a mut Table {
     let mut t = doc.as_table_mut();
@@ -59,11 +58,7 @@ fn table<'a>(doc: &'a mut DocumentMut, path: &[&str]) -> &'a mut Table {
 }
 
 fn string_array(items: &[String]) -> Item {
-    let mut a = Array::new();
-    for i in items {
-        a.push(i.as_str());
-    }
-    value(a)
+    value(items.iter().map(String::as_str).collect::<Array>())
 }
 
 pub fn apply(doc: &mut DocumentMut, a: &Answers) {
@@ -157,14 +152,10 @@ pub fn additional_disks(doc: &DocumentMut) -> Vec<(String, String)> {
 
 /// A string list setting (empty when unset).
 pub fn strings(doc: &DocumentMut, path: &[&str]) -> Vec<String> {
-    item_at(doc, path)
-        .and_then(Item::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default()
+    strings_at(doc, path)
+        .into_iter()
+        .map(String::from)
+        .collect()
 }
 
 /// A non-empty string setting.

@@ -31,9 +31,7 @@ pub fn load_or_default_settings(path: &Path) -> Result<DocumentMut> {
         DocumentMut::new()
     };
     if path.exists() {
-        let user_str = std::fs::read_to_string(path).context("read user settings.toml")?;
-        let user_doc: DocumentMut = user_str.parse().context("parse user TOML")?;
-        merge_into(&mut doc, &user_doc);
+        merge_into(&mut doc, &load(path)?);
     }
     Ok(doc)
 }
@@ -93,8 +91,16 @@ pub fn disko_zfs(doc: &DocumentMut) -> bool {
 
 /// Every entry of `core.ssh.authorizedKeys`.
 pub fn authorized_keys(doc: &DocumentMut) -> Vec<&str> {
-    item_at(doc, &["core", "ssh", "authorizedKeys"])
-        .and_then(|k| k.as_array())
+    strings_at(doc, &["core", "ssh", "authorizedKeys"])
+}
+
+/// The strings of an array setting (empty when unset).
+pub fn strings_at<'a>(doc: &'a DocumentMut, path: &[&str]) -> Vec<&'a str> {
+    item_at(doc, path).map(str_array).unwrap_or_default()
+}
+
+pub fn str_array(item: &Item) -> Vec<&str> {
+    item.as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str()).collect())
         .unwrap_or_default()
 }

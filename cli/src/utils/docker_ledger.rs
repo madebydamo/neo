@@ -238,9 +238,17 @@ pub fn keep_set(ledger: &Ledger, now: i64, older_than: i64) -> Vec<Keep> {
 
 /// `neo-history/<ref, / : @ as __>:<12 hex of the id>`, a valid docker tag.
 pub fn history_tag(reference: &str, id: &str) -> String {
+    format!(
+        "{HISTORY_REPO}{}:{}",
+        repo_component(reference),
+        short_id(id)
+    )
+}
+
+/// The first 12 hex digits of an image id, without `sha256:`.
+pub fn short_id(id: &str) -> &str {
     let hex = id.split_once(':').map(|(_, h)| h).unwrap_or(id);
-    let short: String = hex.chars().take(12).collect();
-    format!("{HISTORY_REPO}{}:{short}", repo_component(reference))
+    hex.char_indices().nth(12).map_or(hex, |(i, _)| &hex[..i])
 }
 
 /// One docker repository path component: `[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*`.

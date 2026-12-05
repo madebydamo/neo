@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::path::Path;
 use std::process::Command;
 
-use super::{PROFILES_DIR, RUNNING_SYSTEM, SYSTEM_PROFILE};
+use super::{generation_link, PROFILES_DIR, RUNNING_SYSTEM, SYSTEM_PROFILE};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct SystemGeneration {
@@ -72,26 +72,20 @@ fn parse_list_generations_line(line: &str) -> Option<SystemGeneration> {
         date,
         is_current,
         is_running: false,
-        path: format!("/nix/var/nix/profiles/system-{}-link", number),
+        path: generation_link(number),
     })
 }
 
 fn run_list_generations(sudo_cmd: Option<&str>) -> Result<String> {
-    let mut cmd = if let Some(sudo) = sudo_cmd {
-        let mut c = Command::new(sudo);
-        c.args([
-            "-n",
-            "nix-env",
-            "--list-generations",
-            "--profile",
-            SYSTEM_PROFILE,
-        ]);
-        c
-    } else {
-        let mut c = Command::new("nix-env");
-        c.args(["--list-generations", "--profile", SYSTEM_PROFILE]);
-        c
+    let mut cmd = match sudo_cmd {
+        Some(sudo) => {
+            let mut c = Command::new(sudo);
+            c.args(["-n", "nix-env"]);
+            c
+        }
+        None => Command::new("nix-env"),
     };
+    cmd.args(["--list-generations", "--profile", SYSTEM_PROFILE]);
     crate::utils::command::stdout_checked(&mut cmd, "nix-env --list-generations")
 }
 

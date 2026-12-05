@@ -182,8 +182,7 @@ fn apply_core_nested_section(
     section: &str,
     payload: &serde_json::Value,
 ) -> Result<(), SaveError> {
-    let core_table = ensure_table(doc.as_table_mut(), "core")
-        .ok_or_else(|| SaveError::internal("[core] in settings.toml is not a table"))?;
+    let core_table = ensure_table(doc.as_table_mut(), "core");
     if section != "core" {
         core_table.remove(section);
     }

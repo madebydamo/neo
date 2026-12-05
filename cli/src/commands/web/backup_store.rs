@@ -37,7 +37,7 @@ const SITE: &str = "backup-store";
 const BASE: &str = "/backup-store/portal";
 /// The admin key's way to the rescue job (neo-web's RuntimeDirectory, 0700).
 const HANDOFF_DIR: &str = "/run/neo-web";
-const NEO_FLAKE: &str = "github:madebydamo/neo";
+const NEO_FLAKE: &str = crate::utils::profile::DEFAULT_NEO_INPUT;
 const REPO_PLACEHOLDER: &str = "<your config repo>";
 
 pub fn routes() -> Vec<rocket::Route> {

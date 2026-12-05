@@ -9,7 +9,7 @@ use std::path::Path;
 use toml_edit::DocumentMut;
 
 use crate::utils::profile::DEFAULT_VOLUMES_ROOT;
-use crate::utils::settings::{bool_at, item_at, str_at};
+use crate::utils::settings::{bool_at, item_at, str_array, str_at};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Format {
@@ -148,13 +148,11 @@ impl Source {
                 let user = get("user").unwrap_or_else(|| "root".into());
                 let options = b
                     .get("extraOptions")
-                    .and_then(|v| v.as_array())
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|v| v.as_str().map(str::to_string))
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                    .map(str_array)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(String::from)
+                    .collect();
                 Location::Ssh {
                     dest: format!("{user}@{host}"),
                     options,
