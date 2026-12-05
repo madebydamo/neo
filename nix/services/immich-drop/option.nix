@@ -31,6 +31,11 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "drop";
+              proxyTo = {
+                app = "immich-drop";
+                port = 8080;
+                auth = false;
+              };
               auth.available = false;
             }
             // lib.neo.mkContainerDefinitions {

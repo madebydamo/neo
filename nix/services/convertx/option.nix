@@ -80,6 +80,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "convertx";
+              proxyTo.app = "convertx";
               # GET /healthcheck is unauthenticated upstream.
               auth.publicPaths = ["^/healthcheck$"];
             }

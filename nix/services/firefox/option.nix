@@ -37,6 +37,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "firefox";
+              proxyTo.app = "firefox";
               auth.enabled = true;
             }
             // lib.neo.mkVpnOptions {

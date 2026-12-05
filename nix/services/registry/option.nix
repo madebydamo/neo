@@ -40,6 +40,13 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "registry";
+              proxyTo = {
+                app = "registry";
+                # Clients authenticate against the registry's own htpasswd.
+                auth = false;
+                serverExtra = "  chunked_transfer_encoding on;\n";
+                locationExtra = "    proxy_request_buffering off;\n    proxy_buffering off;";
+              };
               auth.available = false;
             }
             // lib.neo.mkContainerDefinitions {

@@ -57,6 +57,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "activepieces";
+              proxyTo.app = "activepieces";
               auth.publicPaths = [
                 # Incoming webhooks / app triggers from third parties (no session cookie).
                 "^/api/v1/webhooks"

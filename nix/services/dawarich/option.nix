@@ -41,6 +41,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "dawarich";
+              proxyTo.app = "dawarich";
               auth.publicPaths = [
                 # Phone apps, OwnTracks, Overland, Traccar, and /api/v1/health.
                 # Dawarich authenticates these with its own API key or session.

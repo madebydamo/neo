@@ -37,6 +37,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "bentopdf";
+              proxyTo.app = "bentopdf";
               auth.enabled = true;
             }
             // lib.neo.mkContainerDefinitions {

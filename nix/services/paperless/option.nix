@@ -43,6 +43,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "paperless";
+              proxyTo.app = "paperless";
               auth.publicPaths = [
                 "^/api/"
                 "^/static/"

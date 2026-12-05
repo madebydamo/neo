@@ -108,6 +108,10 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "karakeep";
+              proxyTo = {
+                app = "karakeep";
+                maxBodySize = "100M";
+              };
               auth.publicPaths = [
                 # Browser extension, mobile apps, and REST API use Karakeep's own auth.
                 "^/api/"

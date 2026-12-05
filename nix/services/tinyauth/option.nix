@@ -339,6 +339,11 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "tinyauth";
+              proxyTo = {
+                app = "tinyauth";
+                maxBodySize = null;
+                auth = false;
+              };
               auth.available = false;
             }
             // lib.neo.mkContainerDefinitions {

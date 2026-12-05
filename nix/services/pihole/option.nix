@@ -43,6 +43,10 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "pihole";
+              proxyTo = {
+                app = "pihole";
+                port = 80;
+              };
               auth.enabled = true;
             }
             // lib.neo.mkContainerDefinitions {

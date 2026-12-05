@@ -14,6 +14,11 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "search";
+              proxyTo = {
+                app = "searxng";
+                port = 8080;
+                maxBodySize = null;
+              };
               auth = {
                 enabled = false;
               };

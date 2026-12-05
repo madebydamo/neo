@@ -14,6 +14,10 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "immich";
+              proxyTo = {
+                app = "immich-server";
+                port = 2283;
+              };
               auth.publicPaths = [
                 "^/share/"
                 "^/.well-known/immich"

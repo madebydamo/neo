@@ -28,6 +28,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "filebrowser";
+              proxyTo.app = "filebrowser";
               auth.publicPaths = [
                 "^/share/"
                 "^/static/"

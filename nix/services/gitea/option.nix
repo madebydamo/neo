@@ -95,6 +95,10 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "gitea";
+              proxyTo = {
+                app = "gitea";
+                auth = false;
+              };
               # Gitea owns login (HTTPS git clone, API tokens).
               auth.enabled = false;
               auth.publicPaths = [

@@ -20,6 +20,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "pastebin";
+              proxyTo.app = "pastebin";
               auth.enabled = false;
             }
             // lib.neo.mkContainerDefinitions {

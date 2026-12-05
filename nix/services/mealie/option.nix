@@ -29,6 +29,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "mealie";
+              proxyTo.app = "mealie";
               # API tokens, phone apps, and GET /api/app/about (health).
               # Mealie authenticates these with its own session or API token.
               auth.publicPaths = [

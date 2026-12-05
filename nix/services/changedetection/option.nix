@@ -20,6 +20,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "changedetection";
+              proxyTo.app = "changedetection";
             }
             // lib.neo.mkVpnOptions {
               containers = ["changedetection" "changedetection-webengine"];

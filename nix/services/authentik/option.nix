@@ -149,6 +149,12 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "authentik";
+              proxyTo = {
+                app = "authentik";
+                auth = false;
+                # Branding uploads (logos, backgrounds) and blueprint imports.
+                maxBodySize = "100M";
+              };
               # OIDC / SAML endpoints and the login flow must be reachable without a prior login.
               auth.available = false;
             }

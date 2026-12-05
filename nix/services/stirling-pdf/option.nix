@@ -73,6 +73,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "stirling";
+              proxyTo.app = "stirling-pdf";
               auth = {
                 enabled = true;
                 publicPaths = ["^/api/v1/info/status$"];

@@ -22,6 +22,11 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "beszel";
+              proxyTo = {
+                app = "beszel";
+                port = 8090;
+                maxBodySize = null;
+              };
               auth.publicPaths = [
                 "^/api"
               ];

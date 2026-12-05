@@ -34,6 +34,7 @@
             }
             // lib.neo.mkReverseProxyOptions {
               subdomain = "webtop";
+              proxyTo.app = "webtop";
               auth.enabled = true;
             }
             // lib.neo.mkVpnOptions {
