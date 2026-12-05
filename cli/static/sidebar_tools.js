@@ -1,14 +1,5 @@
-// Navigator sidebar helpers on top of sidebar_size.js (mode, options) and
-// sidebar_layout.js (order, groups):
-//
-//   search   wide sidebar: #sidebar-search filters the apps by name, description
-//            or address. Enter opens the first match, Arrow Down moves into the
-//            list, Escape clears. neo.js sends "/" here.
-//   recent   wide sidebar, option "recent": copies of the last apps opened
-//            (not the open one) above the list. Kept per browser. neo.js marks
-//            every copy active and fires `neo:service-opened`.
-//   tooltip  icon column on a computer: the name and description show at once
-//            on hover, in place of the slow browser tooltip.
+// Navigator sidebar search, recent apps (copies of the last opened, per browser) and the
+// instant name tooltip of the icon column.
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -22,8 +13,6 @@
   var RECENT_KEY = 'neo-sidebar-recent-v1';
   var RECENT_KEEP = 8;
   var RECENT_SHOW = 3;
-
-  // --- Model (pure; covered by sidebar_tools.test.js) ---
 
   /** True when every word of `query` is in one of `fields` (case-insensitive). */
   function matches(query, fields) {
@@ -47,8 +36,6 @@
   }
 
   var model = { matches: matches, pushRecent: pushRecent, pickRecent: pickRecent };
-
-  // --- DOM ---
 
   var win = null;
   var doc = null;
@@ -77,8 +64,6 @@
     var t = el.querySelector(sel);
     return t ? t.textContent.trim() : '';
   }
-
-  // Search
 
   function query() {
     var input = $('sidebar-search');
@@ -135,8 +120,6 @@
     });
   }
 
-  // Recent
-
   function activeName() {
     var a = doc.querySelector('#nav-services .svc-btn.active');
     return a ? a.getAttribute('data-name') : null;
@@ -171,8 +154,6 @@
       renderRecent();
     });
   }
-
-  // Tooltip
 
   var tip = null;
   var tipFor = null;

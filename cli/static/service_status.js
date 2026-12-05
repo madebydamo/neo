@@ -1,14 +1,5 @@
-// Service health: one shared summarizer + page-wide status dots.
-//
-// NeoUnitHealth.summarize(entries) folds per-unit health (server-derived from
-// systemd properties, else ActiveState) into one service state. The option pane (unit_watch.js unitSummary) and the services grid /
-// navigator dots both call it, so they always agree.
-//
-// Dots: any element with data-service-status="<name>" data-units="a b"
-// data-timers="t". After render (never blocking it), every dot on the page is
-// refreshed with ONE POST /status/services; the server answers from a single
-// batched `systemctl show` behind a few-second single-flight cache. Polls every
-// 15s while the tab is visible; pauses while hidden.
+// Service health: NeoUnitHealth.summarize (shared by the option pane and every dot, so they agree),
+// and [data-service-status] dots refreshed with one batched POST /status/services.
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -23,11 +14,8 @@
   var BUSY = { activating: 1, deactivating: 1, reloading: 1, refreshing: 1 };
 
   /**
-   * Per-unit health. The server derives it from systemd properties (Type,
-   * RemainAfterExit, SubState, Result; units/status.rs UnitHealth); without it
-   * (older callers / tests) fall back to ActiveState + LoadState.
-   * @returns {?string} running | done | setup | changing | idle | stopped |
-   *   failed | missing | unknown, or null while pending
+   * Per-unit health: the server's (units/status.rs UnitHealth), else from ActiveState + LoadState.
+   * @returns {?string} running | done | setup | changing | idle | stopped | failed | missing | unknown, null while pending
    */
   function healthOf(e) {
     if (!e.state && !e.health) return null;
@@ -119,7 +107,6 @@
     el.setAttribute('aria-label', name + ': ' + summary.text);
   }
 
-  /** Apply one response to every dot under `scope`. */
   function apply(scope, resp) {
     var els = scope.querySelectorAll('[data-service-status]');
     for (var i = 0; i < els.length; i++) {
@@ -128,11 +115,7 @@
     }
   }
 
-  /**
-   * Paint unpainted dots under `scope` from an earlier response, where it covered
-   * exactly the dot's units (a re-rendered grid shows the last state, not "checking",
-   * until the next request answers). Returns how many dots are still unpainted.
-   */
+  /** Paint new dots from an earlier response that covered exactly their units; returns how many stay unpainted. */
   function paintFresh(scope, resp) {
     var els = scope.querySelectorAll('[data-service-status]:not([data-state])');
     var left = 0;
@@ -186,7 +169,6 @@
         .then(done, done);
     },
 
-    /** Refresh now and restart the poll clock. */
     kick: function () {
       dots._poll.kick();
     },
@@ -212,10 +194,7 @@
         else dots._poll.stop();
       });
 
-      // htmx swaps (grid partial, nav-services, a newer evaluation's grid) may bring
-      // new dots: paint them from the last response, then fetch once for them. The
-      // whole page is checked: after an outerHTML swap detail.target is the replaced
-      // (detached, already painted) element, not the new one.
+      // Swaps may bring new dots. Check the whole page: after an outerHTML swap detail.target is the old element.
       var pendingSwap = null;
       doc.addEventListener('htmx:afterSettle', function () {
         if (!doc.querySelector('[data-service-status]:not([data-state])')) return;

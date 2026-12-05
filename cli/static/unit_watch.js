@@ -1,13 +1,7 @@
-// unit_watch.js
-// Live unit state on the option pane: which units the status socket reports, and the
-// summary badge folded from them.
+// Live unit state on the option pane: the pane's units are registered over /ws/status (the
+// server polls them only while registered) and folded into the header badge and Status dot.
 
 (function () {
-  // Live unit status over /ws/status:
-  // When an option pane with runtime units is shown, register those units with the
-  // server so it polls systemctl ActiveState while this WebSocket stays open and
-  // pushes OOB control HTML on every change. Leaving the pane (or disconnect)
-  // clears interest so we do not poll forever.
   var wsWrapper = null;
   var watchedUnits = [];
 
@@ -31,7 +25,6 @@
 
   function neoSyncWatchedUnits(root) {
     var next = neoCollectUnitsFrom(root || document.getElementById('config-content'));
-    // Replace interest set on the server (handles pane switches cleanly).
     neoSendUnitWatch('watch_replace', next);
     watchedUnits = next;
   }
@@ -39,7 +32,6 @@
   document.body.addEventListener('htmx:wsOpen', function (evt) {
     try {
       wsWrapper = evt.detail && evt.detail.socketWrapper;
-      // Re-register after reconnect (htmx ws extension reconnects automatically).
       if (watchedUnits && watchedUnits.length) {
         neoSendUnitWatch('watch_replace', watchedUnits);
       } else {
@@ -56,21 +48,17 @@
     try {
       var t = evt.detail && evt.detail.target;
       if (!t) return;
-      // Option pane (or grid without units) landed in #config-content.
       if (NeoUtil.isContentSwap(t)) {
         neoSyncWatchedUnits(document.getElementById('config-content'));
       }
     } catch (e) {}
   });
 
-  // If the option pane was already present when the script ran (unlikely), sync once.
   NeoUtil.onReady(document, function () {
     neoSyncWatchedUnits(document.getElementById('config-content'));
   });
 })();
 
-// Unit status summary: folds the live per-unit ActiveState (pushed into
-// #unit-controls-* over /ws/status) into the pane header badge and Status tab dot.
 (function unitSummary() {
   var scheduled = false;
 
@@ -80,7 +68,6 @@
     var badges = document.querySelectorAll('[data-unit-summary]');
     var dots = document.querySelectorAll('[data-unit-summary-dot]');
     if (!root || (!badges.length && !dots.length)) return;
-    // Same summarizer as the services grid / sidebar dots (static/service_status.js).
     var ctrls = root.querySelectorAll('.unit-row .unit-controls');
     var entries = [];
     for (var i = 0; i < ctrls.length; i++) {

@@ -1,7 +1,5 @@
-// version_tree.js — pure helpers for the Versioning timeline (versioning.js):
-// lane geometry, the SVG of both graphs, day grouping and change summaries. The lane
-// assignment itself happens server-side (cli/src/commands/web/version_tree).
-// Tested by version_tree.test.js (`just test-widgets`).
+// Pure helpers of the Versioning timeline: gutter geometry, graph SVG, day grouping, change texts.
+// Lanes are assigned server-side (web/version_tree).
 (function (root) {
   'use strict';
 
@@ -24,11 +22,7 @@
     return Math.round(n * 10) / 10;
   }
 
-  /**
-   * SVG path for an edge from (x1, y1) down to (x2, y2) travelling in column
-   * xl: bend from x1 into xl right below the child, straight down, bend into
-   * x2 right above the parent. Bends are S-curves at most `bend` px tall.
-   */
+  /** Edge path from (x1, y1) down to (x2, y2) in column xl, with S-bends at most `bend` px tall. */
   function edgePath(x1, y1, xl, x2, y2, bend) {
     var span = Math.max(0, y2 - y1);
     var needStart = x1 !== xl;
@@ -51,11 +45,7 @@
     return d;
   }
 
-  /**
-   * SVG paths of a graph's edges. `ys`: row index → anchor y; `height`: the
-   * list height (edges to an unloaded parent run open to the bottom);
-   * `pendingRow`: edges from that row are drawn as pending.
-   */
+  /** Edge paths; ys: row → anchor y; edges to unloaded parents run to `height`; `pendingRow` is drawn pending. */
   function edgesSvg(graph, ys, m, mirror, pendingRow, height) {
     var out = '';
     (graph.edges || []).forEach(function (e) {
@@ -80,12 +70,7 @@
     return out;
   }
 
-  /**
-   * SVG nodes of both graphs: { cfg, sys }. Config side: circles (pending,
-   * selection, running/head ring, activation dot or hollow commit); system
-   * side: squares for generations, diamonds for switches. `openKey`: the
-   * expanded row (null in compare mode).
-   */
+  /** Node SVG { cfg: circles, sys: squares/diamonds }; `openKey` the expanded row (null in compare mode). */
   function nodesSvg(rows, cfgY, sysY, cm, sm, openKey) {
     var cfgNodes = '';
     var sysNodes = '';
@@ -186,10 +171,7 @@
     return y + (y === 1 ? ' year ago' : ' years ago');
   }
 
-  /**
-   * Collapsed timeline subtitle time: clock only on the same calendar day as
-   * `nowTs`; otherwise relative age plus clock so age is visible without expand.
-   */
+  /** Clock on the same day as `nowTs`, else relative age plus clock. */
   function quickTime(ts, nowTs) {
     if (!ts) return '';
     var c = clockTime(ts);
@@ -198,11 +180,7 @@
     return rel ? rel + ' · ' + c : c;
   }
 
-  /**
-   * Interleave day separators with rows (newest first). Returns
-   * `{ type: 'day', key, ts }` and `{ type: 'row', key, index, row }`.
-   * Pending (unapplied) rows never start a day.
-   */
+  /** Rows with day separators: { type: 'day', key, ts } | { type: 'row', key, index, row }; pending rows start none. */
   function withDays(rows) {
     var out = [];
     var last = null;

@@ -45,15 +45,11 @@
     return src.startsWith('about:') ? '' : src;
   }
 
-  /**
-   * The href a `neo-iframe-location` message reports, or null when the message
-   * is not one or its origin is not the one we navigated the iframe to (`src`,
-   * resolved against `base`).
-   */
+  /** The href of a `neo-iframe-location` message, or null unless it comes from the origin of `src`. */
   function reportedLocation(data, origin, src, base) {
     if (!data || data.source !== 'neo-iframe-location' || typeof data.href !== 'string') return null;
     let expectedOrigin = '';
-    try { expectedOrigin = new URL(src, base).origin; } catch (_) { /* ignore */ }
+    try { expectedOrigin = new URL(src, base).origin; } catch (_) { }
     if (!expectedOrigin || origin !== expectedOrigin) return null;
     return data.href;
   }
@@ -121,8 +117,7 @@
       if (pill) pill.classList.toggle('is-empty', !url);
     }
 
-    // Opt-in contract: an embedded page may postMessage({ source: 'neo-iframe-location', href }).
-    // Trusted only from one of our iframes (e.source) and the origin we navigated it to.
+    // Opt-in: an embedded page may postMessage({ source: 'neo-iframe-location', href }); trusted only from our iframe and its origin.
     win.addEventListener('message', (e) => {
       const data = e && e.data;
       if (!data || data.source !== 'neo-iframe-location') return;
@@ -208,8 +203,7 @@
       const iframe = document.createElement('iframe');
       iframe.id = `iframe-${key.replace(/[^a-z0-9_-]/gi, '')}`;
       iframe.className = 'absolute inset-0 w-full h-full border-0 bg-white';
-      // allow-downloads: settings.toml (and other in-app downloads) are blocked in
-      // sandboxed iframes otherwise — the click either no-ops or navigates the frame.
+      // allow-downloads: without it sandboxed downloads (settings.toml) no-op or navigate the frame.
       iframe.sandbox =
         'allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-downloads';
       iframe.style.display = 'none';
@@ -260,8 +254,7 @@
       return serviceRootUrl(subOrKey, domain);
     }
 
-    // Sidebar items are real links so modified clicks stay with the browser (Safari
-    // ignores window.open() from them); keep the href on the warm iframe's URL.
+    // Sidebar items are real links: Safari ignores window.open() from modified clicks.
     function refreshSidebarHref(btn) {
       if (!btn) return;
       const url = openTabUrlFor(btn.dataset.sub, btn.dataset.domain);

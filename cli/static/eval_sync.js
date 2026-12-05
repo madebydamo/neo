@@ -1,17 +1,5 @@
-// Pages rendered from an older evaluation (docs/design/eval-latency.md §7).
-//
-// After a settings save the server keeps answering from the last evaluation,
-// with the saved values laid over it, and evaluates in the background. When the
-// new evaluation is served, #neo-eval-sync is replaced over /ws/status:
-//   data-gen              the generation now served
-//   data-changed          { key: generation whose result last changed }
-//   data-changed-overlaid same, compared with what an overlaid page showed
-//   data-pending          another evaluation is running or due
-//   data-theme            the configured theme
-// Every eval-backed fragment carries data-neo-eval-keys (space separated),
-// data-neo-eval-gen, data-neo-eval-provisional and data-neo-eval-url. A fragment
-// whose keys changed after its generation is fetched again in place; one with
-// unsaved form edits only gets a note. The rest just take the new generation.
+// Refetch eval-backed fragments (data-neo-eval-*) whose keys changed after their generation when
+// #neo-eval-sync is pushed (docs/design/eval-latency.md §7); a dirty form only gets a note.
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -45,7 +33,6 @@
     };
   }
 
-  /** A fragment's keys / generation / provisional flag. */
   function readNode(el) {
     return {
       keys: String(el.getAttribute('data-neo-eval-keys') || '')
@@ -57,11 +44,7 @@
     };
   }
 
-  /**
-   * True when a fragment rendered from `node.gen` is out of date at `sync.gen`.
-   * A provisional fragment already showed the saved values, so it is compared
-   * with what the overlay predicted; a plain one with the raw results.
-   */
+  /** Is a fragment from `node.gen` stale at `sync.gen`? A provisional one compares with the overlay's prediction. */
   function needsRefresh(node, sync) {
     if (!sync || !node.gen || sync.gen <= node.gen) return false;
     var map = node.provisional ? sync.changedOverlaid : sync.changed;
@@ -98,10 +81,7 @@
     el.insertBefore(note, el.firstChild);
   }
 
-  /**
-   * Bring every eval-backed fragment of `doc` up to `sync`.
-   * deps: { refresh(el, url), dirty() } (htmx and the form guard in the page).
-   */
+  /** Bring every eval-backed fragment of `doc` up to `sync`; deps: { refresh(el, url), dirty() }. */
   function apply(doc, sync, deps) {
     if (!sync) return [];
     var refreshed = [];

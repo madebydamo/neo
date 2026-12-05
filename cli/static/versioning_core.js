@@ -1,8 +1,5 @@
-// versioning_core.js — what the Versioning timeline (versioning.js) says about
-// its rows, without DOM or Alpine: titles and subtitles of versions and
-// generations, which rows link to which, row highlighting, compare picks and
-// day labels. Graph geometry and SVG are version_tree.js (loaded first).
-// Tested by versioning_core.test.js.
+// Row texts, links, highlighting and compare picks of the Versioning timeline, without DOM.
+// Loaded after version_tree.js.
 (function (root, factory) {
   var VT = root && root.NeoVersionTree ? root.NeoVersionTree : typeof require === 'function' ? require('./version_tree.js') : null;
   var api = factory(VT);
@@ -11,10 +8,7 @@
 })(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : null, function (VT) {
   'use strict';
 
-  /**
-   * Nearest first-parent ancestor of commit `c` that is an activation, else its
-   * parent. `byId(id)` returns a loaded commit or null (the walk stops there).
-   */
+  /** Nearest first-parent activation ancestor of `c`, else its parent; byId returns null where loading ends. */
   function prevActivation(c, byId) {
     var parent = (c.parents || [])[0];
     var cur = parent;
@@ -87,10 +81,7 @@
     return 'Generation ' + c.generation;
   }
 
-  /**
-   * What hovering `row` highlights in the other graph: { commit, gen } or null.
-   * `running`: the running generation (status), for the running config's row.
-   */
+  /** { commit, gen } that hovering `row` highlights in the other graph, or null. */
   function hoverLinks(row, running) {
     var hl = { commit: null, gen: null };
     var s = row.system;

@@ -1,13 +1,5 @@
-// option_form.js
-// Alpine form controller for service options + HTMX/Alpine re-init after swaps.
-// Supports scalar fields, listOf/attrsOf of scalars, one-deep submodule collections,
-// and declarative ui.widget handlers (see nix/lib/ui.nix).
-// Widget implementations live next to their Handlebars templates under
-// templates/options/widgets/ and register on NeoWidgets.
-// The logic without form state (type defaults, value normalization, keysFrom,
-// visibleWhen, choices, pruning) is NeoOptionFormCore (option_form_core.js,
-// loaded before this file); the methods below keep their names because widgets
-// call them on `this`.
+// Alpine controller of the option pane; stateless logic is NeoOptionFormCore (loaded first).
+// Widgets (templates/options/widgets/) call these methods on `this`, so keep their names.
 
 function neoWidget(name) {
   if (typeof NeoWidgets === 'undefined' || !name) return null;
@@ -27,14 +19,9 @@ function optionForm() {
     saveBusy: false,
     saveFlash: '', // '' | 'ok' | 'err'
     saveError: '',
-    /**
-     * Ephemeral UI state per option (not saved). Widgets store mode maps,
-     * OAuth dialogs, etc. here.
-     */
+    /** Unsaved per-option widget state (mode maps, OAuth dialogs). */
     uiState: {},
-    /** Active pane tab: 'settings' | 'status' | 'snapshots'. */
-    paneTab: 'settings',
-    /** Collapsible section id → open (remembered per service in localStorage). */
+    paneTab: 'settings', // 'settings' | 'status' | 'snapshots'
     openSections: {},
 
     cloneValue(v) {
@@ -57,8 +44,6 @@ function optionForm() {
       return NeoOptionFormCore.normalizeValue(opt, raw);
     },
 
-    // ── Schema / ui helpers ──────────────────────────────────────────
-
     optUi(name) {
       return this.optionsByName[name]?.ui || null;
     },
@@ -67,15 +52,11 @@ function optionForm() {
       return this.optUi(name)?.[key] || fallback;
     },
 
-    // ── keysFrom (generic) ───────────────────────────────────────────
-
     deriveKeysFrom(keysFrom) {
       return NeoOptionFormCore.deriveKeys(keysFrom, keysFrom && this.values[keysFrom.option]);
     },
 
-    /**
-     * Align attrsOf keys with keysFrom source; seed missing entries with submodule defaults.
-     */
+    /** Align attrsOf keys with the keysFrom source; new entries get submodule defaults. */
     syncKeysFromOption(optionName) {
       const opt = this.optionsByName[optionName];
       const kf = opt?.ui?.keysFrom;
@@ -101,8 +82,6 @@ function optionForm() {
         }
       });
     },
-
-    // ── Widget lifecycle ─────────────────────────────────────────────
 
     initWidgets() {
       Object.keys(this.optionsByName || {}).forEach((name) => {
@@ -151,10 +130,7 @@ function optionForm() {
       });
     },
 
-    /**
-     * Save blockers from widgets that implement validate(optionName) → string[].
-     * Widgets flag the offending rows inline; save() refuses while any remain.
-     */
+    /** Save blockers from widgets' validate(optionName) → string[]; save() refuses while any remain. */
     widgetValidationErrors() {
       const out = [];
       Object.keys(this.optionsByName || {}).forEach((name) => {
@@ -186,7 +162,6 @@ function optionForm() {
       return this.patternErrorForType(opt.type, this.values[name]);
     },
 
-    /** Top-level scalar pattern failures (strMatching). */
     scalarValidationErrors() {
       const out = [];
       Object.keys(this.optionsByName || {}).forEach((name) => {
@@ -199,8 +174,6 @@ function optionForm() {
       });
       return out;
     },
-
-    // ── Pane chrome: tabs, sections, visibility, summaries ───────────
 
     _prefKey(kind) {
       return 'neo.pane.' + kind + '.' + (this.isCore ? 'core.' : '') + (this.serviceName || '');
@@ -262,10 +235,7 @@ function optionForm() {
       return (names || []).filter((n) => n in (this.defaults || {}) && !this.isAtDefault(n)).length;
     },
 
-    /**
-     * ui.visibleWhen (resolved to an absolute name in Rust): "opt" hides while that
-     * bool is false, "opt=value" hides unless it equals value ("opt=a,b": one of them).
-     */
+    /** ui.visibleWhen: "opt" hides while it is false/empty, "opt=a,b" unless it is one of a, b. */
     isFieldVisible(name) {
       return NeoOptionFormCore.fieldVisible(this.optionsByName[name]?.visibleWhen, this.values);
     },
@@ -559,8 +529,6 @@ function optionForm() {
       this.values[name] = { ...obj };
     },
 
-    // ── Fields inside a submodule entry (attrsOf: key, listOf: index) ──
-
     /** The entry object, or null; a list is padded up to the index. */
     entryAt(parentName, entryKey) {
       const parent = this.values[parentName];
@@ -646,8 +614,7 @@ function optionForm() {
           }
           return;
         }
-        // Entry fields of a nested submodule (`postgres.password`) go back into
-        // their table, so the key and its secret land where Nix reads them.
+        // Nested submodule entry fields (`postgres.password`) go back into their table, where Nix reads them.
         const nest = (v) => NeoOptionFormCore.nestValue(this.optionsByName?.[k]?.type, v);
         if (this.optionsByName?.[k]?.entryDefaults) {
           const pruned = this.pruneEntryDefaults(k, nest(this.values[k]));
@@ -667,7 +634,6 @@ function optionForm() {
       if (this.saveBusy) return;
       const ep = document.getElementById('options-pane').dataset.saveEndpoint;
 
-      // keysFrom: align before write
       Object.keys(this.optionsByName || {}).forEach((name) => {
         if (this.optUi(name)?.keysFrom) {
           this.syncKeysFromOption(name);
@@ -721,7 +687,6 @@ function optionForm() {
   return host;
 }
 
-// Ensure Alpine picks up x-data etc. after HTMX swaps (options pane + services grid).
 document.addEventListener('htmx:afterSettle', () => {
   if (typeof Alpine === 'undefined') return;
   const pane = document.getElementById('options-pane');

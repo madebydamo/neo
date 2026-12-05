@@ -1,17 +1,5 @@
-// Live monitor for background ops (activation / update / store repair / generation switch).
-//
-// logPane is the shared output panel. Unit logs bind the same pane, so follow,
-// Latest, copy, and trimming stay identical.
-//
-// The server renders only a mount point:
-//   <div data-op-monitor="<id>" data-op-title="Activation" data-op-subtitle="…" [data-op-note="…"]>
-// wherever it lands (#changes-body via htmx, versioning openModal, …). This script builds
-// the monitor DOM once and keeps it in place; /ws/op/<id> streams state changes and
-// appended log bytes. Nothing is re-rendered, so scroll position and text selection in
-// the output survive new lines.
-//
-// Reconnects with backoff after a drop (neo-web restarts during a switch) and resumes
-// the log from the last byte offset — no duplicated or missing lines.
+// Live monitor of background ops on a <div data-op-monitor="<id>" data-op-title …> mount point:
+// /ws/op/<id> streams state and log bytes, appended in place; reconnects resume at the byte offset.
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -31,7 +19,6 @@
     return CONN_LABELS[state] || '';
   }
 
-  /** Dialog heading: title, then a faint subtitle. */
   function setHeading(h, title, subtitle) {
     h.textContent = title;
     if (subtitle) h.append(' ', NeoUtil.h('span', { class: 'font-normal text-sm opacity-50', text: subtitle }));
@@ -53,7 +40,6 @@
     return String(phase || '').replace(/[-_]+/g, ' ').trim();
   }
 
-  /** Header badge for an op status. */
   function statusView(status) {
     switch (status) {
       case 'in_progress':
@@ -110,13 +96,10 @@
   var ICON_X = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.3 5.2a.75.75 0 10-1.1 1.1L8.9 10l-3.7 3.7a.75.75 0 101.1 1.1L10 11.1l3.7 3.7a.75.75 0 101.1-1.1L11.1 10l3.7-3.7a.75.75 0 00-1.1-1.1L10 8.9 6.3 5.2z"/></svg>';
   var ICON_DOWN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path fill-rule="evenodd" d="M10 3a.75.75 0 01.75.75v10.5l3.97-3.97a.75.75 0 111.06 1.06l-5.25 5.25a.75.75 0 01-1.06 0l-5.25-5.25a.75.75 0 111.06-1.06l3.97 3.97V3.75A.75.75 0 0110 3z" clip-rule="evenodd"/></svg>';
 
-  /** Slack before the tail counts as "not following". Shared with unit logs. */
+  /** Slack before the tail counts as "not following". */
   var NEAR_BOTTOM_PX = 24;
 
-  /**
-   * Terminal output panel used by activation / update and by unit logs.
-   * Follows the tail until the reader scrolls away, then shows Latest.
-   */
+  /** Output panel of ops and unit logs: follows the tail until the reader scrolls away. */
   var logPane = {
     nearBottom: function (el) {
       return el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
@@ -229,10 +212,6 @@
       };
     },
   };
-
-  // ---------------------------------------------------------------------------
-  // DOM monitor
-  // ---------------------------------------------------------------------------
 
   function Monitor(el, win) {
     this.el = el;
@@ -453,10 +432,6 @@
     this.ws = null;
   };
 
-  // ---------------------------------------------------------------------------
-  // Resume after a page reload (while the op is still running)
-  // ---------------------------------------------------------------------------
-
   function rememberResume(win, id, el) {
     if (!el.closest || !el.closest('#changes-modal')) return;
     NeoUtil.store('local', win).set(RESUME_KEY, id);
@@ -469,10 +444,6 @@
   function pendingResume(win) {
     return NeoUtil.store('local', win).get(RESUME_KEY);
   }
-
-  // ---------------------------------------------------------------------------
-  // Auto-mount
-  // ---------------------------------------------------------------------------
 
   var live = [];
 
@@ -503,9 +474,8 @@
         win.queueMicrotask ? win.queueMicrotask(run) : win.setTimeout(run, 0);
       }).observe(doc.body, { childList: true, subtree: true });
       scan(win);
-      // A closed dialog is a dismissed monitor: do not reopen it on the next load.
       var modal = doc.getElementById('changes-modal');
-      // Closing it also stops streaming, even where the page keeps the dialog body.
+      // A closed dialog is a dismissed monitor: no resume after reload, and streaming stops.
       if (modal) modal.addEventListener('close', function () {
         forgetResume(win);
         for (var i = live.length - 1; i >= 0; i--) {
@@ -540,10 +510,8 @@
   }
 
   /**
-   * hx-on::after-request of a button whose output lands in #changes-body. Inline
-   * rather than a document listener: htmx fires it on the button, and a button
-   * its own swap replaced (proposal card) no longer bubbles to the document.
-   * @param {boolean} [ifFilled] only when the request put something in the body
+   * hx-on::after-request of buttons filling #changes-body (inline: a button its own swap replaced
+   * no longer bubbles to the document). ifFilled: only when the body got content.
    */
   function changesAfterRequest(event, title, ifFilled) {
     if (!event.detail.successful) return;

@@ -1,9 +1,5 @@
-// option_form_core.js — the option form's logic without DOM or form state:
-// type defaults, value normalization, keysFrom keys, strMatching checks,
-// separatedString lines, visibleWhen rules, choice labels, summary chips and
-// entry-default pruning. option_form.js (loaded after this file) delegates to
-// it; nothing here knows a service or option name. Tested by
-// option_form_core.test.js.
+// The option form's logic without DOM or form state (option_form.js delegates here).
+// Nothing here knows a service or option name.
 (function (root, factory) {
   var api = factory();
   if (root) root.NeoOptionFormCore = api;
@@ -23,8 +19,6 @@
   function isPlainObject(v) {
     return !!v && typeof v === 'object' && !Array.isArray(v);
   }
-
-  // ── Types and values ──────────────────────────────────────────────
 
   function unwrapType(type) {
     if (!type) return type;
@@ -74,12 +68,8 @@
     }
   }
 
-  // ── Nested submodules inside an entry ─────────────────────────────
-  // A plain submodule inside an entry comes from Nix as dotted field names
-  // (`postgres.password`). settings.toml and the evaluation hold it nested
-  // (`postgres = { password = … }`); the form edits it under the flat name.
-  // Saved flat, the key would be the literal `"postgres.password"`: a setting
-  // Nix does not know, and a secret the secrets split does not find.
+  // A submodule inside an entry arrives as dotted fields (`postgres.password`) but is saved
+  // nested: a flat key would be a setting Nix does not know and a secret the split misses.
 
   /** Fields of a submodule type whose name is a dotted path. */
   function dottedFields(type) {
@@ -200,8 +190,6 @@
     return cloneValue(v);
   }
 
-  // ── keysFrom ──────────────────────────────────────────────────────
-
   function extractKeyFromItem(item, extract) {
     const s = String(item ?? '');
     if (extract === 'beforeColon') {
@@ -224,10 +212,7 @@
     return [];
   }
 
-  /**
-   * The attrsOf value with exactly `names` as keys, in that order: existing
-   * entries kept, missing ones the default of `elemType` (a submodule when unknown).
-   */
+  /** The attrsOf value with exactly `names` as keys: existing entries kept, new ones `elemType` defaults. */
   function syncKeys(names, prev, elemType) {
     const old = isPlainObject(prev) ? prev : {};
     const next = {};
@@ -239,13 +224,7 @@
     return next;
   }
 
-  // ── Checks and text forms ─────────────────────────────────────────
-
-  /**
-   * Live / save-time check for types.strMatching (and nullOr of it).
-   * Nix builtins.match is whole-string; JS mirrors that with ^(?:…)$.
-   * Unusable JS patterns skip client checks (activate still enforces).
-   */
+  /** types.strMatching check: Nix matches the whole string (^(?:…)$); unusable JS patterns skip it. */
   function patternErrorForType(type, value) {
     if (!type) return '';
     let t = type;
@@ -285,8 +264,6 @@
     return invalid[0] + (invalid.length > 1 ? ` (+${invalid.length - 1} more)` : '');
   }
 
-  // ── visibleWhen ───────────────────────────────────────────────────
-
   /** ui.visibleWhen "opt", "opt=value" or "opt=a,b" → [opt, value | undefined]. */
   function splitVisibleWhen(rule) {
     if (!rule) return [null, undefined];
@@ -298,11 +275,7 @@
     return want === undefined ? !!value : want.split(',').includes(String(value));
   }
 
-  /**
-   * ui.visibleWhen (resolved to an absolute name in Rust): "opt" hides while that
-   * bool is false, "opt=value" hides unless it equals value ("opt=a,b": one of them).
-   * An unknown dependency never hides.
-   */
+  /** ui.visibleWhen ("opt", "opt=value", "opt=a,b"); an unknown dependency never hides. */
   function fieldVisible(rule, values) {
     const [dep, want] = splitVisibleWhen(rule);
     if (!dep || !(dep in (values || {}))) return true;
@@ -317,8 +290,6 @@
     if (!entry || !(sib in entry)) return true;
     return visibleFor(entry[sib], want);
   }
-
-  // ── Choices and summaries ─────────────────────────────────────────
 
   /** Choice rows ({ value, label }) of an option type or its list element. */
   function choicesOf(type) {
@@ -357,13 +328,9 @@
     return { text: label + ': ' + labelOf(v), cls: on };
   }
 
-  // ── Save ──────────────────────────────────────────────────────────
-
   /**
-   * attrsOf of submodules with `entryDefaults` (each entry's own field defaults, from Nix):
-   * drop every field that still equals its entry's default. A value a module computes per entry
-   * (say an app's schedule) then stays out of settings.toml, and later changes to it still apply.
-   * Entries are kept (possibly empty), so an entry the operator added is never lost.
+   * Drop entry fields equal to their `entryDefaults`, so values a module computes per entry stay
+   * out of settings.toml and keep following it. Entries stay (possibly empty).
    */
   function pruneEntryDefaults(entryDefaults, value) {
     const ed = entryDefaults;

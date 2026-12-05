@@ -1,22 +1,5 @@
-// Navigator sidebar view: width, mode and display options.
-//
-//   rail  the slim icon column (4rem)
-//   wide  icons with the service name, a search box and the options below
-//
-// Computers (md+) and phones keep their own mode: a computer starts as the
-// rail, the phone drawer starts wide. On a computer, drag the right edge
-// (#sidebar-resizer): below SNAP_PX the sidebar snaps to the rail, above it
-// becomes wide. Double-click the edge or click the footer button
-// (#sidebar-mode) to switch; arrow keys on the focused edge step the width.
-//
-// Options for the wide sidebar (footer buttons, off by default):
-//   taglines  the one-line description under each name
-//   recent    the last apps you opened, above the list (sidebar_tools.js)
-//
-// Kept per browser (localStorage): it depends on the screen, so it does not
-// follow the user to other devices like the order does. #sidebar carries the
-// result as data-mode / data-taglines / data-recent for neo.css, and every
-// change fires `neo:sidebar-view` on the document.
+// Navigator sidebar view: rail or wide (computer and phone each keep their own), width and options.
+// Per browser (it depends on the screen); #sidebar carries data-mode / -taglines / -recent for neo.css.
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -37,18 +20,13 @@
   var OPTIONS = ['taglines', 'recent'];
   var COMPUTER_QUERY = '(min-width: 768px)';
 
-  // --- Model (pure; covered by sidebar_size.test.js) ---
-
   function clampWide(px) {
     var n = Math.round(Number(px));
     if (!isFinite(n)) return DEFAULT_WIDE_PX;
     return Math.min(MAX_WIDE_PX, Math.max(MIN_WIDE_PX, n));
   }
 
-  /**
-   * A stored value as { mode, width, phone, taglines, recent }: mode is the
-   * computer mode, phone the phone drawer's, width the computer's wide width.
-   */
+  /** A stored value as { mode (computer), width, phone (drawer mode), taglines, recent }. */
   function normalize(raw) {
     var r = raw && typeof raw === 'object' ? raw : {};
     var s = {
@@ -108,8 +86,6 @@
     step: step,
     clampWide: clampWide,
   };
-
-  // --- DOM ---
 
   var win = null;
   var doc = null;
@@ -226,7 +202,6 @@
     if (computer && computer.addEventListener) {
       computer.addEventListener('change', function () { apply(state); });
     }
-    // Another tab of this browser changed it.
     win.addEventListener('storage', function (e) {
       if (e.key === STORAGE_KEY) apply(normalize(storage.getJson(STORAGE_KEY, null)));
     });

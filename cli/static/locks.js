@@ -1,13 +1,5 @@
-// Operation locks in the UI (server side: cli/src/commands/web/locks.rs).
-//
-// - Any element with data-neo-lock="<scope>[:sh] …" needs those lock scopes
-//   (exclusive unless ":sh"): `system`, `service/<name>`, `unit/<unit>`.
-//   While a live holder conflicts, the element is disabled and its title says
-//   why ("Blocked: Activation in progress (started 12:03)"); it is restored
-//   when the holder is gone. No per-button code: annotate the element.
-// - Holders come from #neo-locks[data-locks] (JSON), loaded once via GET /locks
-//   and replaced over /ws/status whenever any process takes or drops a lock.
-// - A 409 answer (a route refused because of a lock) becomes an error toast.
+// Operation locks (web/locks.rs): [data-neo-lock="<scope>[:sh] …"] elements are disabled while a holder
+// in #neo-locks[data-locks] conflicts; a 409 answer becomes an error toast.
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -84,9 +76,7 @@
     var title = el.getAttribute('data-neo-title');
     if (title) el.setAttribute('title', title);
     else el.removeAttribute('title');
-    // Disabled by its own markup or an in-flight htmx request (hx-disabled-elt, which
-    // re-enables it itself): leave `disabled` alone, but always drop the grey class
-    // unless the markup had it.
+    // Leave `disabled` set by markup or hx-disabled-elt (htmx re-enables it itself).
     if (el.getAttribute('data-neo-was-disabled') !== '1') el.disabled = false;
     if (el.getAttribute('data-neo-had-btn-disabled') !== '1') el.classList.remove('btn-disabled');
     el.removeAttribute('data-neo-locked');
@@ -95,7 +85,6 @@
     el.removeAttribute('data-neo-had-btn-disabled');
   }
 
-  /** Disable / restore every [data-neo-lock] element under `doc`. */
   function apply(doc) {
     var holders = readHolders(doc);
     var els = doc.querySelectorAll('[data-neo-lock]');
@@ -118,11 +107,7 @@
     blocker: blocker,
     apply: apply,
     conflictMessage: conflictMessage,
-    /**
-     * For fetch() callers: toast and return true when `res` is a lock conflict.
-     * @param {Response} res
-     * @returns {Promise<boolean>}
-     */
+    /** For fetch() callers: toasts and resolves true when `res` is a lock conflict. */
     handleFetch: function (res) {
       if (!res || res.status !== 409) return Promise.resolve(false);
       return res.text().then(function (t) {

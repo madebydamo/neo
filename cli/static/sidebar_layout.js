@@ -1,20 +1,6 @@
-// Navigator sidebar layout: drag & drop order and groups (folders).
-//
-// The server renders the services as a flat list of `.svc-btn` links in
-// #nav-services; this module re-arranges those same elements (never clones
-// them, so status dots / warm / active classes keep working) after the layout
-// saved for the tinyauth user on the server (/prefs/sidebar, routes/prefs.rs),
-// cached in localStorage; without a user it stays per browser.
-//
-// Layout: a list of nodes, each a service name (string) or a group
-// { id: "group:…", name, open, items: [service names] }. Groups do not nest.
-// Services missing from the layout are appended in server order; entries for
-// services that are gone stay stored (a re-enabled service gets its spot back)
-// but are not rendered.
-//
-// Gestures: mouse drags after a few pixels, touch after a long press (so the
-// sidebar still scrolls). Dropping on the middle of a service makes a group,
-// on a group adds to it, near an edge reorders.
+// Navigator sidebar order and groups (drag & drop). Moves the server's `.svc-btn` elements, never
+// clones them (status dots, warm and active classes stay). Layout: service names and
+// { id: "group:…", name, open, items } (no nesting); gone services stay stored but unrendered.
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -28,8 +14,6 @@
   var h = NeoUtil.h;
   var STORAGE_KEY = 'neo-sidebar-layout-v1';
   var GROUP_PREFIX = 'group:';
-
-  // --- Model (pure; covered by sidebar_layout.test.js) ---
 
   function isGroup(node) {
     return node !== null && typeof node === 'object';
@@ -106,12 +90,8 @@
   }
 
   /**
-   * Move node `dragId` to `target`:
-   *   { type: 'before' | 'after', id }  next to a node (a group dropped next to
-   *                                     a grouped service lands next to its group)
-   *   { type: 'merge', id }             onto a service (new group) or group (append)
-   *   { type: 'append', group }         end of a group, or of the top level (group null)
-   * Returns a new tree; the input is not modified.
+   * New tree with `dragId` moved to target { type: 'before'|'after', id } | { type: 'merge', id }
+   * (onto a service: new group) | { type: 'append', group } (group null: top level).
    */
   function move(tree, dragId, target) {
     if (!target || target.id === dragId) return tree;
@@ -191,11 +171,7 @@
     nodeId: nodeId,
   };
 
-  // --- Storage ---
-  // localStorage is the copy rendered at once (best effort: private windows may
-  // throw). With a tinyauth user the server keeps the layout per user
-  // (/prefs/sidebar): its copy wins on load and when the tab comes back, and
-  // every change is pushed. Without one (404) the layout stays per browser.
+  // localStorage renders at once; with a tinyauth user /prefs/sidebar wins on load (404: per browser).
 
   var PREFS_URL = '/prefs/sidebar';
   var PUSH_DELAY_MS = 400;
@@ -240,10 +216,7 @@
     schedulePush();
   }
 
-  /**
-   * Fetch this user's layout. A stored one replaces the local copy (re-rendered
-   * when it differs); none yet takes this browser's layout as the first copy.
-   */
+  /** The user's stored layout replaces the local one; with none, this browser's becomes the first. */
   function pull() {
     if (pushTimer) return; // a local change is on its way up
     request('GET').then(function (res) {
@@ -262,8 +235,6 @@
       if (!drag && !pending) render();
     }).catch(function () {});
   }
-
-  // --- DOM ---
 
   var win = null;
   var doc = null;
@@ -363,8 +334,6 @@
     render();
   }
 
-  // --- Group dialog (rename / ungroup) and reset ---
-
   function openGroupDialog(id) {
     var loc = find(tree, id);
     var dlg = doc.getElementById('sidebar-group-dialog');
@@ -412,8 +381,6 @@
       });
     }
   }
-
-  // --- Drag & drop ---
 
   var MOUSE_SLOP = 5;      // px before a mouse press becomes a drag
   var TOUCH_SLOP = 8;      // px of finger movement that cancels a pending long press
@@ -618,8 +585,7 @@
       if (e.pointerType !== 'touch') finish(false);
     });
 
-    // Touch uses touch events: preventDefault on a non-passive touchmove is the
-    // one way to stop the sidebar scrolling under a drag on iOS Safari.
+    // Only preventDefault on a non-passive touchmove stops iOS Safari scrolling under a drag.
     sb.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1) { finish(false); return; }
       var t = e.touches[0];
@@ -637,8 +603,7 @@
     }, { passive: false });
     doc.addEventListener('touchcancel', function () { finish(false); });
 
-    // A long press must not open the link callout / Android context menu (or
-    // the navigator's right-click unload) while it is turning into a drag.
+    // A long press turning into a drag must not open the link callout or right-click unload.
     doc.addEventListener('contextmenu', function (e) {
       if (pending && pending.touch || drag) {
         e.preventDefault();

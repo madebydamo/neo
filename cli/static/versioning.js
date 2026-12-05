@@ -1,13 +1,5 @@
-// versioning.js — Alpine component for the Versioning tab (branches.html.hbs).
-//
-// One timeline, two linked graphs: the configuration history (git commits of
-// your settings; left gutter, circles) and the system lineage (NixOS
-// generations; right gutter, squares). A commit and the generation it built
-// share a row, joined by a "built" connector. Rows, lanes and links come from
-// GET /versioning/tree (server-side lane assignment); this file measures the
-// rendered rows and draws both gutters as inline SVG (geometry and SVG in
-// version_tree.js; row texts, links and picks in versioning_core.js). Diffs and job output open in the shared #changes-modal;
-// the Data snapshots tab is the server-rendered ZFS card (/versioning/zfs).
+// Versioning tab: settings commits (left) and NixOS generations (right) on one timeline from
+// GET /versioning/tree; this file measures rows and draws both gutters (version_tree.js, versioning_core.js).
 
 window.versioningPage = function versioningPage() {
   var TAB_KEY = 'neo.versioningTab';
@@ -114,8 +106,6 @@ window.versioningPage = function versioningPage() {
       else this.expanded = null;
     },
 
-    // ─── Data ──────────────────────────────────────────────────────────────
-
     loadTree() {
       var self = this;
       return fetch('/versioning/tree?limit=' + this.limit)
@@ -194,8 +184,6 @@ window.versioningPage = function versioningPage() {
       return this.services[id] || null;
     },
 
-    // ─── Derived ───────────────────────────────────────────────────────────
-
     rows() {
       return (this.tree && this.tree.rows) || [];
     },
@@ -247,7 +235,6 @@ window.versioningPage = function versioningPage() {
       });
     },
 
-    /** Text for the system side of a commit row without its own generation. */
     genNote(c) {
       return VC.genStateText(c, this.systemAvailable());
     },
@@ -260,12 +247,9 @@ window.versioningPage = function versioningPage() {
       return 'padding-left:' + this.cfgW + 'px;padding-right:' + this.sysW + 'px';
     },
 
-    /** Hovering a row highlights what it is linked to in the other graph. */
     hover(row) {
       this.hl = VC.hoverLinks(row, this.status().running);
     },
-
-    // ─── Graph drawing ─────────────────────────────────────────────────────
 
     scheduleDraw() {
       // rAF batches redraws; the timer covers hidden tabs where rAF pauses.
@@ -332,8 +316,6 @@ window.versioningPage = function versioningPage() {
       sysSvg.innerHTML = sysEdges + sysNodes;
     },
 
-    // ─── Formatting ────────────────────────────────────────────────────────
-
     /** Collapsed row time: HH:MM today; "N days ago · HH:MM" when older. */
     quickTime(ts) {
       return VT.quickTime(ts, this.now);
@@ -342,8 +324,6 @@ window.versioningPage = function versioningPage() {
     relTime(ts) {
       return VT.relTime(ts, this.now);
     },
-
-    // ─── Interaction ───────────────────────────────────────────────────────
 
     onRow(row) {
       if (this.compare) {

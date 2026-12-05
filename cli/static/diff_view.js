@@ -1,14 +1,5 @@
-/* Changes preview (pending changes / version compare) — delegated handlers.
- *
- * Markup is rendered server-side (cli/src/commands/web/diff/render/) and swapped into
- * #changes-body by htmx or innerHTML, so everything here is delegated on `document`
- * and keyed on data-diff-* attributes:
- *   data-diff-jump="<file id>"   tree entry → open + scroll to that file's diff
- *   data-diff-expand             reveal the folded unchanged lines right after it
- *   data-diff-view="unified|split"  layout toggle (remembered per browser)
- *   data-diff-toggle-all="open|close"  expand / collapse every file
- *   data-diff-close-modal        close the dialog (service links navigate via htmx)
- */
+// Delegated handlers of the server-rendered changes preview (data-diff-jump, -expand, -view,
+// -toggle-all, -close-modal); it is swapped into #changes-body, so everything listens on document.
 (function () {
   'use strict';
 
@@ -49,8 +40,7 @@
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     target.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
     target.classList.remove('is-flash');
-    // Restart the highlight animation.
-    void target.offsetWidth;
+    void target.offsetWidth; // reflow, so the flash animation restarts
     target.classList.add('is-flash');
     var summary = target.querySelector('summary');
     if (summary) summary.focus({ preventScroll: true });

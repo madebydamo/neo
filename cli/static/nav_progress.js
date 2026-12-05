@@ -1,21 +1,5 @@
-/*
- * Neo navigation loading feedback (generic, htmx-event driven).
- *
- * For every tracked in-flight request:
- *   - immediately marks the clicked element (`data-neo-loading`, aria-busy) so the
- *     user sees *what* is loading (card / tab gets a pressed state + spinner);
- *   - marks the swap target (`aria-busy="true"` + `.neo-swap-busy`) so the pane
- *     being replaced dims (CSS delays the dim to avoid flicker on fast loads);
- *   - after `showDelay` (150ms) shows a thin trickling progress bar at the top;
- *   - after `slowDelay` (1.5s) adds `.is-slow` to #nav-busy ("Loading…" label);
- *   - reports page navigations to `onBusyChange`, for the navbar spinner.
- * Every start is paired with an end on htmx:afterRequest / sendError / sendAbort /
- * timeout (plus a hard safety timeout), so the indicator always finishes.
- *
- * Tracked requests: anything swapping into #config-content (page navigation), or
- * any element with `data-neo-progress` on itself / an ancestor. Opt out with
- * `data-neo-progress="false"`. Polls and background loads are not tracked.
- */
+// Generic htmx loading feedback (pressed source, busy target, progress bar) for requests into
+// #config-content or under [data-neo-progress] (opt out: data-neo-progress="false").
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -26,10 +10,7 @@
   var SOURCE_ATTR = 'data-neo-loading';
   var TARGET_CLASS = 'neo-swap-busy';
 
-  /**
-   * Progress controller. Pure DOM/timer logic so it can be unit tested.
-   * opts: { doc, setTimeout, clearTimeout, showDelay, slowDelay, trickleMs, maxMs, onBusyChange }
-   */
+  /** opts: { doc, setTimeout, clearTimeout, showDelay, slowDelay, trickleMs, maxMs, onBusyChange } */
   function createController(opts) {
     opts = opts || {};
     var doc = opts.doc;
@@ -102,7 +83,6 @@
     }
 
     function trickle() {
-      // Asymptotically approach 90%: fast at first, slower as it goes.
       var step = progress < 0.25 ? 0.08 : progress < 0.6 ? 0.04 : progress < 0.85 ? 0.015 : 0.004;
       progress = Math.min(0.94, progress + step);
       render();
@@ -226,22 +206,8 @@
     };
   }
 
-  /**
-   * Clear any loading markers left in `doc`, independent of the controller's own
-   * `active` bookkeeping.
-   *
-   * htmx bakes a literal snapshot of the *current* DOM into its history cache
-   * right before every navigation that updates history (`htmx:beforeHistorySave`,
-   * fired just before the in-flight request's response swaps in — i.e. while our
-   * `data-neo-loading`/`neo-swap-busy` markers from that very navigation are still
-   * on the page). A later Back/Forward restores that snapshot byte for byte, so
-   * without this the pressed/spinner state on a clicked card or tab can come back
-   * frozen — including on a phone, where "open a service, then hit Back" is the
-   * normal gesture. Scrubbing here (not just calling ctl.endAll(), which only
-   * knows about requests it is still tracking) covers markers on nodes the
-   * controller never tracked, e.g. from before this scrub existed, or a snapshot
-   * cached in a previous page load.
-   */
+  // Remove every loading marker in `doc`: htmx snapshots the DOM into its history cache mid-request,
+  // and Back/Forward would bring a frozen spinner back.
   function scrubLoadingMarkers(doc) {
     try {
       var stale = doc.querySelectorAll('[' + SOURCE_ATTR + '], [data-neo-busy-count]');
@@ -282,7 +248,6 @@
     return host.getAttribute('data-neo-progress') !== 'false';
   }
 
-  /** Is this request something the user is waiting on (navigation / opted-in)? */
   function isTracked(doc, detail) {
     var elt = resolveEl(doc, detail.elt);
     var optIn = progressOptIn(elt);
@@ -320,16 +285,13 @@
       },
       true
     );
-    // Refresh after the click finished dispatching: a slow handler may have
-    // held it for a while.
     if (typeof window !== 'undefined') {
       window.addEventListener('click', function () {
         if (lastClick) lastClick.at = Date.now();
       });
     }
 
-    // Listen on document (bubble) so page handlers on body that cancel the
-    // request have already run: check defaultPrevented.
+    // On document (bubble): body handlers that cancel the request have run already.
     doc.addEventListener('htmx:beforeRequest', function (evt) {
       try {
         if (evt.defaultPrevented) return;
@@ -361,15 +323,9 @@
       ctl.endAll();
       scrubLoadingMarkers(doc);
     }
-    // Scrub *before* htmx serializes #config-content into its history cache
-    // (see scrubLoadingMarkers) so a future Back/Forward restore is never
-    // stuck mid-spinner. historyRestore/popstate/pageshow are belt-and-braces
-    // for content already cached before this existed, or restored from a
-    // server round-trip (cache miss) rather than the local snapshot.
     doc.addEventListener('htmx:beforeHistorySave', resetAll);
     doc.addEventListener('htmx:historyRestore', resetAll);
     window.addEventListener('popstate', resetAll);
-    // Full page teardown (bfcache etc.): never leave a stuck bar.
     window.addEventListener('pageshow', function (e) {
       if (e.persisted) resetAll();
     });

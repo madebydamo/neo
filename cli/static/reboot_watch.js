@@ -1,12 +1,5 @@
-// Reload the page once the host is back from a restart (server side: web/power.rs).
-//
-// A restart notice (Settings → Power, "Boot into generation", data restore) carries
-// data-neo-await-boot="<boot id>", the kernel boot id before going down. While such an
-// element is in the page, GET /system/boot-id is polled; once a different boot answers,
-// the page reloads, so every pane, socket and lock state starts fresh. A stopwatch in
-// [data-neo-await-boot-elapsed] shows how long the restart has taken so far. A redirect or
-// 401 after the server was gone (edge auth lost the session) reloads too, which then
-// leads to the login page.
+// While a [data-neo-await-boot="<boot id>"] notice is shown, poll /system/boot-id and reload once
+// another boot answers (or auth redirects after the host was down: the login page follows).
 (function (root, factory) {
   var api = factory((root && root.NeoUtil) || require('./neo_util.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -20,11 +13,7 @@
   var INTERVAL_MS = 3000;
   var TIMEOUT_MS = 5000;
 
-  /**
-   * What one poll means. `res` is { ok, status, type, text } or null (network error /
-   * timeout); `sawDown` whether an earlier poll failed.
-   * → 'reload' | 'wait'
-   */
+  /** 'reload' | 'wait' for one poll: res { ok, status, type, text } or null; sawDown: an earlier poll failed. */
   function verdict(before, res, sawDown) {
     if (!res) return 'wait';
     if (res.ok) {
@@ -38,7 +27,6 @@
     return 'wait';
   }
 
-  /** 75000 → "1:15" */
   function poll(win) {
     var ctl = typeof win.AbortController === 'function' ? new win.AbortController() : null;
     var timer = ctl ? win.setTimeout(function () { ctl.abort(); }, TIMEOUT_MS) : null;
