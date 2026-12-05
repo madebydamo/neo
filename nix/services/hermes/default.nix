@@ -207,6 +207,23 @@
       };
     hermesEnvFile = config.neo.core.secrets.templates."hermes.env".path;
 
+    unsandboxed = {
+      ReadWritePaths = ["/"];
+      NoNewPrivileges = lib.mkForce false;
+      ProtectHome = lib.mkForce false;
+      ProtectSystem = lib.mkForce false;
+      PrivateTmp = lib.mkForce false;
+    };
+
+    neoWebSecret = on: content:
+      lib.mkIf on {
+        inherit content;
+        owner = "homeserver";
+        group = "homeserver";
+        mode = "0400";
+        restartUnits = ["neo-web.service"];
+      };
+
     # Credentials for the SWAG auto-login page. The password is a secret: a JSON
     # string literal rendered at activation (lib.neo.secrets.jsonString).
     autologinCredsJson = "{\"provider\": \"basic\", \"username\": ${builtins.toJSON dashboardAuthUsername}, \"password\": ${lib.neo.secrets.jsonString (cfg.dashboardPassword or "")}}";
@@ -265,13 +282,9 @@
       ];
 
       # The same token for neo web, which checks it on /internal/mcp.
-      neo.core.secrets.templates."neo-agent-token" = lib.mkIf neoToolsOn {
-        content = cfg.neoToolsToken;
-        owner = "homeserver";
-        group = "homeserver";
-        mode = "0400";
-        restartUnits = ["neo-web.service"];
-      };
+      neo.core.secrets.templates."neo-agent-token" = neoWebSecret neoToolsOn cfg.neoToolsToken;
+      # The gateway key for neo-web's chat drawer (sent as Bearer to Hermes).
+      neo.core.secrets.templates."neo-hermes-key" = neoWebSecret chatOn cfg.gatewayToken;
       systemd.services.neo-web.environment =
         lib.optionalAttrs neoToolsOn {
           NEO_AGENT_TOKEN_FILE = config.neo.core.secrets.templates."neo-agent-token".path;
@@ -280,15 +293,6 @@
           NEO_HERMES_URL = "http://127.0.0.1:${toString cfg.gatewayPort}";
           NEO_HERMES_TOKEN_FILE = config.neo.core.secrets.templates."neo-hermes-key".path;
         };
-
-      # The gateway key for neo-web's chat drawer (sent as Bearer to Hermes).
-      neo.core.secrets.templates."neo-hermes-key" = lib.mkIf chatOn {
-        content = cfg.gatewayToken;
-        owner = "homeserver";
-        group = "homeserver";
-        mode = "0400";
-        restartUnits = ["neo-web.service"];
-      };
 
       # The gateway reads it via $HERMES_HOME/.env: reloaded (drain, then
       # restart; see hermes-agent below) since it may be driving the switch.
@@ -388,21 +392,18 @@
       ];
 
       # Disable ALL sandboxing/hardening (full system access)
-      systemd.services.hermes-agent.serviceConfig = {
-        ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
-        ReadWritePaths = ["/"];
-        NoNewPrivileges = lib.mkForce false;
-        ProtectHome = lib.mkForce false;
-        ProtectSystem = lib.mkForce false;
-        PrivateTmp = lib.mkForce false;
-        RestrictNamespaces = lib.mkForce false;
-        LockPersonality = lib.mkForce false;
-        MemoryDenyWriteExecute = lib.mkForce false;
-        UMask = "0007";
+      systemd.services.hermes-agent.serviceConfig =
+        unsandboxed
+        // {
+          ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
+          RestrictNamespaces = lib.mkForce false;
+          LockPersonality = lib.mkForce false;
+          MemoryDenyWriteExecute = lib.mkForce false;
+          UMask = "0007";
 
-        CapabilityBoundingSet = ["CAP_SETUID" "CAP_SETGID" "CAP_AUDIT_WRITE" "CAP_DAC_OVERRIDE" "CAP_SYS_ADMIN"];
-        AmbientCapabilities = ["CAP_SETUID" "CAP_SETGID" "CAP_SYS_ADMIN"];
-      };
+          CapabilityBoundingSet = ["CAP_SETUID" "CAP_SETGID" "CAP_AUDIT_WRITE" "CAP_DAC_OVERRIDE" "CAP_SYS_ADMIN"];
+          AmbientCapabilities = ["CAP_SETUID" "CAP_SETGID" "CAP_SYS_ADMIN"];
+        };
 
       system.activationScripts.hermes-workspace = lib.neo.mkEnsureDirs config [
         {
@@ -433,24 +434,20 @@
         wants = ["network-online.target"];
         requires = ["hermes-agent.service"];
 
-        serviceConfig = {
-          User = "hermes";
-          Group = "hermes";
-          WorkingDirectory = cfg.stateDir;
-          ExecStart = let
-            pkg = config.services.hermes-agent.package;
-          in "${pkg}/bin/hermes dashboard --host 0.0.0.0 --port ${toString cfg.dashboardPort} --no-open";
-          Restart = "always";
-          RestartSec = 5;
-
-          # Relaxed security matching the gateway (dashboard manages configs, API keys, sessions)
-          ReadWritePaths = ["/"];
-          NoNewPrivileges = lib.mkForce false;
-          ProtectHome = lib.mkForce false;
-          ProtectSystem = lib.mkForce false;
-          PrivateTmp = lib.mkForce false;
-          EnvironmentFile = hermesEnvFile;
-        };
+        # Relaxed security matching the gateway (dashboard manages configs, API keys, sessions)
+        serviceConfig =
+          unsandboxed
+          // {
+            User = "hermes";
+            Group = "hermes";
+            WorkingDirectory = cfg.stateDir;
+            ExecStart = let
+              pkg = config.services.hermes-agent.package;
+            in "${pkg}/bin/hermes dashboard --host 0.0.0.0 --port ${toString cfg.dashboardPort} --no-open";
+            Restart = "always";
+            RestartSec = 5;
+            EnvironmentFile = hermesEnvFile;
+          };
 
         environment = hermesEnv;
         # Match the gateway unit: dashboard PTYs/skills inherit this PATH too.
