@@ -26,7 +26,7 @@
 
         ## Settings (services.netbird)
         - `setupKey`: from the dashboard (Setup Keys); only used until the server has joined
-        - `managementUrl`: empty = NetBird server on this machine, else netbird.io
+        - `managementUrl`: follows the NetBird server on this machine when that is on, else netbird.io (https://api.netbird.io:443)
         - `networkRange`: must equal the network's range (dashboard → Settings → Networks). SWAG uses it for the "NetBird" class. `netbird-check` fails with the right value when it differs
         - `acceptDns` ("Use NetBird DNS"): not together with Tailscale's `acceptDns`. The resolver listens on 127.0.0.153
         - `appNames`: declares that the network answers this server's app names; needs a DNS zone in the dashboard

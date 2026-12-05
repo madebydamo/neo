@@ -13,7 +13,6 @@
   }:
     with lib; let
       cfg = config.neo.services.netbird;
-      server = config.neo.services.netbird-server or {};
       ts = config.neo.services.tailscale;
       client = config.services.netbird.clients.default;
       wg = client.interface;
@@ -50,58 +49,26 @@
         )
         (lib.neo.getProxiedServices config));
 
-      checkScript = ''
-        set -euo pipefail
-        ip2int() {
-          local IFS=.
-          set -- $1
-          echo $(( ($1 << 24) + ($2 << 16) + ($3 << 8) + $4 ))
-        }
-        int2ip() {
-          echo "$(( ($1 >> 24) & 255 )).$(( ($1 >> 16) & 255 )).$(( ($1 >> 8) & 255 )).$(( $1 & 255 ))"
-        }
-
-        cidr=$(ip -4 -o addr show dev ${wg} 2>/dev/null | awk '{print $4}' | head -n1 || true)
-        if [ -z "$cidr" ]; then
-          echo "netbird-check: ${wg} has no address yet; is the server in the network?" >&2
-          exit 1
-        fi
-        addr=''${cidr%/*}
-        bits=''${cidr#*/}
-        mask=$(( (0xffffffff << (32 - bits)) & 0xffffffff ))
-        actual="$(int2ip $(( $(ip2int "$addr") & mask )))/$bits"
-
-        range=${escapeShellArg cfg.networkRange}
-        rbits=''${range#*/}
-        rmask=$(( (0xffffffff << (32 - rbits)) & 0xffffffff ))
-        if [ $(( $(ip2int "$addr") & rmask )) -ne $(( $(ip2int "''${range%/*}") & rmask )) ]; then
-          echo "netbird-check: this server's NetBird address $addr is outside Network address range $range." >&2
-          echo "netbird-check: set Network address range to $actual, or the range of the network in its dashboard." >&2
-          exit 1
-        fi
-        echo "netbird-check: address $addr in $range"
-
-        ${optionalString cfg.appNames (
-          if !cfg.acceptDns
-          then ''
-            echo "netbird-check: App names over NetBird not checked here: Use NetBird DNS is off on this server"
-          ''
-          else if appNamesToCheck == []
-          then ''
-            echo "netbird-check: no app name under ${toString domain} to check"
-          ''
-          else ''
-            name=${escapeShellArg (head appNamesToCheck)}
-            answer=$(dig +short +time=3 +tries=2 @${resolverAddress} "$name" A | tail -n1)
-            if [ "$answer" != "$addr" ]; then
-              echo "netbird-check: $name resolves to ''${answer:-nothing}, not to this server's NetBird address $addr." >&2
-              echo "netbird-check: in the NetBird dashboard, DNS → Zones: add the zone ${toString domain} with records * and @ (A) → $addr." >&2
-              exit 1
-            fi
-            echo "netbird-check: $name → $addr"
-          ''
-        )}
-      '';
+      checkScript = getExe (pkgs.writeShellApplication {
+        name = "netbird-check";
+        runtimeInputs = [pkgs.iproute2 pkgs.gawk pkgs.dnsutils pkgs.coreutils];
+        runtimeEnv = {
+          NEO_WG_IF = wg;
+          NEO_RANGE = cfg.networkRange;
+          NEO_APP_NAMES =
+            if !cfg.appNames
+            then "off"
+            else if !cfg.acceptDns
+            then "no-dns"
+            else if appNamesToCheck == []
+            then "none"
+            else "check";
+          NEO_CHECK_NAME = optionalString (appNamesToCheck != []) (head appNamesToCheck);
+          NEO_RESOLVER = resolverAddress;
+          NEO_DOMAIN = toString domain;
+        };
+        text = builtins.readFile ./check.sh;
+      });
     in {
       config = mkIf cfg.enabled {
         # The NixOS module opens the WireGuard port; NetBird's DNS forwarder
@@ -206,9 +173,10 @@
 
           netbird-login = mkIf (cfg.setupKey != null) {
             # Read by `netbird up` (flags from NB_* variables), first login only.
-            environment =
-              {NB_MANAGEMENT_URL = managementUrl;}
-              // {NB_HOSTNAME = cfg.hostname;};
+            environment = {
+              NB_MANAGEMENT_URL = managementUrl;
+              NB_HOSTNAME = cfg.hostname;
+            };
           };
 
           # Non-blocking: compares what settings.toml says with what the
@@ -221,7 +189,6 @@
             wants = ["netbird.service"];
             partOf = ["netbird.service"];
             wantedBy = ["netbird.service"];
-            path = [pkgs.iproute2 pkgs.gawk pkgs.dnsutils pkgs.coreutils];
             retryInterval = 15;
             maxAttempts = 20;
             script = checkScript;

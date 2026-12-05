@@ -70,7 +70,7 @@ fi
 echo "netbird-server-setup: network range $NEO_RANGE, IPv6 off"
 
 netbird_addr() {
-  ip -4 -o addr show dev wt0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 || true
+  ip -4 -o addr show dev "$NEO_WG_IF" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 || true
 }
 
 if [ "$NEO_ENROL" = true ]; then

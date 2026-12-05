@@ -17,7 +17,7 @@
       client = config.neo.services.netbird;
       swag = config.neo.services.swag;
       host = lib.neo.publicHost config cfg;
-      url = "https://${toString host}";
+      url = toString (lib.neo.publicUrl config cfg);
       appdata = cfg.appdata;
       configTemplate = "netbird-server-config.yaml";
       ownerTemplate = "netbird-server-owner.json";
@@ -51,6 +51,7 @@
           NEO_HOSTNAME = toString client.hostname;
           # Only with a NetBird client on this machine.
           NEO_NETBIRD = optionalString enrol netbirdCli;
+          NEO_WG_IF = optionalString (enrol || zone) config.services.netbird.clients.default.interface;
         };
         text = builtins.readFile ./setup.sh;
       };
@@ -60,7 +61,7 @@
           lib.neo.requireSecrets "netbird-server" cfg ["ownerPassword" "relaySecret" "dataKey" "sessionKey"]
           ++ [
             {
-              assertion = cfg.ownerEmail != null && cfg.ownerEmail != "";
+              assertion = lib.neo.isSet cfg.ownerEmail;
               message = "neo.services.netbird-server: ownerEmail (Administrator e-mail) must be set.";
             }
             {
