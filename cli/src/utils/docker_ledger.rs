@@ -134,29 +134,26 @@ pub fn reconcile(ledger: &mut Ledger, plan: &[PlanImage], state: &State, now: i6
             continue;
         };
         let digest = pick_digest(&p.image, &local.repo_digests);
-        let same = entry.current().is_some_and(|v| v.id == local.id);
-        if same {
-            let cur = entry
-                .versions
-                .iter_mut()
-                .find(|v| v.is_current())
-                .expect("current exists");
-            if cur.digest.is_none() {
-                cur.digest = digest;
+        match entry.versions.iter_mut().find(|v| v.is_current()) {
+            Some(cur) if cur.id == local.id => {
+                if cur.digest.is_none() {
+                    cur.digest = digest;
+                }
+                cur.local = true;
             }
-            cur.local = true;
-        } else {
-            entry.close_current(&now_s);
-            entry.versions.insert(
-                0,
-                Version {
-                    id: local.id.clone(),
-                    digest,
-                    from: now_s.clone(),
-                    until: None,
-                    local: true,
-                },
-            );
+            _ => {
+                entry.close_current(&now_s);
+                entry.versions.insert(
+                    0,
+                    Version {
+                        id: local.id.clone(),
+                        digest,
+                        from: now_s.clone(),
+                        until: None,
+                        local: true,
+                    },
+                );
+            }
         }
     }
 

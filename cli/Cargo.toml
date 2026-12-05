@@ -2,7 +2,7 @@
 name = "neo"
 version = "0.1.0"
 edition = "2021"
-description = "Neo homeserver CLI - Rust replacement for bootstrap CLI"
+description = "Neo homeserver CLI and web UI"
 license = "MIT"
 
 [dependencies]

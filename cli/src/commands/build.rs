@@ -16,8 +16,7 @@ pub fn build(config_path: &str, config: &DocumentMut, dry_run: bool, nix_cmd: &s
     );
     if dry_run {
         println!(
-            "DRY-RUN: nix build .#nixosConfigurations.neo.config.system.build.toplevel + {} + git commit-if-changes (in {})",
-            &vm, config_path
+            "DRY-RUN: nix build {TOPLEVEL_ATTR} + {vm} + git commit-if-changes (in {config_path})"
         );
         return Ok(());
     }

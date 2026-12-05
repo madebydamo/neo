@@ -344,19 +344,8 @@ pub fn get_current_branch(config_path: &str) -> Result<String> {
     let name = std::string::String::from_utf8_lossy(&out.stdout)
         .trim()
         .to_string();
-    if !name.is_empty() {
-        Ok(name)
-    } else {
-        let out = Command::new("git")
-            .current_dir(config_path)
-            .args(["rev-parse", "--abbrev-ref", "HEAD"])
-            .output()
-            .context("get abbrev ref")?;
-        let n = std::string::String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .to_string();
-        Ok(if n.is_empty() { "HEAD".to_string() } else { n })
-    }
+    // Detached: `rev-parse --abbrev-ref HEAD` would say HEAD as well.
+    Ok(if name.is_empty() { "HEAD".into() } else { name })
 }
 
 #[cfg(test)]

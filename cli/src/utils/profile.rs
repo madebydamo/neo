@@ -15,27 +15,15 @@ pub const PROFILE_SERVER: &str = "server";
 /// Normalize an explicit profile/section string into `local` or `server`.
 /// Returns `None` if empty (caller should apply auto detection).
 fn normalize_profile_arg(raw: &str) -> Option<&'static str> {
-    let s = raw.trim();
-    if s.is_empty() {
-        return None;
-    }
-    match s {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" => None,
         "local" | "cli" | "neo-cli" => Some(PROFILE_LOCAL),
         "server" => Some(PROFILE_SERVER),
-        other => {
-            // Unknown values: treat "local"/"server" case-insensitively if possible.
-            let lower = other.to_ascii_lowercase();
-            if lower == PROFILE_LOCAL {
-                Some(PROFILE_LOCAL)
-            } else if lower == PROFILE_SERVER {
-                Some(PROFILE_SERVER)
-            } else {
-                eprintln!(
-                    "warning: unknown profile/section {:?} — expected local|server (using auto)",
-                    raw
-                );
-                None
-            }
+        _ => {
+            eprintln!(
+                "warning: unknown profile/section {raw:?} — expected local|server (using auto)"
+            );
+            None
         }
     }
 }
@@ -92,30 +80,29 @@ fn shared_str<'a>(doc: &'a DocumentMut, key: &str) -> Option<&'a str> {
 /// A flake ref that only exists on the machine that has this checkout.
 /// `git+file:`, `path:`, `file:`, and absolute or relative directories.
 pub fn is_local_flake_ref(raw: &str) -> bool {
-    let base = raw.trim().split('#').next().unwrap_or("").trim();
-    base.starts_with('/')
-        || base.starts_with("./")
-        || base.starts_with("../")
-        || base.starts_with("git+file:")
-        || base.starts_with("path:")
-        || base.starts_with("file:")
+    let base = flake_base(raw);
+    is_path(base) || LOCAL_SCHEMES.iter().any(|p| base.starts_with(p))
+}
+
+/// Longest first: `git+file://` before `git+file:`.
+const LOCAL_SCHEMES: [&str; 5] = ["git+file://", "git+file:", "path:", "file://", "file:"];
+
+fn flake_base(raw: &str) -> &str {
+    raw.trim().split('#').next().unwrap_or("").trim()
+}
+
+fn is_path(s: &str) -> bool {
+    s.starts_with('/') || s.starts_with("./") || s.starts_with("../")
 }
 
 /// Directory form of a local flake ref, without a `git+file:` / `path:` prefix.
 fn local_flake_dir(raw: &str) -> Option<String> {
-    let base = raw.trim().split('#').next().unwrap_or("").trim();
-    let path = base
-        .strip_prefix("git+file://")
-        .or_else(|| base.strip_prefix("git+file:"))
-        .or_else(|| base.strip_prefix("path:"))
-        .or_else(|| base.strip_prefix("file://"))
-        .or_else(|| base.strip_prefix("file:"))
+    let base = flake_base(raw);
+    let path = LOCAL_SCHEMES
+        .iter()
+        .find_map(|p| base.strip_prefix(p))
         .unwrap_or(base);
-    if path.starts_with('/') || path.starts_with("./") || path.starts_with("../") {
-        Some(path.to_string())
-    } else {
-        None
-    }
+    is_path(path).then(|| path.to_string())
 }
 
 /// `nix flake init -t` ref for a neo input. Local inputs become `<dir>#homeserver`.

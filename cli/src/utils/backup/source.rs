@@ -95,6 +95,13 @@ fn enabled_destinations(doc: &DocumentMut) -> Vec<(&str, &toml_edit::Item)> {
     }
 }
 
+/// What every destination of this machine shares.
+struct Host {
+    source_dir: String,
+    root: String,
+    hostname: String,
+}
+
 impl Source {
     /// The enabled backup destinations in settings.toml, in the order a restore
     /// tries them: by `priority`, then name (the backup's own run order,
@@ -107,30 +114,34 @@ impl Source {
             return Ok(Vec::new());
         }
         let root = volumes_root(doc);
-        let source_dir = b
-            .get("sourceDir")
-            .and_then(|v| v.as_str())
-            .unwrap_or(&root)
-            .to_string();
+        let host = Host {
+            source_dir: b
+                .get("sourceDir")
+                .and_then(|v| v.as_str())
+                .unwrap_or(&root)
+                .to_string(),
+            hostname: hostname(doc),
+            root,
+        };
         let mut found = Vec::new();
         for (name, d) in enabled_destinations(doc) {
             let priority = d
                 .get("priority")
                 .and_then(|v| v.as_integer())
                 .unwrap_or(100);
-            found.push((priority, Self::destination(doc, name, d, &source_dir)?));
+            found.push((priority, Self::destination(name, d, &host)?));
         }
         found.sort_by(|(pa, a), (pb, b)| pa.cmp(pb).then_with(|| a.name.cmp(&b.name)));
         Ok(found.into_iter().map(|(_, s)| s).collect())
     }
 
     /// One destination table (`services.backup.destinations.<name>`).
-    fn destination(
-        doc: &DocumentMut,
-        name: &str,
-        b: &toml_edit::Item,
-        source_dir: &str,
-    ) -> Result<Source> {
+    fn destination(name: &str, b: &toml_edit::Item, host: &Host) -> Result<Source> {
+        let Host {
+            source_dir,
+            root,
+            hostname,
+        } = host;
         let at = format!("services.backup.destinations.{name}");
         let get = |k: &str| b.get(k).and_then(|v| v.as_str()).map(str::to_string);
         let format = match get("format").as_deref().unwrap_or("files") {
@@ -163,7 +174,7 @@ impl Source {
                 let url = get("storeUrl")
                     .filter(|u| !u.is_empty())
                     .with_context(|| format!("{at}.storeUrl is not set"))?;
-                let client = get("storeClient").unwrap_or_else(|| hostname(doc));
+                let client = get("storeClient").unwrap_or_else(|| hostname.clone());
                 let location = store_location(&url, &client)?;
                 store = Some(StoreRef {
                     url: normalize_store_url(&url),
@@ -174,12 +185,11 @@ impl Source {
             }
             other => bail!("{at}.target = {other:?} is not ssh, disk or store"),
         };
-        let root = volumes_root(doc);
         let folder = Path::new(source_dir)
             .file_name()
             .map(|f| f.to_string_lossy().to_string())
             .unwrap_or_else(|| "neo".into());
-        if format != Format::Zfs && source_dir.trim_end_matches('/') != root {
+        if format != Format::Zfs && source_dir.trim_end_matches('/') != root.as_str() {
             bail!(
                 "the backup copies {source_dir}, not all of {root}: restore it by hand (docs/RESTORE.md)"
             );
@@ -188,7 +198,7 @@ impl Source {
             name: name.to_string(),
             location,
             format,
-            remote_path: get("remotePath").unwrap_or_else(|| hostname(doc)),
+            remote_path: get("remotePath").unwrap_or_else(|| hostname.clone()),
             folder,
             dataset: get("dataset").unwrap_or_default(),
             ssh_key: get("sshKey").unwrap_or_else(|| "/etc/ssh/ssh_host_ed25519_key".into()),

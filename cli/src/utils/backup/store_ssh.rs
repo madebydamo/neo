@@ -197,10 +197,12 @@ pub fn apply_routes(
     })?;
     for route in routes {
         if let Some(p) = route.picked_source(work)? {
-            let known = out.iter().any(|s| {
-                s.store.as_ref().is_some_and(|r| {
-                    r.over_ssh && r.url == route.url && r.client == p.store.as_ref().unwrap().client
-                }) && s.remote_path == p.remote_path
+            let known = p.store.as_ref().is_some_and(|picked| {
+                out.iter().any(|s| {
+                    s.store.as_ref().is_some_and(|r| {
+                        r.over_ssh && r.url == route.url && r.client == picked.client
+                    }) && s.remote_path == p.remote_path
+                })
             });
             if !known {
                 out.insert(0, p);

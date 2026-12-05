@@ -78,13 +78,12 @@ pub fn stage(config_path: &str, report: &Report) -> Result<()> {
 /// Instantiate `template` into a scratch directory and apply it to `config_path`.
 pub fn install(config_path: &str, template: &str, nix_cmd: &str) -> Result<Report> {
     let scratch = TempDir::new("neo-template")?;
-    let result = run_nix(
+    run_nix(
         &scratch.path().to_string_lossy(),
         nix_cmd,
         &["flake", "init", "-t", template],
-    )
-    .and_then(|_| apply(Path::new(config_path), scratch.path()));
-    result
+    )?;
+    apply(Path::new(config_path), scratch.path())
 }
 
 /// Apply the template files in `new_dir` to the config repo `dir`.
