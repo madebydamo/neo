@@ -35,6 +35,14 @@ in {
     neo = rec {
       ingressVariants = defaultIngress;
 
+      # Web UI labels of the variants (Reachable from, Default access).
+      ingressChoiceLabels = {
+        local = "Home network";
+        tailscale = "Tailscale";
+        netbird = "NetBird";
+        web = "Internet";
+      };
+
       # HTTP-context maps + geo. Included from nginx.conf (see swag-patcher).
       # netbirdRanges: the NetBird network's address ranges (empty without
       # the client). They lie in private or Tailscale space, so they are
@@ -106,41 +114,24 @@ in {
           ''
         }
 
-        map $host $ingress_allow_local {
-            default 1;
-        ${denyLines services "local"}}
-
-        map $host $ingress_allow_tailscale {
-            default 1;
-        ${denyLines services "tailscale"}}
-
-        map $host $ingress_allow_netbird {
-            default 1;
-        ${denyLines services "netbird"}}
-
-        map $host $ingress_allow_web {
-            default 1;
-        ${denyLines services "web"}}
-      '';
+        ${lib.concatMapStringsSep "\n" (v: ''
+            map $host $ingress_allow_${v} {
+                default 1;
+            ${denyLines services v}}
+          '')
+          defaultIngress}'';
 
       # Server-context deny. Included from listen-https.conf so every vhost
       # (mkSubdomainProxyConf and hand-written) is gated.
       ingressAccessConf = ''
         ## Neo-managed — deny requests whose ingress class is not selected.
         set $ingress_ok 1;
-        if ($ingress_class = local) {
-            set $ingress_ok $ingress_allow_local;
-        }
-        if ($ingress_class = tailscale) {
-            set $ingress_ok $ingress_allow_tailscale;
-        }
-        if ($ingress_class = netbird) {
-            set $ingress_ok $ingress_allow_netbird;
-        }
-        if ($ingress_class = web) {
-            set $ingress_ok $ingress_allow_web;
-        }
-        if ($uri ~ ^/_neo404/) {
+        ${concatMapStrings (v: ''
+            if ($ingress_class = ${v}) {
+                set $ingress_ok $ingress_allow_${v};
+            }
+          '')
+          defaultIngress}if ($uri ~ ^/_neo404/) {
             set $ingress_ok 1;
         }
         if ($ingress_ok = 0) {

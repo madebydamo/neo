@@ -11,7 +11,7 @@
 #   };
 {lib, ...}: {
   libExtensions.ssh = {
-    neo = {
+    neo = rec {
       # Default path of the auto-generated homeserver ed25519 key (see modules/core/base.nix).
       defaultHomeserverSshKey = "/home/homeserver/.ssh/id_ed25519";
       # Machine git identity key (see modules/core/git.nix), root:neo-git 0640.
@@ -78,7 +78,7 @@
       mkSshConnectionOptions = {
         # Local sibling band start (host). Other SSH fields step by 10.
         rankBase ? 10,
-        defaultSshKey ? "/home/homeserver/.ssh/id_ed25519",
+        defaultSshKey ? defaultHomeserverSshKey,
         hostDescription ? "Remote hostname or IP",
         userDescription ? "Username for the SSH connection",
         sshKeyDescription ? "Path to the SSH private key. Defaults to the auto-generated homeserver key (created at activation if missing).",

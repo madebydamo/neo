@@ -3,7 +3,14 @@
 {lib, ...}: let
   neoUi = (import ../ui.nix {inherit lib;}).libExtensions.ui.neo.ui;
   inherit (neoUi.groups) access advanced;
-  inherit ((import ./ingress.nix {inherit lib;}).libExtensions.ingress.neo) ingressVariants;
+  inherit ((import ./ingress.nix {inherit lib;}).libExtensions.ingress.neo) ingressVariants ingressChoiceLabels;
+  inherited = from: label: {
+    inherits = {
+      path = from;
+      inherit label;
+      fromModule = true;
+    };
+  };
   publicHost = config: cfg: let
     domain = config.neo.services.swag.domain or null;
     subdomain = cfg.subdomain or null;
@@ -120,13 +127,6 @@ in {
           publicPaths = [];
         };
         auth = lib.recursiveUpdate defaultAuth (builtins.removeAttrs (args.auth or {}) ["available"]);
-        inherited = from: label: {
-          inherits = {
-            path = from;
-            inherit label;
-            fromModule = true;
-          };
-        };
       in
         with lib; {
           subdomain =
@@ -163,12 +163,7 @@ in {
                 label = "Reachable from";
                 summary = true;
                 choices = ingressVariants;
-                choiceLabels = {
-                  local = "Home network";
-                  tailscale = "Tailscale";
-                  netbird = "NetBird";
-                  web = "Internet";
-                };
+                choiceLabels = ingressChoiceLabels;
               };
             }
             // lib.optionalAttrs (ingress == null) (inherited "access.defaultIngress" "Default access");
@@ -270,12 +265,8 @@ in {
             group = access;
             inherit label;
           };
-          inherits = {
-            path = "access.defaultSso";
-            label = "Default sign-in";
-            fromModule = true;
-          };
-        };
+        }
+        // inherited "access.defaultSso" "Default sign-in";
 
       # Enabled services that get a SWAG subdomain (certs, DNS, proxy-conf materialization).
       # Includes swag itself for the dashboard UI at swag.<domain>.

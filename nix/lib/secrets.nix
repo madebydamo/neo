@@ -19,7 +19,9 @@
 #     description = "WebDAV password";
 #     rank = 20;
 #   };
-{lib, ...}: {
+{lib, ...}: let
+  inherit ((import ./option.nix {inherit lib;}).libExtensions.option.neo) mkOption;
+in {
   libExtensions.secrets = {
     neo = rec {
       secretsDir = "/run/neo-secrets";
@@ -70,17 +72,7 @@
           } when enabled (${entry.hint}).";
         });
 
-      mkSecretOption = {
-        rank ? null,
-        helper ? null,
-        ui ? null,
-        ...
-      } @ args:
-        lib.mkOption ({type = lib.types.str;} // removeAttrs args ["rank" "helper" "ui"])
-        // lib.optionalAttrs (rank != null) {inherit rank;}
-        // lib.optionalAttrs (helper != null) {inherit helper;}
-        // lib.optionalAttrs (ui != null) {inherit ui;}
-        // {secret = true;};
+      mkSecretOption = args: mkOption ({type = lib.types.str;} // args) // {secret = true;};
 
       secrets = rec {
         # Marker that every placeholder starts with (leak guard, web UI masking).

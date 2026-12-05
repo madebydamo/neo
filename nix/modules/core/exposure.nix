@@ -27,14 +27,7 @@
       map (port: {
         inherit proto port iface;
         firewall = true;
-      })
-      ports
-      ++ lib.concatMap (r:
-        map (port: {
-          inherit proto port iface;
-          firewall = true;
-        }) (lib.range r.from r.to))
-      ranges;
+      }) (ports ++ lib.concatMap (r: lib.range r.from r.to) ranges);
     firewallPorts =
       expand "tcp" null fw.allowedTCPPorts fw.allowedTCPPortRanges
       ++ expand "udp" null fw.allowedUDPPorts fw.allowedUDPPortRanges
@@ -120,7 +113,17 @@
       lib.findFirst (d: d.protocol == p.proto && d.port == p.port && (d.interface == null || d.interface == p.iface)) null declared;
     portRows =
       map (p: let
-        d = describe p;
+        found = describe p;
+        d =
+          if found == null
+          then {
+            id = null;
+            label = "Unknown";
+            service = null;
+            login = "";
+            open = false;
+          }
+          else found;
       in {
         protocol = p.proto;
         inherit (p) port;
@@ -129,38 +132,13 @@
         # Docker binds the port to this address only ("" = every address).
         address = p.address or "";
         firewall = firewallState p;
-        described = d != null;
-        id =
-          if d == null
-          then null
-          else d.id;
-        label =
-          if d == null
-          then "Unknown"
-          else d.label;
-        service =
-          if d == null
-          then null
-          else d.service;
-        login =
-          if d == null
-          then ""
-          else d.login;
-        open =
-          if d == null
-          then false
-          else d.open;
+        described = found != null;
+        inherit (d) id label service login open;
       })
       discovered;
 
     # --- Apps -------------------------------------------------------------
-    isOption = o: builtins.isAttrs o && (o._type or null) == "option";
-    subOptions = name: let
-      o = options.neo.services.${name} or null;
-    in
-      if isOption o && (o.type.name or "") == "submodule"
-      then o.type.getSubOptions []
-      else {};
+    subOptions = lib.neo.serviceSubOptions options;
     inheritsFrom = o: (o.inherits or {}).path or null;
 
     # tinyauth per-app ACLs: who may open `app` (users, then provider groups).
@@ -188,7 +166,7 @@
       authAvailable = !(subs.auth.internal or false);
     in {
       inherit name;
-      title = meta.title or name;
+      title = name;
       icon = meta.icon or null;
       url = lib.neo.publicUrl config svc;
       hosts =

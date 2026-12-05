@@ -57,19 +57,23 @@
     ui ? null,
     ...
   } @ args: let
-    o = lib.mkOption (removeAttrs args ["rank" "helper" "ui"]);
-    extra =
-      (lib.optionalAttrs (rank != null) {inherit rank;})
-      // (lib.optionalAttrs (helper != null) {inherit helper;})
-      // (lib.optionalAttrs (ui != null) {inherit ui;});
   in
-    if extra == {}
-    then o
-    else o // extra;
+    lib.mkOption (removeAttrs args ["rank" "helper" "ui"])
+    // lib.optionalAttrs (rank != null) {inherit rank;}
+    // lib.optionalAttrs (helper != null) {inherit helper;}
+    // lib.optionalAttrs (ui != null) {inherit ui;};
 in {
   libExtensions.option = {
     neo = {
       inherit mkOption;
+
+      # Options inside neo.services.<name> (its submodule), {} for anything else.
+      serviceSubOptions = options: name: let
+        o = options.neo.services.${name} or null;
+      in
+        if lib.isOption o && (o.type.name or "") == "submodule"
+        then o.type.getSubOptions []
+        else {};
 
       # An option whose default is another setting (or computed from it), e.g.
       # a device name that follows the server name. `from` is the source's

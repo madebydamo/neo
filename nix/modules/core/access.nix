@@ -20,7 +20,6 @@
     cfg = config.neo.access;
     tinyauth = config.neo.services.tinyauth or {};
 
-    isOption = o: builtins.isAttrs o && (o._type or null) == "option";
     # Paths (below a service) of options that take their value from a module,
     # into plain submodules (auth.enabled), not into attrsOf / listOf entries.
     inheritedPaths = prefix: opts:
@@ -28,7 +27,7 @@
         k: let
           o = opts.${k};
         in
-          if isOption o
+          if lib.isOption o
           then
             if (o.inherits.fromModule or false)
             then [
@@ -44,11 +43,7 @@
       ) (lib.filter (k: !(lib.hasPrefix "_" k)) (lib.attrNames opts));
 
     serviceDefaults = name: let
-      opt = options.neo.services.${name};
-      subs =
-        if isOption opt && (opt.type.name or "") == "submodule"
-        then opt.type.getSubOptions []
-        else {};
+      subs = lib.neo.serviceSubOptions options name;
     in
       lib.foldl' lib.recursiveUpdate {} (map (
         i:
@@ -71,12 +66,7 @@
             label = "Apps are reachable from";
             summary = true;
             choices = lib.neo.ingressVariants;
-            choiceLabels = {
-              local = "Home network";
-              tailscale = "Tailscale";
-              netbird = "NetBird";
-              web = "Internet";
-            };
+            choiceLabels = lib.neo.ingressChoiceLabels;
           };
         };
 

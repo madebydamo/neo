@@ -5,24 +5,17 @@
 # authBlock  → location-level include (tinyauth-location.conf)
 # authLocations → server-level include (tinyauth-server.conf)
 {lib, ...}: let
+  authOn = config: cfg: cfg.auth.enabled && config.neo.services.tinyauth.enabled;
   inherit ((import ./geo.nix {inherit lib;}).libExtensions.geo.neo) geoAccessInclude;
   inherit ((import ./listen.nix {inherit lib;}).libExtensions.listen.neo) httpsListenInclude;
 in {
   libExtensions.authorization = {
     neo = rec {
       # Location-block snippet. Leading "\n  " is required for the dashboard regex.
-      authBlock = config: cfg: let
-        tinyauthCfg = config.neo.services.tinyauth;
-        authEnabled = cfg.auth.enabled && tinyauthCfg.enabled;
-      in
-        lib.optionalString authEnabled "\n    include /config/nginx/tinyauth-location.conf;";
+      authBlock = config: cfg: lib.optionalString (authOn config cfg) "\n    include /config/nginx/tinyauth-location.conf;";
 
       # Server-block snippet: internal /tinyauth auth subrequest.
-      authLocations = config: cfg: let
-        tinyauthCfg = config.neo.services.tinyauth;
-        authEnabled = cfg.auth.enabled && tinyauthCfg.enabled;
-      in
-        lib.optionalString authEnabled "\n  include /config/nginx/tinyauth-server.conf;";
+      authLocations = config: cfg: lib.optionalString (authOn config cfg) "\n  include /config/nginx/tinyauth-server.conf;";
 
       # Materialized as /config/nginx/tinyauth-location.conf.
       # Redirect target comes from Tinyauth (X-Tinyauth-Location), including 403.

@@ -5,19 +5,18 @@
       geoAccessInclude = "  include /config/nginx/geo-access.conf;\n";
 
       mkDbipConf = geo: let
-        upper = c: lib.toUpper c;
         whitelistBody =
           if geo.countryWhitelist == []
           then "    default yes;\n"
           else
             "    default no;\n"
-            + lib.concatMapStrings (c: "    ${upper c} yes;\n") geo.countryWhitelist;
+            + lib.concatMapStrings (c: "    ${lib.toUpper c} yes;\n") geo.countryWhitelist;
         blacklistBody =
           "    default yes;\n"
-          + lib.concatMapStrings (c: "    ${upper c} no;\n") geo.countryBlacklist;
+          + lib.concatMapStrings (c: "    ${lib.toUpper c} no;\n") geo.countryBlacklist;
         continentBody =
           "    default yes;\n"
-          + lib.concatMapStrings (c: "    ${upper c} no;\n") geo.continentBlacklist;
+          + lib.concatMapStrings (c: "    ${lib.toUpper c} no;\n") geo.continentBlacklist;
         # nginx geo is longest-prefix match: the more specific range wins on overlap.
         ipAccessBody =
           "    default \"\";\n"
