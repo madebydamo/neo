@@ -43,19 +43,19 @@
           NEO_DATASET = cfg.dataset;
           NEO_ENCRYPTED = boolToString (isDataset && cfg.encrypted);
           NEO_KEY_FILE = optionalString (isDataset && cfg.encrypted) keyFile;
-          NEO_CLIENTS = concatStringsSep "\n" (mapAttrsToList (client: c: "${client} ${c.format}") cfg.clients);
+          NEO_CLIENTS = concatStringsSep "\n" (attrNames cfg.clients);
         };
         text = builtins.readFile ./setup.sh;
       };
 
       userOf = client: "backup-${client}";
+      gatePrefix = client:
+        if isDataset
+        then "${cfg.dataset}/${client}"
+        else "-";
       keysFile = client: c:
         concatMapStrings (key: ''
-          restrict,command="${gate} ${c.format} ${
-            if isDataset
-            then "${cfg.dataset}/${client}"
-            else "-"
-          }" ${key}
+          restrict,command="${gate} ${c.format} ${gatePrefix client}" ${key}
         '')
         c.publicKeys;
 
@@ -77,10 +77,7 @@
         clients =
           mapAttrs (client: c: {
             inherit (c) format publicKeys;
-            gatePrefix =
-              if isDataset
-              then "${cfg.dataset}/${client}"
-              else "-";
+            gatePrefix = gatePrefix client;
           })
           cfg.clients;
       };

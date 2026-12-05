@@ -7,7 +7,7 @@
 #   NEO_DATASET    ZFS dataset (dataset)
 #   NEO_ENCRYPTED  true | false (dataset)
 #   NEO_KEY_FILE   passphrase file (encrypted)
-#   NEO_CLIENTS    lines "<client> <files|encrypted|zfs>"
+#   NEO_CLIENTS    client names, one per line
 #
 # Sent ZFS backups land in <dataset>/<client>/<name> and inherit its encryption.
 
@@ -85,6 +85,6 @@ chown root:root "$NEO_PATH"
 # Readable, not 0711: rsync opens every parent folder of its destination.
 chmod 0755 "$NEO_PATH"
 
-while read -r client _; do
+while read -r client; do
   [ -z "$client" ] || setup_client "$client"
 done <<<"$NEO_CLIENTS"
