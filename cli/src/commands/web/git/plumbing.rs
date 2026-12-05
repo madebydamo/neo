@@ -1,4 +1,3 @@
-//! Low-level git command helpers for the web UI.
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -23,21 +22,12 @@ pub(crate) fn git_stdout(dir: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
 
-/// True when staged or unstaged changes exist (`pathspec` limits the check when set).
-pub(crate) fn git_dirty(dir: &Path, pathspec: Option<&str>) -> bool {
-    let is_dirty = |cached: bool| {
-        let mut args: Vec<&str> = vec!["diff"];
-        if cached {
-            args.push("--cached");
-        }
-        args.push("--quiet");
-        if let Some(p) = pathspec {
-            args.push("--");
-            args.push(p);
-        }
-        git_output(dir, &args)
+/// Staged or unstaged changes to tracked files.
+pub(crate) fn is_worktree_dirty(dir: &Path) -> bool {
+    let differs = |args: &[&str]| {
+        git_output(dir, args)
             .map(|o| !o.status.success())
             .unwrap_or(false)
     };
-    is_dirty(true) || is_dirty(false)
+    differs(&["diff", "--cached", "--quiet"]) || differs(&["diff", "--quiet"])
 }
