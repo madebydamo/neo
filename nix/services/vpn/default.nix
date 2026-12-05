@@ -1,6 +1,6 @@
 # VPN (gluetun) service implementation with automatic overlay for VPN-routed services.
 {...}: {
-  flake.modules.nixos.docker-networks = {
+  flake.modules.nixos.vpn-networks = {
     config,
     lib,
     ...
@@ -11,15 +11,11 @@
       # mkDefault: a container that names its own networks keeps them. Adding
       # vpn.networks on top would list a network twice, which Docker refuses
       # ("network … is specified multiple times").
-      patch = value: {networks = mkDefault value.vpn.networks;};
-      all-containers = value: value.vpn.internalContainers ++ value.vpn.containers;
-      mapper = _: value: map (containerName: {${containerName} = patch value;}) (all-containers value);
-
-      patchedContainers = mergeAttrsList (flatten (attrsets.mapAttrsToList mapper services));
+      patchedContainers = concatMapAttrs (_: value:
+        genAttrs (value.vpn.internalContainers ++ value.vpn.containers) (_: {networks = mkDefault value.vpn.networks;}))
+      services;
     in {
-      config = {
-        virtualisation.oci-containers.containers = patchedContainers;
-      };
+      config.virtualisation.oci-containers.containers = patchedContainers;
     };
   flake.modules.nixos.vpn = {
     config,
