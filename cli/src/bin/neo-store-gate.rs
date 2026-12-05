@@ -345,6 +345,7 @@ mod tests {
         for ok in [
             "zfs list -H -o name zroot".to_string(),
             format!("zfs list -H -t snapshot -o name -S createtxg -d 1 {d}"),
+            format!("zfs list -H -t snapshot -o name -s createtxg -d 1 {d}"),
             format!("zfs recv -u -F -o canmount=noauto -o com.sun:auto-snapshot=false {d}"),
             format!("zfs create -p -o canmount=off {P}"),
             format!("zfs destroy {d}@neo-backup-20261103"),
@@ -354,6 +355,7 @@ mod tests {
             assert!(allowed(&ok, "zfs"), "{ok}");
         }
         for bad in [
+            format!("zfs list -H -t snapshot -o name -d 1 {d}"),
             format!("zfs recv -u -F -o canmount=noauto -o com.sun:auto-snapshot=false {P}"),
             "zfs recv -u -F -o canmount=noauto -o com.sun:auto-snapshot=false zroot/neo".into(),
             format!("zfs recv -u -F -o mountpoint=/etc {d}"),

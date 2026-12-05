@@ -232,7 +232,7 @@ backup_zfs() {
   echo "$snap" >"$state_dir/zfs-base-$NEO_NAME"
   # There: what the retention keeps (the new one always).
   local names keep
-  names=$(at_dest zfs list -H -t snapshot -o name -d 1 "$NEO_DEST_DATASET" | sed -n "s|^.*@\($PREFIX.*\)\$|\1|p" | sort -r)
+  names=$(at_dest zfs list -H -t snapshot -o name -s createtxg -d 1 "$NEO_DEST_DATASET" | sed -n "s|^.*@\($PREFIX.*\)\$|\1|p" | sort -r)
   keep=$(zfs_keep <<<"$names")
   for s in $names; do
     grep -qx -- "$s" <<<"$keep" || at_dest zfs destroy "$NEO_DEST_DATASET@$s" || true
