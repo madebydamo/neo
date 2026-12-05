@@ -1,9 +1,5 @@
-//! HTML for the changes preview: summary header, semantic settings summary,
-//! file tree and per-file unified / split diffs.
-//!
-//! Interactivity (jump, expand context, view toggle, expand/collapse all) is done by
-//! delegated handlers in `static/diff_view.js` keyed on `data-diff-*` attributes, so
-//! the markup works whether it is swapped in by htmx or `innerHTML`.
+//! Interactivity is delegated to `static/diff_view.js` via `data-diff-*` attributes, so the
+//! markup works whether htmx or `innerHTML` swaps it in.
 mod hunks;
 mod semantic;
 mod tree;
@@ -19,9 +15,7 @@ use tree::render_tree;
 /// Total diff lines rendered across all files.
 const MAX_LINES_TOTAL: usize = 10_000;
 
-/// Options for [`render_changes`].
 pub struct RenderOptions<'a> {
-    /// Explanatory line under the summary header.
     pub subtitle: Option<&'a str>,
     /// Semantic `settings.toml` summary (`Err` = could not be computed).
     pub semantic: Option<&'a Result<SettingsDiff, String>>,
@@ -94,10 +88,6 @@ pub(super) fn stat_bar(adds: u32, dels: u32) -> String {
     s
 }
 
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
-
 fn render_header(set: &ChangeSet, opts: &RenderOptions) -> String {
     let n = set.files.len();
     let (adds, dels) = (set.additions(), set.deletions());
@@ -128,7 +118,6 @@ fn render_header(set: &ChangeSet, opts: &RenderOptions) -> String {
     )
 }
 
-/// Full changes preview (header, semantic summary, tree, diffs).
 pub fn render_changes(set: &ChangeSet, opts: &RenderOptions) -> String {
     let mut s = String::from(r#"<div class="neo-changes" data-neo-changes>"#);
     s.push_str(&render_header(set, opts));

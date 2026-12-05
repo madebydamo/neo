@@ -119,11 +119,15 @@ pub fn slug(text: &str) -> String {
 }
 
 /// htmx navigation into `#config-content` (same as service cards).
-fn nav_attrs(url: &str) -> String {
+pub(crate) fn nav_attrs(url: &str) -> String {
     let u = escape_html(url);
     format!(
         r##"href="{u}" hx-get="{u}" hx-target="#config-content" hx-swap="innerHTML" hx-push-url="true""##
     )
+}
+
+pub(crate) fn service_url(name: &str) -> String {
+    format!("/configuration/option/{name}")
 }
 
 /// Web UI URL for an `option:` target (`pihole.localIP`, `core.volumes.appdata`)
@@ -172,7 +176,7 @@ fn link_open(dest: &str, ctx: &RenderCtx) -> Option<String> {
                 .unwrap_or_default();
             format!(
                 r#"<a {} class="neo-guide-chip" data-guide-service="{}">{icon}"#,
-                nav_attrs(&format!("/configuration/option/{target}")),
+                nav_attrs(&service_url(target)),
                 escape_html(target)
             )
         }

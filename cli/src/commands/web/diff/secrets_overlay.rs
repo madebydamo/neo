@@ -1,9 +1,5 @@
-//! Secret settings of two config versions, reduced to comparison tokens for
-//! the semantic settings diff (no secret value leaves this module).
-//!
-//! A version's secrets are secrets.yaml ∪ secrets.sops.yaml. Encryption
-//! re-randomizes every ciphertext, so a changed sops file is decrypted on both
-//! sides; when that fails, only added / removed keys can be told apart.
+//! Secrets reduced to comparison tokens (no value leaves this module). Encryption re-randomizes
+//! ciphertext, so a changed sops file is decrypted on both sides; failing that, only keys compare.
 use anyhow::Result;
 use toml_edit::{DocumentMut, Item, Value};
 
@@ -14,7 +10,7 @@ const SAME: &str = "=";
 /// Token of a secret leaf whose value differs between the sides.
 const CHANGED: &str = "≠";
 
-/// Raw files of one version (`""` = absent).
+/// `""` = absent.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SecretTexts<'a> {
     /// settings.toml: secrets still inline there take part in the comparison,

@@ -104,7 +104,7 @@ pub fn candidates(
             },
             icon: s.icon.clone(),
             enabled: s.enabled,
-            url: format!("/configuration/option/{}", s.name),
+            url: crate::commands::web::guides::service_url(&s.name),
             advanced: false,
             secret: false,
         })

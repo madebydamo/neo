@@ -1,6 +1,3 @@
-//! Data model for the pending-changes / version-compare diff preview.
-
-/// Per-file change status (from `--name-status` / porcelain status).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileStatus {
     Added,
@@ -42,7 +39,6 @@ impl FileStatus {
         }
     }
 
-    /// Human label (tooltips / screen readers).
     pub fn label(self) -> &'static str {
         match self {
             Self::Added => "Added",
@@ -56,7 +52,6 @@ impl FileStatus {
         }
     }
 
-    /// Stable key for CSS (`data-status`).
     pub fn css_key(self) -> &'static str {
         match self {
             Self::Added | Self::Untracked => "added",
@@ -95,7 +90,6 @@ pub struct Hunk {
     pub lines: Vec<DiffLine>,
 }
 
-/// One file section of a unified `git diff` patch.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FilePatch {
     pub old_path: Option<String>,
@@ -115,26 +109,22 @@ impl FilePatch {
     }
 }
 
-/// A changed file with everything the preview renders.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
     /// Current path (old path for deletions).
     pub path: String,
-    /// Previous path for renames / copies.
     pub old_path: Option<String>,
     pub status: FileStatus,
     pub additions: u32,
     pub deletions: u32,
     pub binary: bool,
     pub similarity: Option<u8>,
-    /// Mode change (`100644 → 100755`) if any.
     pub mode_change: Option<(String, String)>,
     pub hunks: Vec<Hunk>,
     /// Content was not loaded (too large / unreadable); reason for the placeholder.
     pub omitted: Option<String>,
 }
 
-/// All changes of one preview (pending worktree or rev → rev).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChangeSet {
     pub files: Vec<FileChange>,

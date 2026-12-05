@@ -1,4 +1,3 @@
-//! The file tree beside the diffs.
 use std::collections::BTreeMap;
 
 use super::super::model::{ChangeSet, FileChange};

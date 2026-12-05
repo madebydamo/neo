@@ -1,4 +1,3 @@
-//! Per-file unified / split diff tables with folded context.
 use super::super::intraline::{word_diff, Segment};
 use super::super::model::{DiffLine, FileChange, FileStatus, Hunk, LineKind};
 use super::{counts_html, file_id, plural, stat_bar, status_badge, ICON_CHEVRON, ICON_EXPAND};
@@ -204,7 +203,7 @@ fn hunk_header_row(h: &Hunk, gap: u32, cols: usize) -> String {
     )
 }
 
-/// Render unified + split tables for one file. `budget` = remaining line allowance.
+/// `budget` = remaining line allowance.
 fn render_hunks(hunks: &[Hunk], budget: &mut usize) -> String {
     let mut uni = String::from(
         r#"<table class="neo-diff-table neo-unified-table"><colgroup><col class="neo-col-ln"><col class="neo-col-ln"><col class="neo-col-sign"><col></colgroup>"#,
@@ -280,10 +279,7 @@ fn placeholder(text: &str) -> String {
 }
 
 pub(super) fn render_file(i: usize, f: &FileChange, budget: &mut usize) -> String {
-    let (dir, base) = match f.path.rfind('/') {
-        Some(p) => (&f.path[..=p], &f.path[p + 1..]),
-        None => ("", f.path.as_str()),
-    };
+    let (dir, base) = f.path.split_at(f.path.rfind('/').map_or(0, |p| p + 1));
     let rename = f
         .old_path
         .as_ref()
@@ -322,16 +318,13 @@ pub(super) fn render_file(i: usize, f: &FileChange, budget: &mut usize) -> Strin
     } else if f.binary {
         placeholder("Binary file — contents not shown.")
     } else if f.hunks.is_empty() {
-        let text = match f.status {
-            FileStatus::Renamed | FileStatus::Copied => {
-                "File moved without content changes.".to_string()
-            }
-            _ if f.mode_change.is_some() => "Only the file mode changed.".to_string(),
-            FileStatus::Added | FileStatus::Untracked => "Empty file.".to_string(),
-            FileStatus::Deleted => "Empty file deleted.".to_string(),
-            _ => "No content changes.".to_string(),
-        };
-        placeholder(&text)
+        placeholder(match f.status {
+            FileStatus::Renamed | FileStatus::Copied => "File moved without content changes.",
+            _ if f.mode_change.is_some() => "Only the file mode changed.",
+            FileStatus::Added | FileStatus::Untracked => "Empty file.",
+            FileStatus::Deleted => "Empty file deleted.",
+            _ => "No content changes.",
+        })
     } else if *budget == 0 {
         placeholder("Diff not shown — the preview size limit was reached.")
     } else {

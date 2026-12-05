@@ -1,11 +1,7 @@
-//! Parsers for `git status --porcelain=v1 -z`, `git diff --numstat -z`,
-//! `git diff --name-status -z` and unified `git diff` patches.
-//!
-//! All parsers are total: malformed records are skipped instead of failing, so a
-//! surprising git output degrades the preview rather than breaking it.
+//! All parsers are total: malformed records are skipped, so surprising git output degrades the
+//! preview rather than breaking it.
 use super::model::{DiffLine, FilePatch, FileStatus, Hunk, LineKind};
 
-/// One record of `git status --porcelain=v1 -z`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusEntry {
     /// Index (staged) status column.
@@ -32,7 +28,6 @@ pub struct NumstatEntry {
     pub old_path: Option<String>,
 }
 
-/// One record of `git diff --name-status -z`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameStatusEntry {
     pub status: FileStatus,
@@ -69,8 +64,6 @@ pub fn parse_status_z(raw: &str) -> Vec<StatusEntry> {
     out
 }
 
-/// Parse `git diff --numstat -z`.
-///
 /// Normal records are `ADD\tDEL\tPATH\0`; renames are `ADD\tDEL\t\0OLD\0NEW\0`.
 pub fn parse_numstat_z(raw: &str) -> Vec<NumstatEntry> {
     let mut out = Vec::new();

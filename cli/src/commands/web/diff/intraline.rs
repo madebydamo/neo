@@ -1,5 +1,3 @@
-//! Word-level intra-line highlighting for paired removed/added lines.
-
 /// A run of text; `changed` marks tokens not shared with the other side.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {

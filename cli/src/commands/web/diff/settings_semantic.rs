@@ -1,8 +1,5 @@
-//! Semantic diff of two `settings.toml` documents: services enabled/disabled and
-//! per-service option changes (old → new), with secret-looking values masked.
-//! Secrets kept in secrets.yaml / secrets.sops.yaml are overlaid on their
-//! settings paths, so they show as masked option changes too (and moving a
-//! secret between settings.toml and a secrets file is no change).
+//! Secrets from the secrets files are overlaid on their settings paths, so moving one between
+//! settings.toml and a secrets file is no change.
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result};
@@ -10,10 +7,8 @@ use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
 
 use crate::utils::secrets_yaml::{Node, Tree};
 
-/// Placeholder shown instead of secret values.
-pub const MASK: &str = "••••••";
+const MASK: &str = "••••••";
 
-/// Max rendered length of one value before it is shortened.
 const MAX_VALUE_LEN: usize = 160;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,10 +17,8 @@ pub struct ValueChange {
     pub path: String,
     pub old: Option<String>,
     pub new: Option<String>,
-    /// Values were masked because the key looks like a credential.
     pub secret: bool,
-    /// Both sides are lists: the items in order, each kept, added or removed,
-    /// so the summary can show "+ item" / "− item" instead of two whole lists.
+    /// Both sides are lists: the items in order, each kept, added or removed.
     pub list: Option<Vec<ListItem>>,
 }
 
@@ -45,9 +38,8 @@ pub struct ListItem {
 /// Lists longer than this (product of both lengths) skip the item diff.
 const MAX_LIST_CELLS: usize = 250_000;
 
-/// Order-preserving item diff (longest common subsequence): removed items stay
-/// where they were, added ones where they land.
-pub fn list_diff(old: &[String], new: &[String]) -> Option<Vec<ListItem>> {
+/// Longest common subsequence: removed items stay where they were, added ones where they land.
+fn list_diff(old: &[String], new: &[String]) -> Option<Vec<ListItem>> {
     let (n, m) = (old.len(), new.len());
     if n.saturating_mul(m) > MAX_LIST_CELLS {
         return None;
@@ -98,7 +90,6 @@ pub struct ServiceDiff {
     /// `enabled` before (`None` = no `[services.<name>]` table).
     pub before: Option<bool>,
     pub after: Option<bool>,
-    /// Option changes other than `enabled`.
     pub changes: Vec<ValueChange>,
 }
 
@@ -114,7 +105,6 @@ impl ServiceDiff {
     }
 }
 
-/// Non-service top-level table (`core`, `neo-cli`, `disko`, …).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SectionDiff {
     pub name: String,
@@ -135,8 +125,7 @@ impl SettingsDiff {
     }
 }
 
-/// True when a dotted key path looks like it holds a credential.
-pub fn is_secret_path(path: &str) -> bool {
+fn is_secret_path(path: &str) -> bool {
     const NEEDLES: &[&str] = &[
         "password",
         "passwd",
@@ -206,28 +195,31 @@ fn render_table_like(t: &dyn TableLike) -> String {
     }
 }
 
+fn tables_items<'a>(it: impl Iterator<Item = &'a Table>) -> Vec<String> {
+    it.map(|t| render_table_like(t)).collect()
+}
+
 fn render_array_of_tables<'a>(it: impl Iterator<Item = &'a Table>) -> String {
-    let parts: Vec<String> = it.map(|t| render_table_like(t)).collect();
-    format!("[{}]", parts.join(", "))
+    bracket(&tables_items(it))
+}
+
+fn bracket(items: &[String]) -> String {
+    format!("[{}]", items.join(", "))
 }
 
 /// Compact, decor-free TOML rendering of a value (comments / newlines dropped).
-pub fn render_value(v: &Value) -> String {
+fn render_value(v: &Value) -> String {
     match v {
         Value::String(s) => format!("{:?}", s.value()),
         Value::Integer(i) => i.value().to_string(),
         Value::Float(f) => f.value().to_string(),
         Value::Boolean(b) => b.value().to_string(),
         Value::Datetime(d) => d.value().to_string(),
-        Value::Array(a) => {
-            let parts: Vec<String> = a.iter().map(render_value).collect();
-            format!("[{}]", parts.join(", "))
-        }
+        Value::Array(a) => bracket(&a.iter().map(render_value).collect::<Vec<_>>()),
         Value::InlineTable(t) => render_table_like(t),
     }
 }
 
-/// One flattened setting: its compact text, and its items when it is a list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Flat {
     text: String,
@@ -240,21 +232,17 @@ impl Flat {
     }
 }
 
-fn flat_value(v: &Value) -> Flat {
-    match v {
-        Value::Array(a) => Flat {
-            text: render_value(v),
-            items: Some(a.iter().map(render_value).collect()),
-        },
-        _ => Flat::scalar(render_value(v)),
+fn flat_list(items: Vec<String>) -> Flat {
+    Flat {
+        text: bracket(&items),
+        items: Some(items),
     }
 }
 
-fn flat_tables<'a>(it: impl Iterator<Item = &'a Table>) -> Flat {
-    let items: Vec<String> = it.map(|t| render_table_like(t)).collect();
-    Flat {
-        text: format!("[{}]", items.join(", ")),
-        items: Some(items),
+fn flat_value(v: &Value) -> Flat {
+    match v {
+        Value::Array(a) => flat_list(a.iter().map(render_value).collect()),
+        _ => Flat::scalar(render_value(v)),
     }
 }
 
@@ -266,7 +254,6 @@ fn shorten(s: String) -> String {
     format!("{cut}…")
 }
 
-/// Flatten tables (and inline tables) into `dotted.path → rendered value`.
 fn flatten(prefix: &str, item: &Item, out: &mut BTreeMap<String, Flat>) {
     match item {
         Item::None => {}
@@ -281,7 +268,7 @@ fn flatten(prefix: &str, item: &Item, out: &mut BTreeMap<String, Flat>) {
             out.insert(prefix.to_string(), flat_value(v));
         }
         Item::ArrayOfTables(a) => {
-            out.insert(prefix.to_string(), flat_tables(a.iter()));
+            out.insert(prefix.to_string(), flat_list(tables_items(a.iter())));
         }
     }
 }
@@ -294,7 +281,6 @@ fn flat_of(item: Option<&Item>) -> BTreeMap<String, Flat> {
     m
 }
 
-/// Secret tree leaves below `path` as `dotted.path → comparison token`.
 fn flat_secrets(tree: &Tree, path: &[&str]) -> BTreeMap<String, Flat> {
     fn walk(prefix: &str, tree: &Tree, out: &mut BTreeMap<String, Flat>) {
         for (k, n) in tree {
@@ -320,7 +306,7 @@ fn flat_secrets(tree: &Tree, path: &[&str]) -> BTreeMap<String, Flat> {
     out
 }
 
-/// Settings of one scope with its secrets overlaid; returns the secret keys.
+/// Returns the secret keys.
 fn overlay(flat: &mut BTreeMap<String, Flat>, secrets: &Tree, path: &[&str]) -> BTreeSet<String> {
     let s = flat_secrets(secrets, path);
     let keys = s.keys().cloned().collect();
@@ -328,7 +314,19 @@ fn overlay(flat: &mut BTreeMap<String, Flat>, secrets: &Tree, path: &[&str]) -> 
     keys
 }
 
-/// Compare two flattened maps; `secret_keys` are masked whatever their name.
+fn scope_changes(
+    (old, new): (Option<&Item>, Option<&Item>),
+    (old_secrets, new_secrets): (&Tree, &Tree),
+    at: &[&str],
+    skip: &[&str],
+) -> Vec<ValueChange> {
+    let (mut fo, mut fn_) = (flat_of(old), flat_of(new));
+    let mut secret_keys = overlay(&mut fo, old_secrets, at);
+    secret_keys.extend(overlay(&mut fn_, new_secrets, at));
+    diff_maps(&fo, &fn_, at[at.len() - 1], skip, &secret_keys)
+}
+
+/// `secret_keys` are masked whatever their name.
 fn diff_maps(
     old: &BTreeMap<String, Flat>,
     new: &BTreeMap<String, Flat>,
@@ -394,14 +392,13 @@ fn parse_doc(raw: &str, which: &str) -> Result<DocumentMut> {
         .with_context(|| format!("parse {which} settings.toml"))
 }
 
-/// Semantic diff between two `settings.toml` texts (empty text = no file).
 #[cfg(test)]
 pub fn diff_settings_toml(old: &str, new: &str) -> Result<SettingsDiff> {
     diff_settings(old, new, &Tree::new(), &Tree::new())
 }
 
-/// Like [`diff_settings_toml`], with the secrets of each side (settings paths →
-/// comparison tokens) overlaid; every secret change is masked.
+/// Empty text = no file. Secrets are settings paths → comparison tokens; every secret change is
+/// masked.
 pub fn diff_settings(
     old: &str,
     new: &str,
@@ -432,11 +429,12 @@ pub fn diff_settings(
     for name in names {
         let o = old_svcs.and_then(|t| t.get(&name));
         let n = new_svcs.and_then(|t| t.get(&name));
-        let (mut fo, mut fn_) = (flat_of(o), flat_of(n));
-        let at = ["services", name.as_str()];
-        let mut secret_keys = overlay(&mut fo, old_secrets, &at);
-        secret_keys.extend(overlay(&mut fn_, new_secrets, &at));
-        let changes = diff_maps(&fo, &fn_, &name, &["enabled"], &secret_keys);
+        let changes = scope_changes(
+            (o, n),
+            (old_secrets, new_secrets),
+            &["services", &name],
+            &["enabled"],
+        );
         let svc = ServiceDiff {
             before: enabled_of(o),
             after: enabled_of(n),
@@ -458,11 +456,12 @@ pub fn diff_settings(
         .collect();
     let mut sections = Vec::new();
     for name in sections_names {
-        let (mut fo, mut fn_) = (flat_of(old_root.get(&name)), flat_of(new_root.get(&name)));
-        let at = [name.as_str()];
-        let mut secret_keys = overlay(&mut fo, old_secrets, &at);
-        secret_keys.extend(overlay(&mut fn_, new_secrets, &at));
-        let changes = diff_maps(&fo, &fn_, &name, &[], &secret_keys);
+        let changes = scope_changes(
+            (old_root.get(&name), new_root.get(&name)),
+            (old_secrets, new_secrets),
+            &[&name],
+            &[],
+        );
         if !changes.is_empty() {
             sections.push(SectionDiff { name, changes });
         }

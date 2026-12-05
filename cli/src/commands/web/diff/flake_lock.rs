@@ -1,10 +1,8 @@
-//! Direct flake inputs whose locked revision changed between two `flake.lock`
-//! contents, named for display (plugin inputs `plugin<N>` by their source).
+//! Direct flake inputs whose locked revision changed between two `flake.lock` contents.
 use serde_json::Value;
 
 use crate::commands::web::plugins::plugin_label;
 
-/// One locked revision of an input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockedRev {
     /// Short git revision, or a short narHash for inputs without one (path:).
@@ -13,7 +11,6 @@ pub struct LockedRev {
     pub date: Option<String>,
 }
 
-/// One updated (added / removed) direct input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InputUpdate {
     /// Display name (`neo`, `nixpkgs`, plugin repository name).
@@ -65,7 +62,6 @@ fn plugin_input_label(doc: &Value, input: &str) -> Option<String> {
     (!label.is_empty()).then_some(label)
 }
 
-/// `YYYY-MM-DD` (UTC) of a unix timestamp.
 fn ymd(secs: i64) -> String {
     // Howard Hinnant's civil_from_days.
     let z = secs.div_euclid(86_400) + 719_468;
@@ -98,8 +94,7 @@ fn locked_rev(locked: &Value) -> LockedRev {
     }
 }
 
-/// Inputs whose `locked` entry differs, sorted by name. A lock change that
-/// touches no direct input (only transitive nodes) is reported as `flake.lock`.
+/// A lock change that touches only transitive nodes is reported as `flake.lock`.
 pub fn input_updates(old: &str, new: &str) -> Vec<InputUpdate> {
     if old == new {
         return Vec::new();

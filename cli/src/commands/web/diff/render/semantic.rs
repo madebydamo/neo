@@ -1,24 +1,25 @@
-//! The semantic settings summary and the flake input updates above the files.
 use super::super::flake_lock::InputUpdate;
 use super::super::settings_semantic::{ItemMark, ListItem, SettingsDiff, Transition, ValueChange};
 use super::{plural, ICON_LOCK};
+use crate::commands::web::guides::{nav_attrs, service_url};
 use crate::commands::web::util::{core_section_ok, escape_attr, escape_html, service_name_ok};
 
-// ---------------------------------------------------------------------------
-// Semantic settings summary
-// ---------------------------------------------------------------------------
-
-/// Service / section name linking to its settings pane (`{base}/{name}`), or plain
-/// text when the name is not a valid pane id.
-fn pane_link(base: &str, name: &str, linkable: bool) -> String {
-    if !linkable {
+/// Plain text when `url` is `None` (the name is not a valid pane id).
+fn pane_link(name: &str, url: Option<String>) -> String {
+    let Some(url) = url else {
         return format!(r#"<span class="neo-sem-name">{}</span>"#, escape_html(name));
-    }
-    let url = escape_attr(&format!("{base}/{name}"));
+    };
     format!(
-        r##"<a class="neo-sem-name" href="{url}" hx-get="{url}" hx-target="#config-content" hx-swap="innerHTML" hx-push-url="true" data-diff-close-modal title="{title}">{label}</a>"##,
-        title = escape_attr(&format!("Open {name} settings")),
-        label = escape_html(name),
+        r#"<a class="neo-sem-name" {} data-diff-close-modal title="{}">{}</a>"#,
+        nav_attrs(&url),
+        escape_attr(&format!("Open {name} settings")),
+        escape_html(name),
+    )
+}
+
+fn badge(kind: &str, glyph: &str, text: &str) -> String {
+    format!(
+        r#"<span class="neo-sem-badge" data-kind="{kind}"><span aria-hidden="true">{glyph}</span> {text}</span>"#
     )
 }
 
@@ -92,25 +93,25 @@ fn changes_table(changes: &[ValueChange]) -> String {
         r#"<table class="neo-sem-table"><thead class="sr-only"><tr><th scope="col">Option</th><th scope="col">Before</th><th scope="col"></th><th scope="col">After</th></tr></thead><tbody>"#,
     );
     for c in changes {
-        let kind = match (&c.old, &c.new) {
-            (None, Some(_)) => "added",
-            (Some(_), None) => "removed",
-            _ => "changed",
+        let (kind, old, new) = match c.list.as_deref().filter(|_| !c.secret) {
+            Some(items) => (
+                "changed",
+                list_side(items, ItemMark::Removed, "neo-sem-old"),
+                list_side(items, ItemMark::Added, "neo-sem-new"),
+            ),
+            None => (
+                match (&c.old, &c.new) {
+                    (None, Some(_)) => "added",
+                    (Some(_), None) => "removed",
+                    _ => "changed",
+                },
+                value_cell(c.old.as_deref(), "neo-sem-old", c.secret),
+                value_cell(c.new.as_deref(), "neo-sem-new", c.secret),
+            ),
         };
-        if let Some(items) = c.list.as_deref().filter(|_| !c.secret) {
-            s.push_str(&format!(
-                r#"<tr data-kind="changed"><th scope="row"><code>{path}</code></th>{old}<td class="neo-sem-arrow" aria-label="changed to">→</td>{new}</tr>"#,
-                path = escape_html(&c.path),
-                old = list_side(items, ItemMark::Removed, "neo-sem-old"),
-                new = list_side(items, ItemMark::Added, "neo-sem-new"),
-            ));
-            continue;
-        }
         s.push_str(&format!(
             r#"<tr data-kind="{kind}"><th scope="row"><code>{path}</code></th>{old}<td class="neo-sem-arrow" aria-label="changed to">→</td>{new}</tr>"#,
             path = escape_html(&c.path),
-            old = value_cell(c.old.as_deref(), "neo-sem-old", c.secret),
-            new = value_cell(c.new.as_deref(), "neo-sem-new", c.secret),
         ));
     }
     s.push_str("</tbody></table>");
@@ -164,31 +165,23 @@ pub(super) fn render_semantic(sem: &Result<SettingsDiff, String>) -> String {
             escape_html(&meta.join(" · "))
         ));
         for svc in &diff.services {
-            let badge = match svc.transition() {
-                Transition::Enabled => {
-                    r#"<span class="neo-sem-badge" data-kind="enabled"><span aria-hidden="true">+</span> Enabled</span>"#.to_string()
-                }
-                Transition::Disabled => {
-                    r#"<span class="neo-sem-badge" data-kind="disabled"><span aria-hidden="true">−</span> Disabled</span>"#.to_string()
-                }
+            let state = match svc.transition() {
+                Transition::Enabled => badge("enabled", "+", "Enabled"),
+                Transition::Disabled => badge("disabled", "−", "Disabled"),
                 Transition::Unchanged => String::new(),
             };
             let n = svc.changes.len();
             let opt_badge = if n > 0 {
-                format!(
-                    r#"<span class="neo-sem-badge" data-kind="changed"><span aria-hidden="true">~</span> {}</span>"#,
-                    plural(n, "option", "options")
-                )
+                badge("changed", "~", &plural(n, "option", "options"))
             } else {
                 String::new()
             };
             let name = pane_link(
-                "/configuration/option",
                 &svc.name,
-                service_name_ok(&svc.name),
+                service_name_ok(&svc.name).then(|| service_url(&svc.name)),
             );
             s.push_str(&format!(
-                r#"<li class="neo-sem-item"><div class="neo-sem-item-head">{name}{badge}{opt_badge}</div>{}</li>"#,
+                r#"<li class="neo-sem-item"><div class="neo-sem-item-head">{name}{state}{opt_badge}</div>{}</li>"#,
                 changes_table(&svc.changes)
             ));
         }
@@ -197,10 +190,17 @@ pub(super) fn render_semantic(sem: &Result<SettingsDiff, String>) -> String {
     if !diff.sections.is_empty() {
         s.push_str(r#"<div class="neo-sem-title">Other settings</div><ul class="neo-sem-list">"#);
         for sec in &diff.sections {
-            let name = pane_link("/configuration/core", &sec.name, core_section_ok(&sec.name));
+            let name = pane_link(
+                &sec.name,
+                core_section_ok(&sec.name).then(|| format!("/configuration/core/{}", sec.name)),
+            );
             s.push_str(&format!(
-                r#"<li class="neo-sem-item"><div class="neo-sem-item-head">{name}<span class="neo-sem-badge" data-kind="changed"><span aria-hidden="true">~</span> {}</span></div>{}</li>"#,
-                plural(sec.changes.len(), "option", "options"),
+                r#"<li class="neo-sem-item"><div class="neo-sem-item-head">{name}{}</div>{}</li>"#,
+                badge(
+                    "changed",
+                    "~",
+                    &plural(sec.changes.len(), "option", "options")
+                ),
                 changes_table(&sec.changes)
             ));
         }
@@ -216,10 +216,6 @@ pub(super) fn render_semantic(sem: &Result<SettingsDiff, String>) -> String {
     s
 }
 
-// ---------------------------------------------------------------------------
-// Flake input updates
-// ---------------------------------------------------------------------------
-
 pub(super) fn render_inputs(inputs: &[InputUpdate]) -> String {
     let mut s = format!(
         r#"<section class="neo-sem" aria-label="Dependency updates"><div class="neo-sem-title">Dependency updates <span class="neo-sem-meta">{}</span></div><ul class="neo-sem-list">"#,
@@ -227,15 +223,9 @@ pub(super) fn render_inputs(inputs: &[InputUpdate]) -> String {
     );
     for u in inputs {
         let badge = match (&u.old, &u.new) {
-            (None, Some(_)) => {
-                r#"<span class="neo-sem-badge" data-kind="enabled"><span aria-hidden="true">+</span> Added</span>"#
-            }
-            (Some(_), None) => {
-                r#"<span class="neo-sem-badge" data-kind="disabled"><span aria-hidden="true">−</span> Removed</span>"#
-            }
-            _ => {
-                r#"<span class="neo-sem-badge" data-kind="changed"><span aria-hidden="true">↑</span> Updated</span>"#
-            }
+            (None, Some(_)) => badge("enabled", "+", "Added"),
+            (Some(_), None) => badge("disabled", "−", "Removed"),
+            _ => badge("changed", "↑", "Updated"),
         };
         let mut rows = Vec::new();
         if u.old.is_some() || u.new.is_some() {
