@@ -156,7 +156,7 @@
     collectRequest: collectRequest,
     apply: apply,
     paintFresh: paintFresh,
-    _timer: null,
+    _poll: null,
     _inflight: false,
     _again: false,
     _win: null,
@@ -186,28 +186,21 @@
         .then(done, done);
     },
 
-    _schedule: function () {
-      var win = dots._win;
-      if (dots._timer) { win.clearTimeout(dots._timer); dots._timer = null; }
-      if (win.document.visibilityState === 'hidden') return;
-      if (!win.document.querySelector('[data-service-status]')) return;
-      dots._timer = win.setTimeout(function () {
-        dots._timer = null;
-        dots.refresh();
-        dots._schedule();
-      }, POLL_MS);
-    },
-
     /** Refresh now and restart the poll clock. */
     kick: function () {
-      dots.refresh();
-      dots._schedule();
+      dots._poll.kick();
     },
 
     autostart: function (win) {
       if (!win || !win.document || typeof win.fetch !== 'function') return;
       dots._win = win;
       var doc = win.document;
+      dots._poll = NeoUtil.poller({
+        win: win,
+        ms: POLL_MS,
+        run: dots.refresh,
+        alive: function () { return !!doc.querySelector('[data-service-status]'); },
+      });
       var start = function () {
         // Next tick: never compete with first paint.
         win.setTimeout(dots.kick, 0);
@@ -216,7 +209,7 @@
 
       doc.addEventListener('visibilitychange', function () {
         if (doc.visibilityState === 'visible') dots.kick();
-        else dots._schedule(); // clears the timer while hidden
+        else dots._poll.stop();
       });
 
       // htmx swaps (grid partial, nav-services, a newer evaluation's grid) may bring

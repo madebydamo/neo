@@ -98,50 +98,29 @@
       snap: null,
       procKey: 'cpu_pct',
       procDir: 'desc',
-      _timer: null,
-
       init: function () {
-        this.poll();
-        this._schedule();
         var self = this;
+        // Re-armed every tick, so leaving the page or hiding the tab stops polling.
+        this._poll = NeoUtil.poller({
+          ms: function () { return self.expanded ? POLL_EXPANDED_MS : POLL_COLLAPSED_MS; },
+          run: function () { self.poll(); },
+          alive: function () { return !!(self.$root && self.$root.isConnected); },
+        });
+        this._poll.kick();
         this._onVis = function () {
-          if (document.visibilityState === 'visible') self._kick();
+          if (document.visibilityState === 'visible') self._poll.kick();
         };
         document.addEventListener('visibilitychange', this._onVis);
       },
 
       destroy: function () {
-        if (this._timer) clearTimeout(this._timer);
-        this._timer = null;
+        if (this._poll) this._poll.stop();
         if (this._onVis) document.removeEventListener('visibilitychange', this._onVis);
       },
 
       toggle: function () {
         this.expanded = !this.expanded;
-        if (this.expanded) this._kick();
-      },
-
-      /** Re-armed every tick so leaving the page / hiding the tab stops polling. */
-      _schedule: function () {
-        var self = this;
-        if (this._timer) {
-          clearTimeout(this._timer);
-          this._timer = null;
-        }
-        if (!this.$root || !this.$root.isConnected) return;
-        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-        var ms = this.expanded ? POLL_EXPANDED_MS : POLL_COLLAPSED_MS;
-        this._timer = setTimeout(function () {
-          self._timer = null;
-          self.poll();
-          self._schedule();
-        }, ms);
-      },
-
-      /** Fetch now and restart the poll clock (expand, or tab becomes visible). */
-      _kick: function () {
-        this.poll();
-        this._schedule();
+        if (this.expanded) this._poll.kick();
       },
 
       poll: function () {

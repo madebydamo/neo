@@ -250,3 +250,34 @@ test('htmx:confirm: guards hold the request and send it once they agree', async 
   await new Promise((r) => setTimeout(r, 0));
   assert.strictEqual(refused.sent, null);
 });
+
+test('poller runs on kick and on its clock, and stops while hidden or dead', () => {
+  const timers = new Map();
+  let next = 1;
+  const win = {
+    document: { visibilityState: 'visible' },
+    setTimeout: (fn, ms) => { timers.set(next, { fn, ms }); return next++; },
+    clearTimeout: (id) => timers.delete(id),
+  };
+  let runs = 0;
+  let alive = true;
+  const p = NeoUtil.poller({ win, ms: () => 50, run: () => runs++, alive: () => alive });
+  p.kick();
+  p.kick();
+  assert.equal(runs, 2);
+  assert.equal(timers.size, 1);
+  const [id, t] = [...timers][0];
+  assert.equal(t.ms, 50);
+  timers.delete(id);
+  t.fn();
+  assert.equal(runs, 3);
+  assert.equal(timers.size, 1);
+  win.document.visibilityState = 'hidden';
+  p.schedule();
+  assert.equal(timers.size, 0);
+  win.document.visibilityState = 'visible';
+  alive = false;
+  p.kick();
+  assert.equal(runs, 4);
+  assert.equal(timers.size, 0);
+});

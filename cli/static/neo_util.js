@@ -179,6 +179,32 @@
     });
   }
 
+  /**
+   * Repeats run() every ms (a number or a function) while the tab is visible and
+   * alive() holds. kick() runs now and restarts the clock; schedule() only
+   * restarts it (and stops it while hidden); stop() stops it.
+   */
+  function poller(opts) {
+    var win = opts.win || window;
+    var timer = null;
+    function stop() {
+      if (timer) win.clearTimeout(timer);
+      timer = null;
+    }
+    function schedule() {
+      stop();
+      if (win.document.visibilityState === 'hidden') return;
+      if (opts.alive && !opts.alive()) return;
+      timer = win.setTimeout(kick, typeof opts.ms === 'function' ? opts.ms() : opts.ms);
+    }
+    function kick() {
+      stop();
+      opts.run();
+      schedule();
+    }
+    return { kick: kick, schedule: schedule, stop: stop };
+  }
+
   /** Did an htmx swap into this target replace the page content or the option pane? */
   function isContentSwap(target) {
     return (
@@ -435,6 +461,7 @@
     reloadPane: reloadPane,
     readJson: readJson,
     postJson: postJson,
+    poller: poller,
     matchesWords: matchesWords,
     isContentSwap: isContentSwap,
     h: h,
