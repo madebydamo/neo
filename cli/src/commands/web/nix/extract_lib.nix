@@ -1,19 +1,10 @@
 # Shared helpers for the extract_*.nix evaluators (written next to them).
-{
-  neoFlake,
-  configName ? null,
-}: rec {
-  f =
-    if builtins.isString neoFlake
-    then builtins.getFlake neoFlake
-    else neoFlake;
+{neoFlake}: rec {
+  f = neoFlake;
 
-  # nixosConfigurations entry to read: explicit, else homeserver, neo, or the first one.
   cfgNames = builtins.attrNames (f.nixosConfigurations or {});
   cfg =
-    if configName != null
-    then configName
-    else if builtins.elem "homeserver" cfgNames
+    if builtins.elem "homeserver" cfgNames
     then "homeserver"
     else if builtins.elem "neo" cfgNames
     then "neo"
@@ -21,11 +12,15 @@
     then builtins.head cfgNames
     else null;
 
-  # config.neo of the selected configuration.
-  neoConfig =
+  nixos =
     if cfg != null
-    then (f.nixosConfigurations.${cfg}.config.neo or {})
-    else {};
+    then f.nixosConfigurations.${cfg}
+    else {
+      config = {};
+      options = {};
+    };
+
+  neoConfig = nixos.config.neo or {};
 
   tryOr = def: x: let
     r = builtins.tryEval x;
@@ -42,6 +37,17 @@
     then r.value
     else [];
 
+  isOption = o: builtins.isAttrs o && (o._type or null) == "option";
+
+  pubNames = o: builtins.filter (k: builtins.substring 0 1 k != "_") (builtins.attrNames o);
+
+  splitPath = p: builtins.filter builtins.isString (builtins.split "\\." p);
+
+  # Deprecated services are listed only while enabled.
+  listedService = svc:
+    tryOr false (svc.enabled or false)
+    || tryOr null ((svc.meta or {}).deprecated or null) == null;
+
   # Ranked first (asc), then unranked by name.
   sortByRank = services: let
     ranked = builtins.filter (s: s.rank != null) services;
@@ -50,13 +56,11 @@
     builtins.sort (a: b: a.rank < b.rank) ranked
     ++ builtins.sort (a: b: a.name < b.name) unranked;
 
-  # Guides tab + privacy map (neo.services.neo.guides, on by default).
   guidesEnabled = let
     g = (neoConfig.services or {}).neo.guides or true;
   in
     !(builtins.isBool g) || g;
 
-  # DaisyUI theme from neo.services.neo.theme (light or dark, cli/web-css/input.css).
   theme = let
     t = (neoConfig.services or {}).neo.theme or "light";
   in

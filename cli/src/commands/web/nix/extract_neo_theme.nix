@@ -1,5 +1,1 @@
-{
-  neoFlake,
-  configName ? null,
-}:
-(import ./extract_lib.nix {inherit neoFlake configName;}).theme
+{neoFlake}: (import ./extract_lib.nix {inherit neoFlake;}).theme

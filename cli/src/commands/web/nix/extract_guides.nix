@@ -1,20 +1,8 @@
-# Guides for the web UI: metadata from neo.guides, the Markdown body with
-# {{domain}} / {{service.<name>.url}} filled in, and every service:, option:,
-# guide: and privacy: link checked against this configuration (broken ones
-# render as plain text).
-{
-  neoFlake,
-  configName ? null,
-}: let
-  inherit (import ./extract_lib.nix {inherit neoFlake configName;}) f cfg neoConfig tryOr guidesEnabled;
+# neo.guides with placeholders filled in and every service:, option:, guide: and privacy: link
+# checked against this configuration (broken ones render as plain text).
+{neoFlake}: let
+  inherit (import ./extract_lib.nix {inherit neoFlake;}) nixos neoConfig tryOr guidesEnabled isOption splitPath;
 
-  nixos =
-    if cfg != null
-    then f.nixosConfigurations.${cfg}
-    else {
-      config = {};
-      options = {};
-    };
   services = neoConfig.services or {};
   serviceNames = builtins.attrNames services;
   guidesCfg = tryOr {} (neoConfig.guides or {});
@@ -28,9 +16,7 @@
     then null
     else "https://${sub}.${domain}";
 
-  # Walk option paths below neo.services.<svc> or neo.core (submodules and
-  # plain nested option sets). attrsOf entries are not addressable.
-  isOption = v: builtins.isAttrs v && (v._type or null) == "option";
+  # attrsOf entries are not addressable.
   subOptions = v:
     if isOption v
     then tryOr {} (v.type.getSubOptions [])
@@ -44,7 +30,7 @@
     in
       builtins.isAttrs opts && opts ? ${seg} && walk opts.${seg} (builtins.tail segs);
   optionExists = path: let
-    segs = builtins.filter builtins.isString (builtins.split "\\." path);
+    segs = splitPath path;
     root = builtins.head segs;
     rest = builtins.tail segs;
     neoOpts = tryOr {} (nixos.options.neo or {});
@@ -68,7 +54,6 @@
     then builtins.elem target privacyIds
     else true;
 
-  # [text](scheme:target) links in a Markdown body.
   linksIn = text:
     map (m: {
       scheme = builtins.elemAt m 0;
@@ -129,8 +114,7 @@
       else firstIcon;
     services = map serviceCard g.services;
     optional = map serviceCard g.optional;
-    # Every service the guide touches: required, optional and linked in the text.
-    mentions = uniq (g.services ++ g.optional ++ linked "service" ++ map (o: builtins.head (builtins.filter builtins.isString (builtins.split "\\." o))) (linked "option"));
+    mentions = uniq (g.services ++ g.optional ++ linked "service" ++ map (o: builtins.head (splitPath o)) (linked "option"));
     guideLinks = linked "guide";
     brokenLinks = broken;
     body = fill raw;

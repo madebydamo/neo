@@ -8,7 +8,6 @@
   isProxied = n: let
     v = services.${n} or {};
   in
-    # Include swag when it has a dashboard subdomain (sidebar + navigator).
     (v.enabled or false) && (v.subdomain or null) != null;
 
   proxiedNames = builtins.filter isProxied (builtins.attrNames services);
@@ -19,14 +18,10 @@
       meta = svc.meta or {};
     in {
       name = n;
-      # Runtime units for the sidebar status dot.
       units = safeList (svc.systemdUnits or []);
       timers = safeList (svc.systemdTimers or []);
       subdomain = svc.subdomain or "";
-      # A path stays a path. builtins.toJSON copies it to /nix/store/…-file,
-      # and the web UI rewrites that to /service-icons/…. A URL string is unchanged.
       icon = meta.icon or null;
-      # Second line under the name in the wide sidebar.
       tagline = meta.tagline or "";
       rank = meta.rank or null;
       iframeCompatible = meta.iframeCompatible or true;

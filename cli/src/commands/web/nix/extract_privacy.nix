@@ -1,11 +1,6 @@
-# Privacy map: categories (neo.privacy.categories) with the services and
-# guides tagged for each, and whether an installed service already keeps that
-# data at home.
-{
-  neoFlake,
-  configName ? null,
-}: let
-  inherit (import ./extract_lib.nix {inherit neoFlake configName;}) neoConfig tryOr guidesEnabled;
+# Privacy map: neo.privacy.categories with the services and guides tagged for each.
+{neoFlake}: let
+  inherit (import ./extract_lib.nix {inherit neoFlake;}) neoConfig tryOr guidesEnabled listedService;
 
   services = neoConfig.services or {};
   cats = tryOr {} (neoConfig.privacy.categories or {});
@@ -22,13 +17,8 @@
     replaces = tryOr [] (meta.replaces or []);
   };
 
-  # Deprecated services are not suggested unless already enabled.
-  listed = n:
-    tryOr false (services.${n}.enabled or false)
-    || tryOr null ((services.${n}.meta or {}).deprecated or null) == null;
-
   servicesFor = id:
-    map serviceCard (builtins.filter (n: listed n && builtins.elem id (tryOr [] ((services.${n}.meta or {}).privacy or [])))
+    map serviceCard (builtins.filter (n: listedService services.${n} && builtins.elem id (tryOr [] ((services.${n}.meta or {}).privacy or [])))
       (builtins.attrNames services));
 
   guidesFor = id:
@@ -40,7 +30,6 @@
   category = id: let
     c = cats.${id};
     svcs = servicesFor id;
-    # Installed first, then by name.
     sorted =
       builtins.filter (s: s.enabled) svcs
       ++ builtins.filter (s: !s.enabled) svcs;

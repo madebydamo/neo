@@ -1,21 +1,8 @@
-# Every setting's path and label, for the chat drawer's `@` references
-# (web/chat/refs.rs → /agent/refs). Cheap on purpose: no types, defaults or
-# current values (those come from extract_service_options.nix per service when
-# a reference is sent). Paths match the option pane's flattened names:
-#   { services = { nextcloud = [ { path = "subdomain"; label = null; secret = false; group = "access"; } … ]; };
-#     core = [ { path = "timeZone"; … } ]; }
-# Walk rules mirror extract_service_options.nix: plain submodules expand to
-# dotted children, listOf / attrsOf / widget submodules stay one field,
-# internal options and `meta` are skipped.
+# Every setting's path and label for the chat's `@` references; cheap on purpose (no types or
+# values). The walk mirrors extract_service_options.nix so paths match the pane's names.
 {neoFlake}: let
-  inherit (import ./extract_lib.nix {inherit neoFlake;}) f cfg tryOr safeList;
+  inherit (import ./extract_lib.nix {inherit neoFlake;}) f cfg tryOr safeList isOption pubNames;
   neoOptions = tryOr {} (f.nixosConfigurations.${cfg}.options.neo or {});
-
-  isOption = o: builtins.isAttrs o && (o._type or null) == "option";
-  pubNames = o:
-    builtins.filter (
-      k: k != "_freeformOptions" && builtins.substring 0 1 k != "_"
-    ) (builtins.attrNames o);
 
   groupId = ui: let
     g = tryOr null (ui.group or null);

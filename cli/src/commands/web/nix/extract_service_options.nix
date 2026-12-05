@@ -2,50 +2,37 @@
   neoFlake,
   service ? null,
   section ? null,
-  configName ? null,
 }: let
-  inherit (import ./extract_lib.nix {inherit neoFlake configName;}) f cfg tryOr;
-  servicesOpt = f.nixosConfigurations.${cfg}.options.neo.services or {};
+  inherit (import ./extract_lib.nix {inherit neoFlake;}) nixos neoConfig tryOr isOption pubNames splitPath;
+  servicesOpt = nixos.options.neo.services or {};
+  # Sections under neo.core.*; the aggregate "core" pane is neo.core itself.
   coreSections = ["ssh" "volumes" "timeZone" "uid" "gid" "hostname" "hashedLinuxPassword" "plugins"];
-  # These are the leaf sections that live under neo.core.* (for individual panes or dotted names in aggregate "core" pane).
-  # The aggregate "core" itself is looked up as neo.core (falls to the else branch).
-  getNeoOpt = s:
+  neoAt = tree: s:
     if builtins.elem s coreSections
-    then f.nixosConfigurations.${cfg}.options.neo.core.${s} or {}
-    else f.nixosConfigurations.${cfg}.options.neo.${s} or {};
-  getNeoConf = s:
-    if builtins.elem s coreSections
-    then f.nixosConfigurations.${cfg}.config.neo.core.${s} or {}
-    else f.nixosConfigurations.${cfg}.config.neo.${s} or {};
+    then tree.core.${s} or {}
+    else tree.${s} or {};
   root =
     if service != null
     then servicesOpt.${service} or {}
     else if section != null
-    then getNeoOpt section
+    then neoAt (nixos.options.neo or {}) section
     else {};
-  # Config is best-effort: option schema must still extract if some paths/defaults
-  # are unreadable in the evaluator environment (e.g. local DATA/* perms).
-  configServices = tryOr {} (f.nixosConfigurations.${cfg}.config.neo.services or {});
+  # Best-effort: the schema must still extract when some values are unreadable here.
+  configServices = tryOr {} (nixos.config.neo.services or {});
   configRoot = tryOr {} (
     if service != null
     then configServices.${service} or {}
     else if section != null
-    then getNeoConf section
+    then neoAt (nixos.config.neo or {}) section
     else {}
   );
 
-  # --- Level-dependent ranking (sibling sort) ---
-  # Ranks compete only among siblings at the same nesting level. Groups
-  # (submodules like vpn/auth/skill/containers, plain attrsets) stay contiguous.
-  # Intermediate attrsets without their own rank inherit min(descendant ranks)
-  # so e.g. core.nix.* and core.volumes.* keep a stable placement.
-  # Service band table: nix/lib/option.nix.
-  isOption = o: builtins.isAttrs o && (o._type or null) == "option";
-
-  pubNames = o:
-    builtins.filter (
-      k: k != "_freeformOptions" && builtins.substring 0 1 k != "_"
-    ) (builtins.attrNames o);
+  # Ranks compete only among siblings; a plain attrset group without its own rank takes its
+  # descendants' minimum (band table: nix/lib/option.nix).
+  optAttr = cond: name: value:
+    if cond
+    then {${name} = value;}
+    else {};
 
   # Zero-pad ranks so string lexicographic order matches numeric order.
   padRank = n: let
@@ -93,8 +80,6 @@
           else b
       ) (builtins.head ranks) (builtins.tail ranks);
 
-  # Options use their own rank (submodule parents place the whole group).
-  # Plain attrset groups inherit min ranked descendant.
   siblingRank = o:
     if isOption o
     then optionRank o
@@ -151,22 +136,20 @@
       )
     else null;
 
-  # Serialize UI helper metadata. Path→string ONLY here (not in toSafeValue), so
-  # existing types.path option defaults/currents keep serializing as null.
+  # Path→string ONLY here (not in toSafeValue), so types.path defaults/currents stay null.
+  scriptOf = s:
+    if builtins.isPath s
+    then toString s
+    else if builtins.isString s
+    then s
+    else null;
+
   toHelperMeta = h:
     if !(builtins.isAttrs h)
     then null
     else let
       kind = tryOr "" (h.kind or "");
-      scriptRaw = h.script or null;
-      script =
-        if scriptRaw == null
-        then null
-        else if builtins.typeOf scriptRaw == "path"
-        then toString scriptRaw
-        else if builtins.typeOf scriptRaw == "string"
-        then scriptRaw
-        else null;
+      script = scriptOf (h.script or null);
       inputs = tryOr [] (h.inputs or []);
     in
       if kind == "" || script == null
@@ -219,8 +202,7 @@
     then "float"
     else if rawName == "lazyAttrsOf"
     then "attrsOf"
-    # types.strMatching embeds the regex in `name` ("strMatching \"…\"");
-    # normalize so getTypeInfo can key on a stable kind.
+    # types.strMatching embeds the regex in `name`.
     else if builtins.substring 0 11 rawName == "strMatching"
     then "strMatching"
     else rawName;
@@ -232,79 +214,52 @@
       else {}
     );
 
-  # Field records for a submodule type (used as attrsOf/listOf element schema).
-  # Plain nested submodules are expanded to dotted field names; collections stay as one field.
-  # Sibling order matches the main form walk (level-dependent ranks).
-  # Nested field `ui` (e.g. ui.choices) is serialized so multi-select works inside widgets.
+  # One option's record without its current value (also the field schema inside widgets).
+  baseRecord = path: o: ui: inherits: let
+    ti = applyChoicesToType (getTypeInfo (tryOr {} (o.type or {}))) (tryOr null (
+      if ui == null
+      then null
+      else ui.choices or null
+    ));
+  in
+    {
+      name = path;
+      type = ti;
+      typeLabel = typeLabel ti;
+      default = toSafeValue (o.default or null);
+      description = tryOr "" (o.description or "");
+      example = toSafeValue (o.example or null);
+      internal = false;
+      readOnly = tryOr false (o.readOnly or false);
+      current = null;
+      rank = tryOr null (o.rank or null);
+      helper = toHelperMeta (o.helper or null);
+      # lib.neo.mkSecretOption: masked in the form (nix/lib/secrets.nix).
+      secret = tryOr false (o.secret or false);
+      inherit ui;
+    }
+    // optAttr (inherits != null) "inherits" (removeAttrs inherits ["value"]);
+
+  # Element schema of attrsOf/listOf submodules: plain nested submodules expand to dotted
+  # names, in the main walk's sibling order.
   mkFieldRecords = t: let
     walkF = pathList: o:
       if isOption o
-      then let
-        internal = tryOr false (o.internal or false);
-      in
-        if internal
+      then
+        if tryOr false (o.internal or false)
         then []
         else let
-          path =
-            if pathList == []
-            then ""
-            else builtins.concatStringsSep "." pathList;
           ot = tryOr {} (o.type or {});
-          tn = typeNameOf ot;
-          uiMeta = toUiMeta (o.ui or null);
-          choices = tryOr null (
-            if uiMeta == null
-            then null
-            else uiMeta.choices or null
-          );
-          ti = applyChoicesToType (getTypeInfo ot) choices;
-          record =
-            {
-              name = path;
-              type = ti;
-              typeLabel = typeLabel ti;
-              default = toSafeValue (
-                if builtins.hasAttr "default" o
-                then o.default
-                else null
-              );
-              description = tryOr "" (
-                if builtins.hasAttr "description" o
-                then o.description
-                else ""
-              );
-              example = toSafeValue (
-                if builtins.hasAttr "example" o
-                then o.example
-                else null
-              );
-              internal = false;
-              readOnly = tryOr false (o.readOnly or false);
-              current = null;
-              rank = tryOr null (o.rank or null);
-              helper = toHelperMeta (o.helper or null);
-              secret = tryOr false (o.secret or false);
-              ui = uiMeta;
-            }
-            // (let
-              inh = inheritsMeta o;
-            in
-              if inh == null
-              then {}
-              else {inherits = removeAttrs inh ["value"];});
           childSet =
-            if tn == "submodule"
+            if typeNameOf ot == "submodule"
             then callGetSubOptions ot pathList
             else {};
         in
-          if tn == "submodule" && childSet != {}
+          if childSet != {}
           then walkF pathList childSet
-          else [record]
+          else [(baseRecord (builtins.concatStringsSep "." pathList) o (toUiMeta (o.ui or null)) (inheritsMeta o))]
       else if builtins.isAttrs o
-      then let
-        keys = sortSiblingNames o;
-      in
-        builtins.concatLists (map (k: walkF (pathList ++ [k]) o.${k}) keys)
+      then builtins.concatLists (map (k: walkF (pathList ++ [k]) o.${k}) (sortSiblingNames o))
       else [];
   in
     walkF [] (callGetSubOptions t []);
@@ -334,20 +289,13 @@
           max = fPayload.hi or null;
         }
         else {};
-      m = builtins.match ".*between ([0-9]+) and ([0-9]+) \\(both inclusive\\).*" desc;
-      m2 = builtins.match ".*between ([0-9]+) and ([0-9]+).*" desc;
-      fromM = ms:
-        if builtins.isList ms && builtins.length ms >= 2
-        then {
-          min = builtins.fromJSON (builtins.elemAt ms 0);
-          max = builtins.fromJSON (builtins.elemAt ms 1);
-        }
-        else {};
+      m = builtins.match ".*between ([0-9]+) and ([0-9]+).*" desc;
       bDesc =
         if builtins.isList m && builtins.length m >= 2
-        then fromM m
-        else if builtins.isList m2 && builtins.length m2 >= 2
-        then fromM m2
+        then {
+          min = builtins.fromJSON (builtins.elemAt m 0);
+          max = builtins.fromJSON (builtins.elemAt m 1);
+        }
         else {};
       bSpecial =
         if
@@ -428,8 +376,7 @@
       kind = "enum";
       values = enumVals;
     }
-    # types.lines / types.commas / types.separatedString sep: merged
-    # definitions are joined with the separator.
+    # types.lines / commas / separatedString: definitions are joined with the separator.
     else if n == "separatedString"
     then {
       kind = "separatedString";
@@ -465,30 +412,18 @@
     then "submodule"
     else if k == "port"
     then "port"
-    else if k == "int"
+    else if k == "int" || k == "float"
     then let
       lo = info.min or null;
       hi = info.max or null;
     in
       if lo != null && hi != null
-      then "int (${toString lo}-${toString hi})"
+      then "${k} (${toString lo}-${toString hi})"
       else if lo != null
-      then "int (>=${toString lo})"
+      then "${k} (>=${toString lo})"
       else if hi != null
-      then "int (<=${toString hi})"
-      else "int"
-    else if k == "float"
-    then let
-      lo = info.min or null;
-      hi = info.max or null;
-    in
-      if lo != null && hi != null
-      then "float (${toString lo}-${toString hi})"
-      else if lo != null
-      then "float (>=${toString lo})"
-      else if hi != null
-      then "float (<=${toString hi})"
-      else "float"
+      then "${k} (<=${toString hi})"
+      else k
     else if k == "enum"
     then "enum"
     else if k == "separatedString"
@@ -505,10 +440,8 @@
       else "strMatching"
     else k;
 
-  # Named dynamic choice lists for ui.choices (multi-select on listOf str).
-  # Options declare ui.choices = "authApps" | [ "a" "b" ]; never hardcode service paths here.
+  # Named lists for ui.choices = "<name>"; never hardcode service paths here.
   choiceProviders = {
-    # Enabled services with reverse-proxy / tinyauth edge auth (exclude tinyauth itself).
     authApps = let
       names = builtins.filter (
         n:
@@ -530,7 +463,6 @@
     then choiceProviders.${choices}
     else null;
 
-  # Attach type.values for multi-select when ui.choices is set.
   applyChoicesToType = ti: choices: let
     vals = resolveChoices choices;
   in
@@ -542,8 +474,7 @@
         values = vals;
       };
 
-  # Serialize option ui metadata (widgets, keysFrom, modes, save rules).
-  # choices are resolved into type.values; the name is kept for debugging/JS.
+  # choices are resolved into type.values; the name is kept for the JS.
   toUiMeta = u:
     if !(builtins.isAttrs u)
     then null
@@ -573,26 +504,10 @@
                   label = tryOr "" (m.label or "");
                   active = tryOr [] (m.active or []);
                 }
-                // (
-                  if (m.listLabel or null) != null
-                  then {listLabel = m.listLabel;}
-                  else {}
-                )
-                // (
-                  if (m.hintEmpty or null) != null
-                  then {hintEmpty = m.hintEmpty;}
-                  else {}
-                )
-                // (
-                  if (m.hintFilled or null) != null
-                  then {hintFilled = m.hintFilled;}
-                  else {}
-                )
-                // (
-                  if (m.badge or null) != null
-                  then {badge = m.badge;}
-                  else {}
-                )
+                // optAttr ((m.listLabel or null) != null) "listLabel" m.listLabel
+                // optAttr ((m.hintEmpty or null) != null) "hintEmpty" m.hintEmpty
+                // optAttr ((m.hintFilled or null) != null) "hintFilled" m.hintFilled
+                // optAttr ((m.badge or null) != null) "badge" m.badge
           ) (builtins.filter builtins.isAttrs modesRaw);
       saveRaw = u.save or null;
       save =
@@ -615,15 +530,7 @@
         if !(builtins.isAttrs oauthRaw)
         then null
         else let
-          scriptRaw = oauthRaw.script or null;
-          script =
-            if scriptRaw == null
-            then null
-            else if builtins.typeOf scriptRaw == "path"
-            then toString scriptRaw
-            else if builtins.typeOf scriptRaw == "string"
-            then scriptRaw
-            else null;
+          script = scriptOf (oauthRaw.script or null);
           runAs = tryOr null (oauthRaw.runAs or null);
           envRaw = tryOr {} (oauthRaw.env or {});
           env =
@@ -639,13 +546,7 @@
         in
           if script == null || script == ""
           then null
-          else
-            {inherit script env;}
-            // (
-              if runAs != null && runAs != ""
-              then {inherit runAs;}
-              else {}
-            );
+          else {inherit script env;} // optAttr (runAs != null && runAs != "") "runAs" runAs;
       group = let
         g = tryOr null (u.group or null);
       in
@@ -654,11 +555,7 @@
           # A path icon stays a path (toSafeValue would null it): toJSON copies
           # it to the store and the web UI rewrites it to /service-icons/….
           toSafeValue (removeAttrs g ["icon"])
-          // (
-            if builtins.isPath (g.icon or null) || builtins.isString (g.icon or null)
-            then {inherit (g) icon;}
-            else {}
-          )
+          // optAttr (builtins.isPath (g.icon or null) || builtins.isString (g.icon or null)) "icon" g.icon
         else null;
       label = tryOr null (u.label or null);
       summary = tryOr false (u.summary or false);
@@ -672,93 +569,27 @@
       emptyMeans = tryOr null (u.emptyMeans or null);
       # Drop null / empty shells so the JSON seed stays small.
       cleaned =
-        {}
-        // (
-          if group != null
-          then {inherit group;}
-          else {}
-        )
-        // (
-          if label != null && label != ""
-          then {inherit label;}
-          else {}
-        )
-        // (
-          if summary
-          then {inherit summary;}
-          else {}
-        )
-        // (
-          if choiceLabels != null
-          then {inherit choiceLabels;}
-          else {}
-        )
-        // (
-          if visibleWhen != null && visibleWhen != ""
-          then {inherit visibleWhen;}
-          else {}
-        )
-        // (
-          if builtins.isString emptyMeans && emptyMeans != ""
-          then {inherit emptyMeans;}
-          else {}
-        )
-        // (
-          if widget != null && widget != ""
-          then {inherit widget;}
-          else {}
-        )
-        // (
-          if choices != null
-          then {inherit choices;}
-          else {}
-        )
-        // (
-          if keysFrom != null && (keysFrom.option or "") != ""
-          then {inherit keysFrom;}
-          else {}
-        )
-        // (
-          if modes != null && modes != []
-          then {inherit modes;}
-          else {}
-        )
-        // (
-          if save != null
-          then {inherit save;}
-          else {}
-        )
-        // (
-          if emptyHint != null
-          then {inherit emptyHint;}
-          else {}
-        )
-        // (
-          if entryLabel != null
-          then {inherit entryLabel;}
-          else {}
-        )
-        // (
-          if choiceEmptyHint != null
-          then {inherit choiceEmptyHint;}
-          else {}
-        )
-        // (
-          if catalog != null && catalog != []
-          then {inherit catalog;}
-          else {}
-        )
-        // (
-          if oauth != null
-          then {inherit oauth;}
-          else {}
-        );
+        optAttr (group != null) "group" group
+        // optAttr (label != null && label != "") "label" label
+        // optAttr summary "summary" summary
+        // optAttr (choiceLabels != null) "choiceLabels" choiceLabels
+        // optAttr (visibleWhen != null && visibleWhen != "") "visibleWhen" visibleWhen
+        // optAttr (builtins.isString emptyMeans && emptyMeans != "") "emptyMeans" emptyMeans
+        // optAttr (widget != null && widget != "") "widget" widget
+        // optAttr (choices != null) "choices" choices
+        // optAttr (keysFrom != null && (keysFrom.option or "") != "") "keysFrom" keysFrom
+        // optAttr (modes != null && modes != []) "modes" modes
+        // optAttr (save != null) "save" save
+        // optAttr (emptyHint != null) "emptyHint" emptyHint
+        // optAttr (entryLabel != null) "entryLabel" entryLabel
+        // optAttr (choiceEmptyHint != null) "choiceEmptyHint" choiceEmptyHint
+        // optAttr (catalog != null && catalog != []) "catalog" catalog
+        // optAttr (oauth != null) "oauth" oauth;
     in
       if cleaned == {}
       then null
       else cleaned;
 
-  # Derive attrsOf keys from a source option value (list or attrs).
   extractKeyFromItem = extract: item: let
     s = toString item;
   in
@@ -769,7 +600,7 @@
       if builtins.isList m && builtins.length m > 0
       then builtins.head m
       else s
-    else s; # identity
+    else s;
 
   deriveKeysFromSource = keysFrom: let
     srcName = keysFrom.option or "";
@@ -788,13 +619,11 @@
     then builtins.attrNames srcVal
     else null;
 
-  # Keep only attrsOf entries whose keys are in the keysFrom source set.
   pruneCurrentByKeysFrom = curVal: uiMeta:
     if uiMeta == null || !(builtins.isAttrs curVal)
     then curVal
     else let
       kf = uiMeta.keysFrom or null;
-      # `or` only works on attr selection (x.y or def), not bare vars.
       known =
         if kf == null
         then null
@@ -812,13 +641,9 @@
           )
         );
 
-  # `group` is the nearest declared ui.group (own or ancestor); see walk.
-  # attrsOf of submodules: each entry's own field defaults, from the submodule evaluated with that
-  # entry's name (option.valueMeta). The form leaves a field out of settings.toml while it equals
-  # its entry's default, so a default a module computes per entry (an app's schedule, say) is not
-  # frozen into settings.toml by an unrelated save. Secret fields are left out.
-  # The walk descends through getSubOptions (the documentation evaluation, without real entries),
-  # so the option is looked up again along its path in the evaluated configuration.
+  # attrsOf of submodules: each entry's field defaults (option.valueMeta), so the form does not
+  # freeze a per-entry computed default into settings.toml on an unrelated save. The walk went
+  # through getSubOptions (no real entries), so the option is looked up again in the config.
   evaluatedOptionAt = pathList: let
     go = node: ps:
       if ps == []
@@ -855,14 +680,9 @@
     then null
     else builtins.mapAttrs (_: m: tryOr {} (fieldDefaults m.configuration.options)) attrs;
 
-  # lib.neo.mkInheritedOption: the setting the default comes from. `path` is a
-  # settings path under neo ("core.hostname"); the label falls back to the
-  # source option's ui.label (Rust humanizes the path when both are missing).
-  # fromModule: a module assigns the value with mkDefault, so the declared
-  # default is only a fallback and the source's value is the real default.
-  neoOptions = tryOr {} (f.nixosConfigurations.${cfg}.options.neo or {});
-  neoConfig = tryOr {} (f.nixosConfigurations.${cfg}.config.neo or {});
-  splitPath = p: builtins.filter builtins.isString (builtins.split "\\." p);
+  # lib.neo.mkInheritedOption. fromModule: a module assigns the value with mkDefault, so the
+  # source's value is the real default.
+  neoOptions = tryOr {} (nixos.options.neo or {});
   optionAtPath = ps: let
     go = node: rest:
       if rest == []
@@ -891,11 +711,7 @@
     then null
     else
       {path = srcPath;}
-      // (
-        if builtins.isString label && label != ""
-        then {inherit label;}
-        else {}
-      )
+      // optAttr (builtins.isString label && label != "") "label" label
       // (
         if fromModule
         then {
@@ -905,8 +721,8 @@
         else {}
       );
 
+  # `group` is the nearest declared ui.group (own or ancestor).
   mkOptionRecord = group: path: o: let
-    t = tryOr {} (o.type or {});
     uiOwn = toUiMeta (o.ui or null);
     uiMeta =
       if group == null || (uiOwn != null && (uiOwn.group or null) != null)
@@ -918,81 +734,33 @@
           else uiOwn
         )
         // {inherit group;};
-    choices = tryOr null (
-      if uiMeta == null
-      then null
-      else uiMeta.choices or null
-    );
-    ti = applyChoicesToType (getTypeInfo t) choices;
-    defVal = tryOr null (
-      if builtins.hasAttr "default" o
-      then o.default
-      else null
-    );
+    inherits = inheritsMeta o;
+    base = baseRecord path o uiMeta inherits;
     curPath =
       if path == ""
       then []
-      else builtins.filter builtins.isString (builtins.split "\\." path);
-    curVal0 = tryOr null (
-      if curPath == []
-      then null
-      else getNested curPath configRoot
-    );
-    curVal = pruneCurrentByKeysFrom curVal0 uiMeta;
-    exVal = tryOr null (
-      if builtins.hasAttr "example" o
-      then o.example
-      else null
-    );
-    descVal = tryOr "" (
-      if builtins.hasAttr "description" o
-      then o.description
-      else ""
-    );
-    internal = tryOr false (o.internal or false);
-    readOnly = tryOr false (o.readOnly or false);
-    rank = tryOr null (o.rank or null);
-    helper = toHelperMeta (o.helper or null);
-    # lib.neo.mkSecretOption: masked in the form (nix/lib/secrets.nix).
-    secret = tryOr false (o.secret or false);
-    entryDefaults = tryOr null (entryDefaultsOf ti curPath);
-    inherits = inheritsMeta o;
+      else splitPath path;
+    curVal =
+      pruneCurrentByKeysFrom (tryOr null (
+        if curPath == []
+        then null
+        else getNested curPath configRoot
+      ))
+      uiMeta;
+    entryDefaults = tryOr null (entryDefaultsOf base.type curPath);
   in
-    {
-      name = path;
-      type = ti;
-      typeLabel = typeLabel ti;
+    base
+    // {
       default =
         if inherits != null && (inherits.fromModule or false)
         then inherits.value
-        else toSafeValue defVal;
-      description = descVal;
-      example = toSafeValue exVal;
-      internal = internal;
-      readOnly = readOnly;
+        else base.default;
       current = toSafeValue curVal;
-      rank = rank;
-      inherit helper secret;
-      ui = uiMeta;
     }
-    // (
-      if entryDefaults == null
-      then {}
-      else {inherit entryDefaults;}
-    )
-    // (
-      if inherits == null
-      then {}
-      else {inherits = removeAttrs inherits ["value"];}
-    );
+    // optAttr (entryDefaults != null) "entryDefaults" entryDefaults;
 
-  # Walk options into a flat form list, ordered by level-dependent ranks.
-  # - Sibling keys are sorted at each nesting level (rank bands, then name).
-  # - Plain submodules expand to dotted children (auth.enabled); parent rank
-  #   places the whole child block among the parent's siblings.
-  # - listOf / attrsOf stay as a single field; element schema lives on type.elem
-  #   (including submodule fields). No placeholder paths like entries.<name>.* .
-  # - ui.group is inherited: children of a grouped submodule land in its section.
+  # Flat form list: plain submodules expand to dotted children placed by the parent's rank;
+  # listOf / attrsOf stay one field (element schema on type.elem); ui.group is inherited.
   walk = group: pathList: o: let
     path =
       if pathList == []
@@ -1023,9 +791,7 @@
           && subSet != {}
           && !keepAsWidget;
       in
-        # Expanded submodule: emit only children (parent rank used by sibling sort above).
-        # A submodule with ui.widget stays one field so the composite editor can
-        # cradle its children (e.g. providerAuth on llm).
+        # A submodule with ui.widget stays one field for its composite editor.
         if expandChildren
         then walk g pathList subSet
         else [(mkOptionRecord g path o)]
@@ -1038,17 +804,14 @@
 
   raw = walk null [] root;
 
-  # Walk already emits in hierarchical order; filter only (no global re-sort).
   sorted =
     builtins.filter (
       r:
-        !(r.internal or false)
-        && (
+        (
           (r.type.kind or null)
           != "submodule"
           || ((r.ui.widget or "") != "")
         )
-        # Belt-and-suspenders: never expose anything under an internal meta block
         && !(builtins.match "^meta(\\..*)?$" (r.name or "") != null)
     )
     raw;
@@ -1063,10 +826,9 @@
   meta = tryOr {} (configRoot.meta or {});
   units = tryOr [] (configRoot.systemdUnits or []);
   timers = tryOr [] (configRoot.systemdTimers or []);
-  # Units built with lib.neo.mkSetupService (unitConfig.X-Neo-Setup), for the
-  # "setup" badge in the Status tab. Runtime state comes from systemd properties.
+  # Units built with lib.neo.mkSetupService (unitConfig.X-Neo-Setup), for the "setup" badge.
   setupUnits = tryOr [] (let
-    services = f.nixosConfigurations.${cfg}.config.systemd.services;
+    services = nixos.config.systemd.services;
   in
     builtins.filter (
       u:
@@ -1074,35 +836,24 @@
         && ((services.${u}.unitConfig or {})."X-Neo-Setup" or null) == "yes"
     )
     units);
-  # Present only when the evaluated system actually has neo-<service>.target.
-  # Missing attr (`?`) rather than `or`, so a lookup does not define the target.
   groupUnit = let
-    nixosConfig = f.nixosConfigurations.${cfg}.config;
     target = "neo-${service}";
   in
     if service == null
     then null
-    else if nixosConfig.systemd.targets ? ${target}
+    else if nixos.config.systemd.targets ? ${target}
     then "${target}.target"
     else null;
   containers = tryOr {} (configRoot.containers or {});
   appdata = tryOr null (configRoot.appdata or null);
-  appdataRoot = tryOr null (
-    f.nixosConfigurations.${cfg}.config.neo.core.volumes.appdata or null
-  );
+  appdataRoot = tryOr null (nixos.config.neo.core.volumes.appdata or null);
 in {
   meta =
     if meta == {}
     then null
     else meta;
   options = sorted;
-  units = units;
-  timers = timers;
-  setupUnits = setupUnits;
-  groupUnit = groupUnit;
-  containers = containers;
-  appdata = appdata;
-  appdataRoot = appdataRoot;
+  inherit units timers setupUnits groupUnit containers appdata appdataRoot;
   pluginIds = servicePluginIds;
   pluginInventory = inventory.plugins;
 }

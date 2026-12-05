@@ -1,12 +1,11 @@
 {neoFlake}: let
-  inherit (import ./extract_lib.nix {inherit neoFlake;}) neoConfig safeList sortByRank guidesEnabled;
+  inherit (import ./extract_lib.nix {inherit neoFlake;}) neoConfig safeList sortByRank guidesEnabled listedService;
   inventory = import ./extract_plugin_inventory.nix {inherit neoFlake;};
 
   configServices = neoConfig.services or {};
-  names = builtins.attrNames configServices;
+  names = builtins.filter (n: listedService configServices.${n}) (builtins.attrNames configServices);
 
-  # Deprecated services stay listed only while they are enabled.
-  raw = builtins.filter (s: s.enabled || !s.deprecated) (
+  raw =
     map (n: let
       svc = configServices.${n};
       meta = svc.meta or {};
@@ -14,7 +13,6 @@
     in {
       name = n;
       inherit enabled;
-      # Runtime units for the grid status dot (installed services only).
       units =
         if enabled
         then safeList (svc.systemdUnits or [])
@@ -23,8 +21,7 @@
         if enabled
         then safeList (svc.systemdTimers or [])
         else [];
-      # A path stays a path. builtins.toJSON copies it to /nix/store/…-file,
-      # and the web UI rewrites that to /service-icons/…. A URL string is unchanged.
+      # A path stays a path: toJSON copies it to the store, the web UI serves it at /service-icons/….
       icon = meta.icon or null;
       rank = meta.rank or null;
       category =
@@ -32,8 +29,6 @@
         then meta.category
         else "Other";
       description = meta.description or "";
-      # Grid card line. Plugins without a tagline fall back to the first
-      # line of their description.
       tagline = let
         t = meta.tagline or "";
         first = builtins.match "[[:space:]]*([^\n]*).*" (meta.description or "");
@@ -47,10 +42,8 @@
       deprecated = (meta.deprecated or null) != null;
       pluginIds = inventory.owners.${n} or [];
     })
-    names
-  );
+    names;
 
-  # Preferred category order for the services grid UI.
   categoryOrder = [
     "Core"
     "Network"
@@ -63,14 +56,12 @@
     "Other"
   ];
 
-  # Within a category: installed first, then available; each group by rank/name.
   sortServices = services: let
     enabled = builtins.filter (s: s.enabled) services;
     disabled = builtins.filter (s: !s.enabled) services;
   in
     sortByRank enabled ++ sortByRank disabled;
 
-  # Unique categories present, ordered by categoryOrder then alpha.
   orderedCategories = services: let
     present = builtins.attrNames (
       builtins.listToAttrs (
