@@ -124,7 +124,7 @@ pub struct PrivacyExtract {
     #[serde(default)]
     pub categories: Vec<PrivacyCategory>,
     /// False when the operator turned guides off (neo.services.neo.guides).
-    #[serde(default = "crate::commands::web::types::default_true")]
+    #[serde(default = "crate::utils::default_true")]
     pub enabled: bool,
 }
 

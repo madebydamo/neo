@@ -5,8 +5,11 @@ use toml_edit::DocumentMut;
 
 use crate::commands::web::settings::save::load_settings_doc;
 use crate::commands::web::types::AppConfig;
-use crate::utils::secrets_store::{admin_keys, host_key, ignored_keys, IDENTITY_FILE};
+use crate::utils::secrets_store::{
+    admin_keys, host_key, ignored_keys, normalize_ed25519, IDENTITY_FILE,
+};
 use crate::utils::secrets_yaml::{Backend, PLAIN_FILE, SOPS_FILE};
+use crate::utils::settings::authorized_keys;
 
 /// Type, …last 12 chars, comment.
 fn short_key(key: &str) -> String {
@@ -22,22 +25,11 @@ fn short_key(key: &str) -> String {
 
 fn admin_display(doc: &DocumentMut) -> Vec<String> {
     let admins = admin_keys(doc);
-    doc.get("core")
-        .and_then(|c| c.get("ssh"))
-        .and_then(|s| s.get("authorizedKeys"))
-        .and_then(|k| k.as_array())
-        .map(|a| {
-            a.iter()
-                .filter_map(|v| v.as_str())
-                .filter(|k| {
-                    let mut p = k.split_whitespace();
-                    let norm = format!("{} {}", p.next().unwrap_or(""), p.next().unwrap_or(""));
-                    admins.contains(&norm)
-                })
-                .map(short_key)
-                .collect()
-        })
-        .unwrap_or_default()
+    authorized_keys(doc)
+        .into_iter()
+        .filter(|k| normalize_ed25519(k).is_some_and(|n| admins.contains(&n)))
+        .map(short_key)
+        .collect()
 }
 
 #[derive(Serialize)]

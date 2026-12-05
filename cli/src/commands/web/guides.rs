@@ -78,12 +78,8 @@ pub struct GuidesExtract {
     #[serde(default)]
     pub hermes_enabled: bool,
     /// False when the operator turned guides off (neo.services.neo.guides).
-    #[serde(default = "yes")]
+    #[serde(default = "crate::utils::default_true")]
     pub enabled: bool,
-}
-
-fn yes() -> bool {
-    true
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

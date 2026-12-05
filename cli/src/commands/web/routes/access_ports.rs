@@ -2,6 +2,7 @@
 use serde::Serialize;
 
 use super::access::{exposure_tags, Firewall, ReportPlaces, ReportPort};
+use crate::commands::web::guides::service_url;
 use crate::commands::web::nix::sections::humanize;
 
 #[derive(Serialize, Default, Debug)]
@@ -245,10 +246,7 @@ pub(super) fn build(ports: &[ReportPort], places: &ReportPlaces) -> PortsFlow {
                 },
                 open: p.open,
                 described: p.described,
-                service_url: p
-                    .service
-                    .as_ref()
-                    .map(|s| format!("/configuration/option/{s}")),
+                service_url: p.service.as_deref().map(service_url),
                 service: p.service.as_ref().map(|s| humanize(s)),
                 firewall: p.firewall,
                 firewall_label,

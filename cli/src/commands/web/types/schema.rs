@@ -19,7 +19,7 @@ pub struct HelperInput {
     pub input_type: String,
     #[serde(default)]
     pub label: String,
-    #[serde(default = "super::default_true")]
+    #[serde(default = "crate::utils::default_true")]
     pub required: bool,
     #[serde(default)]
     pub placeholder: String,

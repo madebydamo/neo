@@ -226,6 +226,13 @@ pub fn client_name_ok(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
+/// The kernel's host name, `""` when unreadable.
+pub fn hostname() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .map(|h| h.trim().to_string())
+        .unwrap_or_default()
+}
+
 pub fn ago(secs: i64) -> String {
     let secs = secs.max(0);
     let (n, unit) = if secs < 120 {
@@ -284,6 +291,17 @@ pub enum BackupStoreAction {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn people_read_ages_and_sizes() {
+        assert_eq!(ago(30), "just now");
+        assert_eq!(ago(300), "5 minutes ago");
+        assert_eq!(ago(5 * 3600), "5 hours ago");
+        assert_eq!(ago(3 * 86400), "3 days ago");
+        assert_eq!(size(512), "512 B");
+        assert_eq!(size(182_400_000_000), "182 GB");
+        assert_eq!(size(1_500_000), "1.5 MB");
+    }
 
     #[test]
     fn client_names() {

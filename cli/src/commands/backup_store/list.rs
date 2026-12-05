@@ -37,9 +37,7 @@ pub fn run(json: bool) -> Result<()> {
     let report = Report::load().ok();
     let host_key = fs::read_to_string(&store.host_key_file)
         .with_context(|| format!("read the store's host key {}", store.host_key_file))?;
-    let host = fs::read_to_string("/proc/sys/kernel/hostname")
-        .map(|h| h.trim().to_string())
-        .unwrap_or_default();
+    let host = super::hostname();
     let listing = build(&store, report, &host_key, &host);
     if json {
         println!("{}", serde_json::to_string_pretty(&listing)?);

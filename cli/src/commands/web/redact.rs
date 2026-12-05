@@ -41,13 +41,6 @@ impl<'a> Field<'a> {
     }
 }
 
-pub fn strip_null(t: &OptionType) -> &OptionType {
-    match (t.kind.as_str(), t.elem.as_deref()) {
-        ("nullOr", Some(e)) => strip_null(e),
-        _ => t,
-    }
-}
-
 pub fn field<'a>(fields: &'a [OptionSchema], name: &str) -> Field<'a> {
     if let Some(f) = fields.iter().find(|f| f.name == name) {
         return Field::One(f);
@@ -229,7 +222,7 @@ pub fn secret_leak(
         if matches!(v, Value::String(x) if is_placeholder(x)) {
             return Some(at.to_string());
         }
-        let (s, d) = (strip_null(s), strip_null(d));
+        let (s, d) = (s.non_null(), d.non_null());
         if s.kind != d.kind {
             return secret_in(s, false, v).map(|sub| join(at, &sub));
         }

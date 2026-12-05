@@ -76,3 +76,28 @@ pub fn switch_system_generation(n: u64, mode: GenerationMode, sudo_cmd: &str) ->
             .arg(mode.as_str()),
     )
 }
+
+/// `neo-restart-required --json` (nix/modules/core/restart.nix) of the system profile.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct RestartStatus {
+    pub required: bool,
+    #[serde(default)]
+    pub reasons: Vec<RestartReason>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+pub struct RestartReason {
+    pub id: String,
+    pub text: String,
+}
+
+/// Whether the system profile needs a restart, and why. The script comes from
+/// the profile itself, so a boot-mode activation uses the new rules too;
+/// systems without it (built before it existed) report nothing.
+pub fn restart_required() -> RestartStatus {
+    let script = format!("{SYSTEM_PROFILE}/sw/bin/neo-restart-required");
+    let Ok(out) = Command::new(script).arg("--json").output() else {
+        return RestartStatus::default();
+    };
+    serde_json::from_slice(&out.stdout).unwrap_or_default()
+}

@@ -19,3 +19,7 @@ pub mod template;
 pub mod text;
 pub mod time;
 pub mod toml_sort;
+
+pub(crate) fn default_true() -> bool {
+    true
+}

@@ -1,7 +1,8 @@
 use super::super::intraline::{word_diff, Segment};
 use super::super::model::{DiffLine, FileChange, FileStatus, Hunk, LineKind};
-use super::{counts_html, file_id, plural, stat_bar, status_badge, ICON_CHEVRON, ICON_EXPAND};
+use super::{counts_html, file_id, stat_bar, status_badge, ICON_CHEVRON, ICON_EXPAND};
 use crate::commands::web::util::{escape_attr, escape_html};
+use crate::utils::text::plural;
 
 /// Context lines kept next to a change when a long unchanged run is folded.
 const FOLD_EDGE: usize = 3;

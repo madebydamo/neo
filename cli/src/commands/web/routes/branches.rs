@@ -39,9 +39,8 @@ pub async fn versioning_tree(
     limit: Option<usize>,
 ) -> RawJson<String> {
     let dir = config.config_dir();
-    let dir_str = dir.to_str().unwrap_or(".").to_string();
     let limit = limit.unwrap_or(version_tree::PAGE);
-    let view = proc::blocking(move || version_tree::load(&dir_str, limit)).await;
+    let view = proc::blocking(move || version_tree::load(&dir, limit)).await;
     match view {
         Ok(v) => serde_json::to_string(&v).map_or_else(|e| json_err(e.to_string()), RawJson),
         Err(e) => json_err(e),

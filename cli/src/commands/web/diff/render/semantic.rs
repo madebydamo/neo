@@ -1,8 +1,9 @@
 use super::super::flake_lock::InputUpdate;
 use super::super::settings_semantic::{ItemMark, ListItem, SettingsDiff, Transition, ValueChange};
-use super::{plural, ICON_LOCK};
+use super::ICON_LOCK;
 use crate::commands::web::guides::{nav_attrs, service_url};
 use crate::commands::web::util::{core_section_ok, escape_attr, escape_html, service_name_ok};
+use crate::utils::text::plural;
 
 /// Plain text when `url` is `None` (the name is not a valid pane id).
 fn pane_link(name: &str, url: Option<String>) -> String {

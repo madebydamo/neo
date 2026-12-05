@@ -5,6 +5,7 @@ use rocket::http::ContentType;
 use rocket::{get, State};
 use rocket_dyn_templates::{Metadata, Template};
 
+use crate::commands::web::guides::service_url;
 use crate::commands::web::icons::IconSet;
 use crate::commands::web::navigator;
 use crate::commands::web::panes::load_pane;
@@ -145,7 +146,7 @@ pub async fn configuration_option(
     let mut pane = load_pane(config, false, service).await;
     pane.guides = super::guides::guides_for_service(config, service).await;
     pane.assistant = crate::commands::web::agent::available();
-    let url = format!("/configuration/option/{service}");
+    let url = service_url(service);
     let slot = ShellSlot {
         url: &url,
         tab: "services",

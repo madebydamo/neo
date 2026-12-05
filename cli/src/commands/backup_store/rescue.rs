@@ -262,6 +262,10 @@ fn warn_if_running(report: Option<&Report>, client: &str) {
     }
 }
 
+pub(crate) fn folder_name_ok(w: &str) -> bool {
+    !w.split('/').any(|p| p == "..") && !w.starts_with('-')
+}
+
 fn pick_folder(
     store: &StoreConfig,
     report: Option<&Report>,
@@ -274,7 +278,7 @@ fn pick_folder(
         .unwrap_or_default();
     if let Some(w) = wanted {
         let w = w.trim_matches('/');
-        if w.split('/').any(|p| p == "..") || w.starts_with('-') {
+        if !folder_name_ok(w) {
             bail!("{w} is not a folder of {client}");
         }
         if !store.home(client).join(w).is_dir() {

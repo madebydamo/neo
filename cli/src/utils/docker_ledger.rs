@@ -42,12 +42,8 @@ pub struct Version {
     #[serde(default)]
     pub until: Option<String>,
     /// The image is still on disk.
-    #[serde(default = "yes")]
+    #[serde(default = "crate::utils::default_true")]
     pub local: bool,
-}
-
-fn yes() -> bool {
-    true
 }
 
 impl Version {

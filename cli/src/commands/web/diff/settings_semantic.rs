@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
 
 use crate::utils::secrets_yaml::{Node, Tree};
+use crate::utils::text::truncate;
 
 const MASK: &str = "••••••";
 
@@ -57,7 +58,7 @@ fn list_diff(old: &[String], new: &[String]) -> Option<Vec<ListItem>> {
     }
     let item = |mark, text: &String| ListItem {
         mark,
-        text: shorten(text.clone()),
+        text: truncate(text, MAX_VALUE_LEN),
     };
     let (mut i, mut j) = (0, 0);
     let mut out = Vec::with_capacity(n.max(m));
@@ -246,14 +247,6 @@ fn flat_value(v: &Value) -> Flat {
     }
 }
 
-fn shorten(s: String) -> String {
-    if s.chars().count() <= MAX_VALUE_LEN {
-        return s;
-    }
-    let cut: String = s.chars().take(MAX_VALUE_LEN).collect();
-    format!("{cut}…")
-}
-
 fn flatten(prefix: &str, item: &Item, out: &mut BTreeMap<String, Flat>) {
     match item {
         Item::None => {}
@@ -355,7 +348,7 @@ fn diff_maps(
                 if secret {
                     MASK.to_string()
                 } else {
-                    shorten(f.text.clone())
+                    truncate(&f.text, MAX_VALUE_LEN)
                 }
             })
         };

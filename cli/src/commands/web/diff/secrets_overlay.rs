@@ -73,43 +73,6 @@ fn tokens(tree: &Tree, other: Option<&Tree>) -> Tree {
         .collect()
 }
 
-fn leaf_paths(tree: &Tree, prefix: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
-    for (k, n) in tree {
-        prefix.push(k.clone());
-        match n {
-            Node::Leaf(_) => out.push(prefix.clone()),
-            Node::Map(m) => leaf_paths(m, prefix, out),
-        }
-        prefix.pop();
-    }
-}
-
-fn has_leaf(tree: &Tree, path: &[String]) -> bool {
-    let Some((head, rest)) = path.split_first() else {
-        return false;
-    };
-    match (tree.get(head), rest.is_empty()) {
-        (Some(Node::Leaf(_)), true) => true,
-        (Some(Node::Map(m)), false) => has_leaf(m, rest),
-        _ => false,
-    }
-}
-
-fn insert_leaf(tree: &mut Tree, path: &[String], v: String) {
-    let Some((last, parents)) = path.split_last() else {
-        return;
-    };
-    let mut cur = tree;
-    for k in parents {
-        let e = cur
-            .entry(k.clone())
-            .or_insert_with(|| Node::Map(Tree::new()));
-        let Node::Map(m) = e else { return };
-        cur = m;
-    }
-    cur.insert(last.clone(), Node::Leaf(v));
-}
-
 /// Scalar at `path` in a settings document (tables and inline tables).
 fn inline_value(doc: &DocumentMut, path: &[String]) -> Option<String> {
     let mut item: &Item = doc.as_item();
@@ -135,19 +98,19 @@ fn inline_value(doc: &DocumentMut, path: &[String]) -> Option<String> {
 /// Add to each side the inline settings value of every secret path it lacks.
 fn pull_inline(o: &mut Tree, n: &mut Tree, old_settings: &str, new_settings: &str) {
     let mut paths = Vec::new();
-    leaf_paths(o, &mut Vec::new(), &mut paths);
-    leaf_paths(n, &mut Vec::new(), &mut paths);
+    secrets_yaml::collect_paths(o, &mut Vec::new(), &mut paths);
+    secrets_yaml::collect_paths(n, &mut Vec::new(), &mut paths);
     let docs = (
         old_settings.parse::<DocumentMut>().ok(),
         new_settings.parse::<DocumentMut>().ok(),
     );
     for path in paths {
         for (tree, doc) in [(&mut *o, &docs.0), (&mut *n, &docs.1)] {
-            if has_leaf(tree, &path) {
+            if matches!(secrets_yaml::lookup(tree, &path), Some(Node::Leaf(_))) {
                 continue;
             }
             if let Some(v) = doc.as_ref().and_then(|d| inline_value(d, &path)) {
-                insert_leaf(tree, &path, v);
+                secrets_yaml::set_node(tree, &path, Node::Leaf(v));
             }
         }
     }

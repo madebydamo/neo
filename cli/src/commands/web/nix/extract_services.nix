@@ -85,8 +85,6 @@
     in {
       name = cat;
       services = svcs;
-      hasEnabled = builtins.any (s: s.enabled) svcs;
-      hasDisabled = builtins.any (s: !s.enabled) svcs;
     }) (orderedCategories services);
 in {
   groups = groupByCategory raw;

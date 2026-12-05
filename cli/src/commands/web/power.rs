@@ -36,7 +36,7 @@ pub fn go_down(action: PowerAction, lock: LockGuard, msg: &str) -> String {
     going_down_html(action, msg)
 }
 
-pub fn restart_required_html(status: &crate::commands::activate::RestartStatus) -> String {
+pub fn restart_required_html(status: &crate::utils::generation::RestartStatus) -> String {
     if !status.required {
         return String::new();
     }

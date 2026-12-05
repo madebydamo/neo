@@ -5,7 +5,6 @@ use std::collections::{HashMap, HashSet};
 use toml_edit::DocumentMut;
 
 use super::types::{PluginInventoryEntry, Service, ServicePlugin};
-pub use crate::utils::plugins::plugin_label;
 
 /// Only when every instance that declares a service is gone; core services stay.
 pub fn services_to_remove(

@@ -8,6 +8,7 @@ use super::flake_lock::InputUpdate;
 use super::model::{ChangeSet, FileStatus};
 use super::settings_semantic::SettingsDiff;
 use crate::commands::web::util::escape_html;
+use crate::utils::text::plural;
 use hunks::render_file;
 use semantic::{render_inputs, render_semantic};
 use tree::render_tree;
@@ -30,14 +31,6 @@ pub(super) const ICON_EXPAND: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" 
 
 pub(super) fn file_id(i: usize) -> String {
     format!("neo-diff-f{i}")
-}
-
-pub(super) fn plural(n: usize, one: &str, many: &str) -> String {
-    if n == 1 {
-        format!("{n} {one}")
-    } else {
-        format!("{n} {many}")
-    }
 }
 
 pub(super) fn status_badge(s: FileStatus) -> String {

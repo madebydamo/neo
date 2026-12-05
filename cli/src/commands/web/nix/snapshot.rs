@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use crate::commands::web::settings::toml_item_to_json;
-use crate::utils::secrets_yaml::{self, Node, Tree, PLACEHOLDER_PREFIX};
+use crate::utils::secrets_yaml::{self, Node, Tree};
 use crate::utils::settings::FILE as SETTINGS_FILE;
 
 /// Files read as data by `modules/settings.nix` (copied for an in-process rebind).
@@ -136,9 +136,7 @@ fn tree_to_json(tree: &Tree, path: &mut Vec<String>, placeholders: bool) -> Valu
         path.push(k.clone());
         let v = match node {
             Node::Map(m) => tree_to_json(m, path, placeholders),
-            Node::Leaf(_) if placeholders => {
-                Value::String(format!("{PLACEHOLDER_PREFIX}{}@", path.join("/")))
-            }
+            Node::Leaf(_) if placeholders => Value::String(secrets_yaml::placeholder(path)),
             Node::Leaf(s) => Value::String(s.clone()),
         };
         path.pop();

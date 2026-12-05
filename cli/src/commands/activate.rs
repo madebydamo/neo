@@ -5,8 +5,7 @@ use crate::utils::command::{
     format_command, get_current_branch, git_cmd, has_staged_changes, run_nix, run_write_flake,
 };
 use crate::utils::command::{status_code, TOPLEVEL_ATTR};
-use crate::utils::generation::record_generation_in_commit;
-use crate::utils::generation::GenerationMode;
+use crate::utils::generation::{record_generation_in_commit, restart_required, GenerationMode};
 use crate::utils::ops::OpStatus;
 use crate::utils::ops::{resolve_suffix, OperationKind, OperationLog};
 
@@ -139,31 +138,6 @@ pub fn activate(
         }
     }
     Ok(())
-}
-
-/// `neo-restart-required --json` (nix/modules/core/restart.nix) of the system profile.
-#[derive(Debug, Default, serde::Deserialize)]
-pub struct RestartStatus {
-    pub required: bool,
-    #[serde(default)]
-    pub reasons: Vec<RestartReason>,
-}
-
-#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
-pub struct RestartReason {
-    pub id: String,
-    pub text: String,
-}
-
-/// Whether the system profile needs a restart, and why. The script comes from
-/// the profile itself, so a boot-mode activation uses the new rules too;
-/// systems without it (built before it existed) report nothing.
-pub fn restart_required() -> RestartStatus {
-    const SCRIPT: &str = "/nix/var/nix/profiles/system/sw/bin/neo-restart-required";
-    let Ok(out) = Command::new(SCRIPT).arg("--json").output() else {
-        return RestartStatus::default();
-    };
-    serde_json::from_slice(&out.stdout).unwrap_or_default()
 }
 
 /// The branches one activation commits to.

@@ -1,7 +1,6 @@
 use serde_json::Value;
 
 use super::types::Planned;
-pub(super) use crate::commands::web::redact::strip_null;
 use crate::commands::web::redact::{field, SET, UNSET};
 use crate::commands::web::settings::save::load_settings_doc;
 use crate::commands::web::settings::toml_item_to_json;
@@ -241,7 +240,7 @@ impl Target {
         if key.is_empty() {
             return Err("key is empty".into());
         }
-        let t = strip_null(&self.t);
+        let t = self.t.non_null();
         if t.kind != "attrsOf" {
             return Err("key only works on settings with named entries".into());
         }
@@ -265,7 +264,7 @@ impl Target {
     pub(super) fn field(&mut self, field: &str) -> Result<(), String> {
         let mut rest = field;
         while !rest.is_empty() {
-            let t = strip_null(&self.t).clone();
+            let t = self.t.non_null().clone();
             match t.kind.as_str() {
                 "submodule" => {
                     let fields = t.fields.unwrap_or_default();

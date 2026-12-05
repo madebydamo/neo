@@ -2,16 +2,10 @@
 use super::nix::value_to_display;
 use super::types::{AppConfig, OptionPaneContext, OptionSchema};
 use crate::utils::secrets_store;
-use crate::utils::secrets_yaml::{self, Backend, Node, Tree, PLACEHOLDER_PREFIX};
+use crate::utils::secrets_yaml::{self, Backend, Node, Tree};
 
-/// Value of an `@NEO_SECRET:<a/b/c>@` placeholder in the decrypted tree.
 fn secret_value<'a>(tree: &'a Tree, s: &str) -> Option<&'a str> {
-    let path: Vec<String> = s
-        .strip_prefix(PLACEHOLDER_PREFIX)?
-        .strip_suffix('@')?
-        .split('/')
-        .map(String::from)
-        .collect();
+    let path = secrets_yaml::placeholder_path(s)?;
     match secrets_yaml::lookup(tree, &path)? {
         Node::Leaf(v) => Some(v),
         Node::Map(_) => None,

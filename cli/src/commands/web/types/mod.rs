@@ -14,7 +14,3 @@ pub use services::{
     PluginInventoryEntry, Service, ServicePlugin,
 };
 pub use versioning::ServicesAtRev;
-
-pub(crate) fn default_true() -> bool {
-    true
-}

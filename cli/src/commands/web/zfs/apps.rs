@@ -3,6 +3,7 @@ use std::path::Path;
 
 use super::super::util::{proc, rollback_bin};
 use crate::utils::docker_ledger::{self, Ledger, Pick, Target, LEDGER_PATH};
+use crate::utils::text::last_line;
 
 /// Empty when the docker updater never ran or the ledger is unreadable.
 pub fn ledger() -> Ledger {
@@ -56,9 +57,9 @@ pub async fn rollback(at: i64, units: Option<&[String]>, restart: bool) -> Resul
         .await
         .map_err(|e| format!("neo-docker-rollback: {e}"))?;
     if out.status.success() {
-        Ok(proc::last_line(&out.stdout))
+        Ok(last_line(&String::from_utf8_lossy(&out.stdout)).to_string())
     } else {
-        let err = proc::last_line(&out.stderr);
+        let err = last_line(&String::from_utf8_lossy(&out.stderr)).to_string();
         Err(if err.is_empty() {
             format!("neo-docker-rollback failed ({})", out.status)
         } else {

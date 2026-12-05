@@ -19,7 +19,7 @@ fn power_now(
 
 #[get("/system/restart-required")]
 pub async fn system_restart_required() -> RawHtml<String> {
-    let status = proc::blocking(crate::commands::activate::restart_required)
+    let status = proc::blocking(crate::utils::generation::restart_required)
         .await
         .unwrap_or_default();
     RawHtml(power::restart_required_html(&status))

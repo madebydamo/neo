@@ -47,6 +47,16 @@ pub fn is_placeholder(s: &str) -> bool {
     s.starts_with(PLACEHOLDER_PREFIX)
 }
 
+/// `@NEO_SECRET:a/b/c@` stands for the secret at `a.b.c`.
+pub fn placeholder(path: &[String]) -> String {
+    format!("{PLACEHOLDER_PREFIX}{}@", path.join("/"))
+}
+
+pub fn placeholder_path(s: &str) -> Option<Vec<String>> {
+    let inner = s.strip_prefix(PLACEHOLDER_PREFIX)?.strip_suffix('@')?;
+    Some(inner.split('/').map(String::from).collect())
+}
+
 fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start_matches(' ').len()
 }

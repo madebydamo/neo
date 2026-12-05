@@ -43,10 +43,6 @@ pub struct ServicePlugin {
 pub struct ServiceCategoryGroup {
     pub name: String,
     pub services: Vec<Service>,
-    #[serde(default, rename = "hasEnabled")]
-    pub has_enabled: bool,
-    #[serde(default, rename = "hasDisabled")]
-    pub has_disabled: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -67,7 +63,7 @@ pub struct ExtractedServiceGroups {
     pub categories: Vec<String>,
     #[serde(default, rename = "pluginInventory")]
     pub plugin_inventory: Vec<PluginInventoryEntry>,
-    #[serde(default = "super::default_true", rename = "guidesEnabled")]
+    #[serde(default = "crate::utils::default_true", rename = "guidesEnabled")]
     pub guides_enabled: bool,
 }
 
@@ -114,7 +110,7 @@ pub struct ProxiedService {
     pub tagline: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank: Option<i64>,
-    #[serde(default = "super::default_true", rename = "iframeCompatible")]
+    #[serde(default = "crate::utils::default_true", rename = "iframeCompatible")]
     pub iframe_compatible: bool,
     #[serde(default)]
     pub units: Vec<String>,

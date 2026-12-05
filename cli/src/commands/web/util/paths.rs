@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-use crate::utils::bins;
 use crate::utils::command::env_or;
 
 /// systemd's `$STATE_DIRECTORY` (neo-web), else `$XDG_STATE_HOME/neo` or `~/.local/state/neo`.
@@ -35,10 +34,6 @@ pub fn read_token_file(var: &str) -> Option<String> {
     let token = std::fs::read_to_string(path).ok()?;
     let token = token.trim();
     (!token.is_empty()).then(|| token.to_string())
-}
-
-pub fn sudo_cmd() -> String {
-    bins::sudo()
 }
 
 pub fn neo_bin() -> String {

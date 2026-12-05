@@ -23,8 +23,8 @@ use super::ops::monitor::monitor_fragment;
 use super::trigger::neo_oneshot_command;
 use super::util::{alert_html, AlertKind};
 use crate::commands::backup_store::{
-    ago, client_name_ok, rescue, size, ClientReport, KeyInfo, Report, StoreConfig, CURRENT_SECS,
-    RECENT_CONNECTION_SECS, STALE_SECS,
+    ago, client_name_ok, hostname, rescue, size, ClientReport, KeyInfo, Report, StoreConfig,
+    CURRENT_SECS, RECENT_CONNECTION_SECS, STALE_SECS,
 };
 use crate::utils::bins;
 use crate::utils::command::{env_or, get_timestamp, output_checked, shell_quote};
@@ -261,9 +261,7 @@ fn command_ssh(c: &ClientReport) -> String {
 }
 
 fn server_names() -> Vec<String> {
-    let mut names: Vec<String> = fs::read_to_string("/proc/sys/kernel/hostname")
-        .ok()
-        .map(|h| h.trim().to_string())
+    let mut names: Vec<String> = Some(hostname())
         .filter(|h| !h.is_empty())
         .into_iter()
         .collect();
@@ -633,7 +631,7 @@ fn start_rescue(name: &str, site: &OnStoreSite, form: &RescueForm) -> Result<Str
         return Err("The disk is a path like /dev/disk/by-id/… or /dev/vda.".into());
     }
     let folder = opt(&form.folder);
-    if folder.is_some_and(|f| !plain(f) || f.split('/').any(|p| p == "..") || f.starts_with('-')) {
+    if folder.is_some_and(|f| !plain(f) || !rescue::folder_name_ok(f)) {
         return Err("Unknown backup folder.".into());
     }
     let key = normalize_key(&form.key).ok_or(
@@ -654,7 +652,7 @@ fn start_rescue(name: &str, site: &OnStoreSite, form: &RescueForm) -> Result<Str
     let pass_file = match passphrase {
         Some(p) => Some(
             handoff_file(&suffix, "pass", p.as_bytes()).inspect_err(|_| {
-                shred(&key_file);
+                rescue::shred(&key_file);
             })?,
         ),
         None => None,
@@ -685,9 +683,9 @@ fn start_rescue(name: &str, site: &OnStoreSite, form: &RescueForm) -> Result<Str
         args.push("--check".into());
     }
     if let Err(e) = output_checked(&mut rescue_command(name, &suffix, &args), "systemd-run") {
-        shred(&key_file);
+        rescue::shred(&key_file);
         if let Some(p) = &pass_file {
-            shred(p);
+            rescue::shred(p);
         }
         op.fail("start", &format!("{e:#}"));
     }
@@ -766,13 +764,6 @@ fn handoff_file(suffix: &str, what: &str, content: &[u8]) -> Result<PathBuf, Str
     Ok(path)
 }
 
-fn shred(path: &PathBuf) {
-    if let Ok(meta) = fs::metadata(path) {
-        let _ = fs::write(path, vec![0u8; meta.len() as usize]);
-    }
-    let _ = fs::remove_file(path);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -827,17 +818,6 @@ mod tests {
             "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\n"
         );
         assert!(normalize_key("ssh-ed25519 AAAA me").is_none());
-    }
-
-    #[test]
-    fn people_read_ages_and_sizes() {
-        assert_eq!(ago(30), "just now");
-        assert_eq!(ago(300), "5 minutes ago");
-        assert_eq!(ago(5 * 3600), "5 hours ago");
-        assert_eq!(ago(3 * 86400), "3 days ago");
-        assert_eq!(size(512), "512 B");
-        assert_eq!(size(182_400_000_000), "182 GB");
-        assert_eq!(size(1_500_000), "1.5 MB");
     }
 
     #[test]

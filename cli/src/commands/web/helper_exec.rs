@@ -58,7 +58,7 @@ pub async fn run_script(
     let mut tmp: Option<TempDir> = None;
 
     let mut cmd = if let Some(user) = run_as {
-        let sudo = crate::commands::web::util::sudo_cmd();
+        let sudo = crate::utils::bins::sudo();
         let argv = widget_sudo_argv(&sudo, user, &script_s, &path, env_extra);
         let mut c = Command::new(&argv[0]);
         c.args(&argv[1..]);

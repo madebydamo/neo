@@ -3,6 +3,7 @@ use serde::Serialize;
 
 use super::access::{place_active, Firewall, ReportPlaces, ReportPort, ReportSsh, PLACES};
 use crate::commands::web::nix::sections::humanize;
+use crate::utils::text::plural;
 
 pub(super) struct MapApp {
     pub name: String,
@@ -315,14 +316,6 @@ fn guard_chip(ps: &[&ReportPort]) -> Chip {
         (guarded[0].login.clone(), "ok")
     };
     Chip { text, tone, help }
-}
-
-fn plural(n: usize, one: &str, many: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {many}")
-    }
 }
 
 fn words(origins: &[&str]) -> String {

@@ -34,17 +34,6 @@ pub fn check(out: Output, what: &str) -> Result<Output, String> {
     check_output(out, what).map_err(|e| e.to_string())
 }
 
-/// The last non-empty line of a command's output, trimmed.
-pub fn last_line(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes)
-        .lines()
-        .rev()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("")
-        .trim()
-        .to_string()
-}
-
 /// Returns stdout; a failed start or a non-zero exit is an error.
 pub async fn run_ok(cmd: &mut Command, what: &str) -> Result<String, String> {
     let out = cmd.output().await.map_err(|e| format!("{what}: {e}"))?;
@@ -86,12 +75,6 @@ mod tests {
             .await
             .unwrap_err()
             .starts_with("greet failed (exit"));
-    }
-
-    #[test]
-    fn last_line_skips_blank_tail() {
-        assert_eq!(last_line(b"one\n  two  \n\n  \n"), "two");
-        assert_eq!(last_line(b""), "");
     }
 
     #[tokio::test]

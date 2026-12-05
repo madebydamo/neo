@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use toml_edit::DocumentMut;
 
 use super::pages::{page_or_partial, ShellSlot};
-use crate::commands::web::guides::option_url;
+use crate::commands::web::guides::{option_url, service_url};
 use crate::commands::web::nix::errors::eval_error_ui;
 use crate::commands::web::nix::sections::humanize;
 use crate::commands::web::settings::edit::{apply_edit, Edit, PatchOp};
@@ -631,7 +631,7 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
                 host: a.hosts.first().cloned(),
                 url: a.url.clone(),
                 icon: a.icon.clone(),
-                settings_url: format!("/configuration/option/{}?focus=ingress", a.name),
+                settings_url: format!("{}?focus=ingress", service_url(&a.name)),
                 name: a.name.clone(),
                 title,
                 risk,

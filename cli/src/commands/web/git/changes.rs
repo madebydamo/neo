@@ -19,7 +19,7 @@ use crate::utils::secrets_yaml;
 const CONTEXT_ARG: &str = "-U20";
 const MAX_UNTRACKED_BYTES: u64 = 512 * 1024;
 const MAX_UNTRACKED_FILES: usize = 200;
-const SETTINGS_FILE: &str = "settings.toml";
+use crate::utils::settings::FILE as SETTINGS_FILE;
 const LOCK_FILE: &str = "flake.lock";
 /// Secret values or ciphertext: changes appear masked in the settings summary.
 const HIDDEN_FILES: &[&str] = &[

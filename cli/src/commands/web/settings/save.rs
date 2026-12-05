@@ -128,30 +128,16 @@ pub async fn route_secrets(
             "Not saved: no secret settings found (evaluation problem?)",
         ));
     }
-    match backend {
-        secrets_yaml::Backend::Inline => Ok(()),
-        secrets_yaml::Backend::Plain(path) => {
-            let mut tree = secrets_yaml::read_plain(&path)
-                .map_err(|e| SaveError::internal(format!("Not saved: {e:#}")))?;
-            secrets_yaml::split_into(doc, &mut tree, &patterns, scope);
-            secrets_yaml::write_plain(&path, &tree)
-                .map_err(|e| SaveError::internal(format!("Writing secrets failed: {e:#}")))
-        }
-        secrets_yaml::Backend::Sops(_) => {
-            let scope = scope.map(<[String]>::to_vec);
-            let mut owned = std::mem::take(doc);
-            let (owned, saved) = proc::blocking(move || {
-                let saved = store.save_encrypted(&mut owned, &patterns, scope.as_deref());
-                (owned, saved)
-            })
-            .await
-            .map_err(|e| SaveError::internal(format!("Not saved: encrypted secrets: {e}")))?;
-            *doc = owned;
-            saved
-                .map(|_| ())
-                .map_err(|e| SaveError::internal(format!("Not saved: encrypted secrets: {e:#}")))
-        }
-    }
+    let scope = scope.map(<[String]>::to_vec);
+    let mut owned = std::mem::take(doc);
+    let (owned, routed) = proc::blocking(move || {
+        let routed = store.route_secrets(&mut owned, &patterns, scope.as_deref());
+        (owned, routed)
+    })
+    .await
+    .map_err(|e| SaveError::internal(format!("Not saved: {e}")))?;
+    *doc = owned;
+    routed.map_err(|e| SaveError::internal(format!("Not saved: {e:#}")))
 }
 
 pub async fn finish_save(

@@ -23,6 +23,15 @@ pub fn truncate(s: &str, max: usize) -> String {
     }
 }
 
+/// `1 file`, `3 files`.
+pub fn plural(n: usize, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

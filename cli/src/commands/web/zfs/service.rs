@@ -263,7 +263,10 @@ async fn rsync_restore(src: &Path, dst: &str) -> Result<(), String> {
     if out.status.success() {
         Ok(())
     } else {
-        Err(format!("rsync failed: {}", proc::last_line(&out.stderr)))
+        Err(format!(
+            "rsync failed: {}",
+            crate::utils::text::last_line(&String::from_utf8_lossy(&out.stderr))
+        ))
     }
 }
 

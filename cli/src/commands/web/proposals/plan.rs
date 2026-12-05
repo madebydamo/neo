@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::check::option_target;
 use super::check::{
     ask_input, display, fingerprint, key_diff, locate, refused, resolve, saved_value, secret_keys,
-    strip_null, type_check, without_nulls, Target,
+    type_check, without_nulls, Target,
 };
 use super::store::{new_id, put};
 use super::types::{
@@ -226,7 +226,7 @@ impl ChangeCx<'_> {
         if tg.secret && self.was_set {
             view.warnings.push("Replaces the current secret".into());
         }
-        if strip_null(&tg.t).kind == "attrsOf" {
+        if tg.t.non_null().kind == "attrsOf" {
             let cur = redact_value(&tg.t, tg.secret, &tg.current);
             let (added, changed, removed) = key_diff(&cur, &shown);
             note_entries(view, &added, &changed, &removed);
@@ -282,7 +282,7 @@ impl ChangeCx<'_> {
             return Err(self.at("ask is only for secrets; use set for other values".into()));
         }
         if matches!(
-            strip_null(&tg.t).kind.as_str(),
+            tg.t.non_null().kind.as_str(),
             "attrsOf" | "listOf" | "submodule"
         ) {
             return Err(self.at("ask fills one secret value; name it with key and field".into()));
@@ -333,7 +333,7 @@ impl ChangeCx<'_> {
         }
         self.set_action(view);
         view.new = display(&value);
-        let t = strip_null(&tg.t);
+        let t = tg.t.non_null();
         let (added, changed, removed) = if t.kind == "attrsOf" {
             key_diff(&tg.current, &value)
         } else {
@@ -407,7 +407,7 @@ impl ChangeCx<'_> {
         let Some(value) = ch.value.clone() else {
             return Err(self.at("add/remove need a value".into()));
         };
-        let t = strip_null(&tg.t);
+        let t = tg.t.non_null();
         if t.kind != "listOf" || tg.secret {
             return Err(self.at("add/remove only work on lists".into()));
         }

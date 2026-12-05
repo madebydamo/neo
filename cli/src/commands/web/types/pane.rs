@@ -38,7 +38,7 @@ pub struct ServiceMeta {
 pub struct ServiceLicense {
     pub spdx: String,
     pub url: String,
-    #[serde(default = "super::default_true", rename = "openSource")]
+    #[serde(default = "crate::utils::default_true", rename = "openSource")]
     pub open_source: bool,
     #[serde(default)]
     pub note: String,

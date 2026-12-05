@@ -171,8 +171,7 @@ fn gather_git(dir: &Path, limit: usize) -> GitInputs {
 }
 
 /// Gather everything and build the view (`limit` rows, newest first).
-pub fn load(config_path: &str, limit: usize) -> TreeView {
-    let dir = Path::new(config_path);
+pub fn load(dir: &Path, limit: usize) -> TreeView {
     let limit = limit.clamp(1, MAX_LIMIT);
     let GitInputs {
         head,
@@ -217,7 +216,7 @@ pub fn load(config_path: &str, limit: usize) -> TreeView {
         commits,
         head,
         head_generation,
-        dirty: !config_path.is_empty() && is_worktree_dirty(dir),
+        dirty: !dir.as_os_str().is_empty() && is_worktree_dirty(dir),
         system_available,
         system_message: (!system_available).then(|| {
             "This machine has no NixOS system profile (local or development setup).".to_string()

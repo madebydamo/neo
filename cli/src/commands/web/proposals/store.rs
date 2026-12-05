@@ -72,18 +72,13 @@ static STORE: LazyLock<Mutex<HashMap<String, Proposal>>> =
     LazyLock::new(|| Mutex::new(load_store()));
 
 pub(super) fn new_id() -> String {
-    let mut buf = [0u8; 8];
-    if std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut buf))
-        .is_err()
-    {
+    crate::utils::fsutil::random_hex(8).unwrap_or_else(|_| {
         let n = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or_default();
-        buf.copy_from_slice(&(n as u64).to_le_bytes());
-    }
-    buf.iter().map(|b| format!("{b:02x}")).collect()
+        format!("{:016x}", (n as u64).swap_bytes())
+    })
 }
 
 pub fn get(id: &str) -> Option<Proposal> {

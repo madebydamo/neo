@@ -118,8 +118,6 @@ pub fn services(idx: &mut IndexContext, old: &Value, new: &Value) -> bool {
                 changed = true;
             }
         }
-        group.has_enabled = group.services.iter().any(|s| s.enabled);
-        group.has_disabled = group.services.iter().any(|s| !s.enabled);
     }
     changed
 }
@@ -225,8 +223,7 @@ mod tests {
                 "services": [
                     {"name": "a", "enabled": false, "category": "Media", "description": ""},
                     {"name": "b", "enabled": true, "category": "Media", "description": ""}
-                ],
-                "has_enabled": true, "has_disabled": true
+                ]
             }]))
             .unwrap(),
             ..Default::default()
@@ -235,7 +232,6 @@ mod tests {
         let new = json!({"services": {"a": {"enabled": true}, "b": {"enabled": true}}});
         assert!(services(&mut idx, &old, &new));
         assert!(idx.groups[0].services[0].enabled);
-        assert!(!idx.groups[0].has_disabled);
         assert!(!services(&mut idx, &new, &new));
     }
 }

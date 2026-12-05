@@ -1,7 +1,7 @@
 //! Direct flake inputs whose locked revision changed between two `flake.lock` contents.
 use serde_json::Value;
 
-use crate::commands::web::plugins::plugin_label;
+use crate::utils::plugins::plugin_label;
 use crate::utils::time::format_date;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
