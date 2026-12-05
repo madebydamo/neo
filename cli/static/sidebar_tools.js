@@ -262,5 +262,5 @@
     });
   }
 
-  return { model: model, autostart: autostart, RECENT_KEY: RECENT_KEY };
+  return { model: model, autostart: autostart };
 });

@@ -385,7 +385,7 @@
 });
 
 if (typeof document !== 'undefined' && typeof module === 'undefined') {
-  window.neoNavProgress = window.NeoNavProgress.install(document, {
+  window.NeoNavProgress.install(document, {
     onBusyChange: window.neoSetNavBusy,
   });
 }

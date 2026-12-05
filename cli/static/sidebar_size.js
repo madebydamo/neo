@@ -232,15 +232,9 @@
     });
   }
 
-  function current() {
-    return state;
-  }
-
   return {
     model: model,
     autostart: autostart,
-    current: current,
-    STORAGE_KEY: STORAGE_KEY,
     RAIL_PX: RAIL_PX,
     MIN_WIDE_PX: MIN_WIDE_PX,
     MAX_WIDE_PX: MAX_WIDE_PX,

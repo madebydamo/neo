@@ -701,5 +701,5 @@
     NeoUtil.onReady(doc, start);
   }
 
-  return { model: model, autostart: autostart, render: render, STORAGE_KEY: STORAGE_KEY };
+  return { model: model, autostart: autostart };
 });

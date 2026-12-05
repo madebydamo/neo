@@ -11,20 +11,9 @@
 })(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : null, function () {
   'use strict';
 
+  /** Deep copy of a form value (always JSON data). */
   function cloneValue(v) {
-    if (v === null || v === undefined) return v;
-    if (typeof structuredClone === 'function') {
-      try { return structuredClone(v); } catch (_) { /* fall through */ }
-    }
-    try { return JSON.parse(JSON.stringify(v)); } catch (_) {
-      if (Array.isArray(v)) return v.map((x) => cloneValue(x));
-      if (v && typeof v === 'object') {
-        const out = {};
-        Object.keys(v).forEach((k) => { out[k] = cloneValue(v[k]); });
-        return out;
-      }
-      return v;
-    }
+    return v == null ? v : JSON.parse(JSON.stringify(v));
   }
 
   function deepEqual(a, b) {
@@ -404,7 +393,6 @@
     unwrapType,
     defaultForType,
     mergeSubmoduleValue,
-    flattenEntry,
     nestEntry,
     nestValue,
     normalizeValue,
@@ -416,7 +404,6 @@
     linesToSep,
     invalidSummary,
     splitVisibleWhen,
-    visibleFor,
     fieldVisible,
     entryFieldVisible,
     choicesOf,

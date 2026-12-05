@@ -90,9 +90,7 @@
         timer: ctrls[i].closest('.unit-row').hasAttribute('data-timer'),
       });
     }
-    var summary = window.NeoUnitHealth
-      ? window.NeoUnitHealth.summarize(entries)
-      : { state: 'unknown', text: 'checking…' };
+    var summary = window.NeoUnitHealth.summarize(entries);
     for (var d = 0; d < dots.length; d++) {
       dots[d].setAttribute('data-state', summary.state);
       dots[d].setAttribute('title', summary.text);
