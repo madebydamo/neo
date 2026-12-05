@@ -1,6 +1,3 @@
-# Hermes reverse proxy configuration for SWAG.
-# Points to dashboardPort (default 9119) so https://hermes.* serves the web UI.
-# Uses tinyauth for authentication via authBlock + authLocations (enabled by default in mkReverseProxyOptions).
 # Intercepts Hermes /login with an auto-login page so only tinyauth is user-facing.
 {...}: {
   flake.modules.nixos.hermes-swag = {
@@ -10,28 +7,18 @@
   }: let
     cfg = config.neo.services.hermes;
   in {
-    config.neo.services.hermes.proxyConf = lib.mkDefault (lib.neo.mkSwagServer {
-      inherit cfg;
-      body = ''
-          # Hermes form-auth landing page — auto-post internal basic_auth credentials.
-          # Gated by tinyauth; operators never see the Hermes login form.
-          location = /login {
-            default_type text/html;
-            charset utf-8;
-            add_header Cache-Control "no-store, no-cache, must-revalidate";
-            alias /config/www/hermes-autologin.html;
-            ${lib.neo.authBlock config cfg}
-          }
+    config.neo.services.hermes.proxyConf = lib.mkDefault (lib.neo.mkSubdomainProxyConf {
+      inherit config cfg;
+      proxyPass = "http://host.docker.internal:${toString cfg.dashboardPort}/";
+      extraLocations = ''
 
-          location / {
-            # proxy.conf already sets Upgrade + Connection via $connection_upgrade.
-            # Do NOT re-set Upgrade here: nginx appends duplicate values
-            # ("websocket, websocket") and uvicorn rejects with 426.
-            include /config/nginx/proxy.conf;
-            proxy_pass http://host.docker.internal:${toString cfg.dashboardPort}/;
-            ${lib.neo.authBlock config cfg}
-          }
-        ${lib.neo.authLocations config cfg}
+        location = /login {
+          default_type text/html;
+          charset utf-8;
+          add_header Cache-Control "no-store, no-cache, must-revalidate";
+          alias /config/www/hermes-autologin.html;
+          ${lib.neo.authBlock config cfg}
+        }
       '';
     });
   };
