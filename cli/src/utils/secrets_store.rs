@@ -38,7 +38,7 @@ fn helper_output(helper: &str, args: &[&str]) -> Result<Vec<u8>> {
 }
 
 /// `ssh-ed25519 <base64>` without the comment (what age expects).
-fn normalize_ed25519(line: &str) -> Option<String> {
+pub fn normalize_ed25519(line: &str) -> Option<String> {
     let mut parts = line.split_whitespace();
     match (parts.next(), parts.next()) {
         (Some("ssh-ed25519"), Some(b64)) => Some(format!("ssh-ed25519 {b64}")),

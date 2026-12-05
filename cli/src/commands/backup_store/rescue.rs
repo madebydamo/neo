@@ -242,7 +242,7 @@ fn shred_inputs(args: &RescueArgs) {
 
 /// Overwrite, then delete. tmpfs and copy-on-write file systems may keep old
 /// blocks; the key is only ever in /run.
-fn shred(path: &Path) {
+pub(crate) fn shred(path: &Path) {
     if let Ok(meta) = fs::metadata(path) {
         let _ = fs::write(path, vec![0u8; meta.len() as usize]);
     }
