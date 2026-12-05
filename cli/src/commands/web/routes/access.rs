@@ -1042,15 +1042,7 @@ mod tests {
     /// The report's camelCase keys are only read; the template uses snake_case.
     #[test]
     fn page_renders_logins_and_port_flow() {
-        use rocket_dyn_templates::handlebars::Handlebars;
-        let src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/templates/access.html.hbs"
-        ))
-        .unwrap();
-        let mut hb = Handlebars::new();
-        hb.set_strict_mode(false);
-        hb.register_template_string("access", src).unwrap();
+        let hb = crate::commands::web::util::test_templates::handlebars();
         let mut r = report();
         r.ssh = serde_json::from_value(json!({
             "consolePassword": true, "passwordLogin": false, "netbirdSsh": true,

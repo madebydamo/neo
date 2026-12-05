@@ -283,14 +283,7 @@ mod tests {
 
     #[test]
     fn card_renders_actions_warnings_and_asks() {
-        use rocket_dyn_templates::handlebars::Handlebars;
-        let src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/templates/proposal_card.html.hbs"
-        ))
-        .unwrap();
-        let mut hb = Handlebars::new();
-        hb.register_template_string("card", src).unwrap();
+        let hb = crate::commands::web::util::test_templates::handlebars();
         let view = |action: &str, warnings: Vec<String>| ChangeView {
             service: "x".into(),
             label: "Accounts › tmr › Password".into(),
@@ -325,7 +318,7 @@ mod tests {
             message: String::new(),
             other_pending: false,
         };
-        let html = hb.render("card", &ctx).unwrap();
+        let html = hb.render("proposal_card", &ctx).unwrap();
         assert!(html.contains(">New</span>"));
         assert!(html.contains("Removes entry tinyauth"));
         assert!(html.contains(r#"name="ask_g_tmr""#));

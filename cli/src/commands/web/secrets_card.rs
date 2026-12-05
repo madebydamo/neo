@@ -114,15 +114,8 @@ mod tests {
     }
 
     fn render(ctx: &CardContext) -> String {
-        use rocket_dyn_templates::handlebars::Handlebars;
-        let src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/templates/secrets_card.html.hbs"
-        ))
-        .unwrap();
-        let mut hb = Handlebars::new();
-        hb.register_template_string("card", src).unwrap();
-        hb.render("card", ctx).unwrap()
+        let hb = crate::commands::web::util::test_templates::handlebars();
+        hb.render("secrets_card", ctx).unwrap()
     }
 
     fn ctx(backend: &'static str, admins: Vec<String>) -> CardContext {

@@ -857,21 +857,7 @@ mod tests {
     }
 
     fn render(name: &str, ctx: &Value) -> String {
-        use rocket_dyn_templates::handlebars::Handlebars;
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/templates/");
-        let mut hb = Handlebars::new();
-        hb.set_strict_mode(false);
-        for (t, f) in [
-            ("partials/head_meta", "partials/head_meta.html.hbs"),
-            (
-                "partials/vendor_scripts",
-                "partials/vendor_scripts.html.hbs",
-            ),
-            (name, &format!("{name}.html.hbs")),
-        ] {
-            hb.register_template_string(t, std::fs::read_to_string(format!("{dir}{f}")).unwrap())
-                .unwrap();
-        }
+        let hb = crate::commands::web::util::test_templates::handlebars();
         hb.render(name, ctx).unwrap()
     }
 

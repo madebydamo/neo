@@ -8,6 +8,8 @@ mod oob_status;
 mod paths;
 pub mod proc;
 pub mod state_file;
+#[cfg(test)]
+pub mod test_templates;
 mod validate;
 
 pub use alerts::{alert_html, err_div, err_span, AlertKind};
