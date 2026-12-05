@@ -151,7 +151,7 @@ pub fn generation_links() -> Vec<GenerationLink> {
             continue;
         };
         let created = std::fs::symlink_metadata(e.path())
-            .map(|m| crate::utils::command::mtime_secs(&m) as i64)
+            .map(|m| crate::utils::time::mtime_secs(&m) as i64)
             .unwrap_or(0);
         out.push(GenerationLink {
             number,

@@ -20,8 +20,8 @@ use crate::commands::web::redact::{
 use crate::commands::web::settings::edit::PatchOp;
 use crate::commands::web::settings::save::load_settings_doc;
 use crate::commands::web::types::{AppConfig, OptionSchema};
-use crate::utils::command::now_secs;
 use crate::utils::secrets_yaml::Tree;
+use crate::utils::time::now_secs;
 
 #[derive(Debug)]
 pub(super) struct Source {

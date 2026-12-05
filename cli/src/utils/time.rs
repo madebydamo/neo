@@ -1,5 +1,20 @@
+pub fn now_secs() -> u64 {
+    epoch_secs(std::time::SystemTime::now())
+}
+
+/// 0 when unknown.
+pub fn mtime_secs(meta: &std::fs::Metadata) -> u64 {
+    meta.modified().map(epoch_secs).unwrap_or(0)
+}
+
+fn epoch_secs(t: std::time::SystemTime) -> u64 {
+    t.duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 pub fn now_epoch() -> i64 {
-    i64::try_from(super::command::now_secs()).unwrap_or(i64::MAX)
+    i64::try_from(now_secs()).unwrap_or(i64::MAX)
 }
 
 /// UTC `(year, month, day, hour, minute, second)` (Howard Hinnant's algorithm).

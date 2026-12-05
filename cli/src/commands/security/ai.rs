@@ -9,8 +9,9 @@ use std::process::Command;
 
 use super::config::AiConfig;
 use super::model::{Group, Status, Verdict};
-use crate::utils::command::{now_secs, output_with_stdin, stdout_checked};
+use crate::utils::command::{output_with_stdin, stdout_checked};
 use crate::utils::text::truncate;
+use crate::utils::time::now_secs;
 
 pub struct Client {
     base: String,

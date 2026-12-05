@@ -10,8 +10,8 @@ use super::types::{ChangeRequest, Planned, Proposal, SourceRef, Status};
 use crate::commands::web::redact::tests::accounts;
 use crate::commands::web::settings::edit::PatchOp;
 use crate::commands::web::types::OptionType;
-use crate::utils::command::now_secs;
 use crate::utils::secrets_yaml;
+use crate::utils::time::now_secs;
 use serde_json::json;
 
 fn t(v: serde_json::Value) -> OptionType {

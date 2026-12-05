@@ -166,7 +166,6 @@ impl LockSpec {
         Self::new().with(Scope::System, LockMode::Shared)
     }
 
-    /// Reads a service's data (snapshots): refused while a restore or clear holds it.
     pub fn service_shared(service: &str) -> Self {
         Self::new().with(Scope::service(service), LockMode::Shared)
     }

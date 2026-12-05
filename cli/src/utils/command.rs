@@ -51,21 +51,6 @@ pub fn confirm(question: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn now_secs() -> u64 {
-    epoch_secs(std::time::SystemTime::now())
-}
-
-/// 0 when unknown.
-pub fn mtime_secs(meta: &std::fs::Metadata) -> u64 {
-    meta.modified().map(epoch_secs).unwrap_or(0)
-}
-
-fn epoch_secs(t: std::time::SystemTime) -> u64 {
-    t.duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
 pub fn shell_quote(s: &str) -> String {
     if s.is_empty() {
         return "''".to_string();
@@ -286,7 +271,7 @@ fn timestamp_at(epoch: i64) -> String {
 }
 
 pub fn get_timestamp() -> String {
-    timestamp_at(i64::try_from(now_secs()).unwrap_or(i64::MAX))
+    timestamp_at(super::time::now_epoch())
 }
 
 pub fn has_staged_changes(config_path: &str) -> Result<bool> {

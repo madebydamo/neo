@@ -59,7 +59,7 @@ fn notes_path() -> Option<PathBuf> {
 /// Missing or unreadable file → no notes (never fails the timeline).
 pub fn load() -> VersionNotes {
     notes_path()
-        .and_then(|p| state_file::load_json(&p))
+        .and_then(|p| crate::utils::fsutil::read_json(&p).ok())
         .unwrap_or_default()
 }
 

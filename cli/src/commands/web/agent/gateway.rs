@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::history::{chronological, history, run_view, session_entry, HISTORY_PAGE};
 use crate::commands::web::util::read_token_file;
-use crate::utils::command::now_secs;
+use crate::utils::time::now_epoch;
 
 pub struct Gateway {
     base: String,
@@ -113,7 +113,7 @@ impl Gateway {
     pub async fn ensure_session(&self, id: &str, title: Option<&str>) -> Result<()> {
         let mut titles: Vec<Option<String>> = Vec::new();
         if let Some(t) = title.map(str::trim).filter(|t| !t.is_empty()) {
-            let now = now_secs() as i64;
+            let now = now_epoch();
             let tail = &id[id.len().saturating_sub(4)..];
             titles.push(Some(t.to_string()));
             titles.push(Some(format!(

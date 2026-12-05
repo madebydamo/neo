@@ -46,7 +46,7 @@ static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 fn load() -> Layouts {
     store_path()
-        .and_then(|p| state_file::load_json(&p))
+        .and_then(|p| crate::utils::fsutil::read_json(&p).ok())
         .unwrap_or_default()
 }
 

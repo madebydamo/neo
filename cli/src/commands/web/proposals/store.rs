@@ -7,7 +7,7 @@ use std::sync::{LazyLock, Mutex};
 
 use super::types::{Proposal, Status};
 use crate::commands::web::util::{state_dir, state_file};
-use crate::utils::command::now_secs;
+use crate::utils::time::now_secs;
 
 pub(super) const TTL: u64 = 24 * 3600;
 
@@ -31,7 +31,7 @@ fn load_store() -> HashMap<String, Proposal> {
 }
 
 fn load_from(path: &Path) -> HashMap<String, Proposal> {
-    let list: Vec<Proposal> = state_file::load_json(path).unwrap_or_default();
+    let list: Vec<Proposal> = crate::utils::fsutil::read_json(path).unwrap_or_default();
     list.into_iter()
         .filter(live)
         .map(|mut p| {

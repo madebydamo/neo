@@ -6,7 +6,7 @@ mod history;
 
 pub use gateway::{available, gateway, Gateway, Refusal};
 
-use crate::utils::command::now_secs;
+use crate::utils::time::now_secs;
 
 /// Session id for a chat context: `guide:adblock-at-home` →
 /// `neo-guide-adblock-at-home`; `fresh` adds a timestamp for a new chat.

@@ -3,10 +3,10 @@
 use std::fs;
 use std::time::SystemTime;
 
-use crate::utils::command::{mtime_secs, now_secs};
 use crate::utils::locks::{Holder, LockManager};
 pub use crate::utils::ops::{append_log, log_path, state_path};
 use crate::utils::ops::{operations_dir, OpState, OpStatus, OperationKind};
+use crate::utils::time::{mtime_secs, now_secs};
 
 /// How long a web-triggered op may stay `triggered` before its child takes the lock.
 const TRIGGER_GRACE_SECS: u64 = 120;

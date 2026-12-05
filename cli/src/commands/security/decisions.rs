@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::model::{key_version, package_key, Group, Report, Status, Verdict};
-use crate::utils::command::now_secs;
+use crate::utils::time::now_secs;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

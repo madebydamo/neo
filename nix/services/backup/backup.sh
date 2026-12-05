@@ -49,7 +49,6 @@ die() {
   exit 1
 }
 
-# Neo's snapshot names in `zfs list -o name` output.
 snap_names() { sed -n "s|^.*@\($PREFIX.*\)\$|\1|p"; }
 
 # Commands at the destination: over SSH, or here for a disk.

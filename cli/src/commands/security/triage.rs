@@ -11,8 +11,8 @@ use super::model::{
     Severity, Status, Target, Verdict, Verdicts,
 };
 use super::scan::Container;
-use crate::utils::command::now_secs;
 use crate::utils::text::{first_line, truncate};
+use crate::utils::time::now_secs;
 
 pub struct Located {
     pub finding: Finding,

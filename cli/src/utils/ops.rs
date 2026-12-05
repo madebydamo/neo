@@ -200,7 +200,6 @@ impl OperationLog {
         .write();
     }
 
-    /// Append `msg` to the log and end the op as failed in `phase`.
     pub fn fail(&self, phase: &str, msg: &str) {
         append_log(&log_path(&self.id), msg);
         self.write_state(OpStatus::Failed, phase, Some(msg), None);
@@ -260,7 +259,7 @@ mod tests {
         assert_eq!(v["branch"], "activation_x");
         assert_eq!(v["started_at"], "20260101-000000");
         assert_eq!(v["generation"], 7);
-        // Extra fields win, like the old merge into the JSON object.
+        // Extra fields win.
         assert_eq!(v["phase"], "override");
         assert!(v["log_path"]
             .as_str()

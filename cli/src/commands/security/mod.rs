@@ -15,8 +15,9 @@ use anyhow::{bail, Context, Result};
 use clap::Subcommand;
 use std::path::{Path, PathBuf};
 
-use crate::utils::command::{is_root, now_secs};
+use crate::utils::command::is_root;
 use crate::utils::text::{first_line, last_line, truncate};
+use crate::utils::time::now_secs;
 
 use config::{data_dir, Config};
 use model::{Origin, Report, Status, Target, Verdicts};
