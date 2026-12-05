@@ -14,16 +14,14 @@ use crate::commands::web::panes::load_options;
 use crate::commands::web::routes::agent_tools::describe;
 use crate::commands::web::routes::guides::load_guides;
 use crate::commands::web::types::AppConfig;
-use crate::commands::web::util::service_name_ok;
+use crate::commands::web::util::{read_token_file, service_name_ok};
 
 const STYLE: &str = "You are answering in the chat panel of the neo web UI. The person may not be technical: use plain words and short numbered steps, one step at a time, and keep tool use to what the question needs. Refer to settings by their label. To point at a setting, write a Markdown link like [Home network address](option:pihole.localIP); for an app [Pi-hole](service:pihole); for a guide [title](guide:<id>). Never show a password, token or key in the chat or in commands you run (write *** instead), never ask the user to paste one into the chat, and never make one up yourself.";
 
 /// How settings changes work, depending on whether the neo tools are connected.
 fn settings_rules() -> &'static str {
-    let tools = std::env::var("NEO_AGENT_TOKEN_FILE")
-        .ok()
-        .is_some_and(|p| std::path::Path::new(&p).exists());
-    if tools {
+    // Same test as the tools endpoint (routes/agent_tools.rs): an empty token file means no tools.
+    if read_token_file("NEO_AGENT_TOKEN_FILE").is_some() {
         "Read settings with neo_settings_schema / neo_settings_get and change them only with neo_settings_propose, never by editing files. For a secret setting use the op `copy` or `move` when another setting already has the value (whole settings, entries or fields, with `from`; a rename is a move, and you never see the value), `ask` (the user types or generates it on the card; changes with the same `group` share one input) or `generate`, never a value of your own. Never decrypt or edit the secrets files, use the machine's keys or read secrets out of containers; if the tools cannot do something, say so plainly instead of trying a workaround. After proposing, say that a card with Save / Save & apply appears here in the chat, include the proposal link from the tool result, and wait for the user."
     } else {
         "The neo settings tools are not connected here, so do not look for them (no tool_search or connection setup for them). Read the current settings from the context below or with read-only commands, and never edit settings files yourself: tell the user which setting to change, as an option: link they can click, and that they save it and press Apply at the top. To let you prepare changes yourself, the user can generate the Settings tools token on the Hermes page."
