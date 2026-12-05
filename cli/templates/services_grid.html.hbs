@@ -87,7 +87,7 @@
               data-cat="{{category}}"
               data-plugin-ids="{{#each plugins}}{{id}}{{#unless @last}}|{{/unless}}{{/each}}"
               data-search="{{name}} {{category}}{{#each plugins}} {{display}}{{/each}} {{tagline}}{{#each replaces}} {{this}}{{/each}} {{description}}"
-              x-show="cardVisible($el)"
+              x-show="matches($el)"
               hx-get="/configuration/option/{{name}}"
               hx-target="#config-content"
               hx-swap="innerHTML"

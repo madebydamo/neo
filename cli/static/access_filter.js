@@ -7,20 +7,18 @@
 (function (root) {
   'use strict';
 
+  function hasToken(list, token) {
+    return String(list || '').split(/\s+/).indexOf(token) !== -1;
+  }
+
   /** True when the space-separated `tags` contain `filter` ("all" matches all). */
   function tagsMatch(tags, filter) {
-    if (!filter || filter === 'all') return true;
-    return String(tags || '')
-      .split(/\s+/)
-      .indexOf(filter) !== -1;
+    return !filter || filter === 'all' || hasToken(tags, filter);
   }
 
   /** True when `from` (space-separated place ids) contains `origin` (none: all). */
   function reachedFrom(from, origin) {
-    if (!origin) return true;
-    return String(from || '')
-      .split(/\s+/)
-      .indexOf(origin) !== -1;
+    return !origin || hasToken(from, origin);
   }
 
   /** Show, hide or dim every tagged element under `el`; returns matches per section. */

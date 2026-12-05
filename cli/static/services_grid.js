@@ -66,10 +66,6 @@ window.servicesGrid = function servicesGrid() {
       if (this.$refs.search) this.$refs.search.focus();
     },
 
-    cardVisible(el) {
-      return this.cardMatches(el, null);
-    },
-
     /**
      * Match `el` against the current filters, with any of status/category/plugin
      * replaced by `overrides`. Delegates to NeoServicesFilter (services_filter.js)
@@ -91,13 +87,6 @@ window.servicesGrid = function servicesGrid() {
       );
     },
 
-    /** Match against every filter except `skip` ('category' | 'plugin'). */
-    cardMatches(el, skip) {
-      if (skip === 'category') return this.matches(el, { category: 'all' });
-      if (skip === 'plugin') return this.matches(el, { plugin: 'all' });
-      return this.matches(el, {});
-    },
-
     /** Cards that would be visible on tab `status`, given the other active filters. */
     tabCount(status) {
       var self = this;
@@ -114,7 +103,7 @@ window.servicesGrid = function servicesGrid() {
       if (cat === this.category) return true;
       var self = this;
       return Array.prototype.some.call(this.$root.querySelectorAll('[data-svc]'), function (c) {
-        return c.dataset.cat === cat && self.cardMatches(c, 'category');
+        return self.matches(c, { category: cat });
       });
     },
 
@@ -123,9 +112,7 @@ window.servicesGrid = function servicesGrid() {
       if (url === this.plugin) return true;
       var self = this;
       return Array.prototype.some.call(this.$root.querySelectorAll('[data-svc]'), function (c) {
-        var urls = (c.dataset.pluginIds || '').split('|').filter(Boolean);
-        var from = url === 'core' ? urls.length === 0 : urls.indexOf(url) !== -1;
-        return from && self.cardMatches(c, 'plugin');
+        return self.matches(c, { plugin: url });
       });
     },
 
@@ -133,7 +120,7 @@ window.servicesGrid = function servicesGrid() {
       if (!section) return 0;
       var self = this;
       return Array.prototype.filter.call(section.querySelectorAll('[data-svc]'), function (c) {
-        return self.cardVisible(c);
+        return self.matches(c);
       }).length;
     },
 
