@@ -38,6 +38,14 @@
                 description = "Port for the Hermes web dashboard UI (uses tinyauth via SWAG)";
               };
 
+              authPackage = mkOption {
+                type = types.package;
+                internal = true;
+                readOnly = true;
+                default = neoHermesAuth;
+                description = "neo-hermes-auth, the OAuth helper the web UI runs as the hermes user";
+              };
+
               # Required for a non-loopback dashboard bind; SWAG logs in with it
               # so tinyauth is the only login people see.
               dashboardPassword = lib.neo.mkSecretOption {
@@ -202,7 +210,7 @@
                   widget = "providerAuth";
                   catalog = lib.neo.hermesProviderCatalog;
                   oauth = lib.neo.ui.mkOauth {
-                    script = "${neoHermesAuth}/bin/neo-hermes-auth";
+                    script = lib.getExe neoHermesAuth;
                     runAs = "hermes";
                     env = {
                       HERMES_HOME = "${config.neo.services.hermes.stateDir}/.hermes";

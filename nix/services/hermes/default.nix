@@ -20,7 +20,6 @@
     chatOn = cfg.gatewayToken != null && builtins.stringLength cfg.gatewayToken >= 16 && (neoCfg.enabled or false);
     # Settings tools (neo web /internal/mcp): only with a token and neo web on.
     neoToolsOn = cfg.neoToolsToken != null && cfg.neoToolsToken != "" && (neoCfg.enabled or false);
-    neoHermesAuth = lib.neo.mkNeoHermesAuth pkgs ./oauth.py;
 
     # hermes-agent builds its pm packages (node, ripgrep, …) with a patchelf
     # carrying a fix for patchelf 0.19.2 (NixOS/patchelf#674). That patch does
@@ -325,14 +324,14 @@
           runAs = "hermes";
           commands = [
             {
-              package = neoHermesAuth;
+              package = cfg.authPackage;
               name = "neo-hermes-auth";
             }
           ];
         });
 
       # Agent-oriented CLIs system-wide when Hermes is on (jq, fd, yq, …).
-      environment.systemPackages = agentCliTools ++ [neoHermesAuth];
+      environment.systemPackages = agentCliTools ++ [cfg.authPackage];
 
       services.hermes-agent = {
         enable = true;
