@@ -40,13 +40,13 @@ const WARMUP_DELAY: Duration = Duration::from_millis(150);
 /// Rows kept per metric before union-ing cpu/mem top lists (see `build_proc_snapshots`).
 const TOP_N: usize = 15;
 
-pub fn parse_loadavg(input: &str) -> [f32; 3] {
+fn parse_loadavg(input: &str) -> [f32; 3] {
     let mut it = input.split_whitespace();
     let mut next = move || it.next().and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
     [next(), next(), next()]
 }
 
-pub fn parse_uptime_secs(input: &str) -> u64 {
+fn parse_uptime_secs(input: &str) -> u64 {
     input
         .split_whitespace()
         .next()
@@ -132,7 +132,6 @@ fn build_disk_snapshots(mounts: &[MountInfo]) -> Vec<DiskSnapshot> {
         .filter_map(|m| {
             disks::statvfs_usage(&m.mount_point).map(|u| DiskSnapshot {
                 mount: m.mount_point.clone(),
-                fs_type: m.fs_type.clone(),
                 is_zfs: m.fs_type == "zfs",
                 total_bytes: u.total,
                 used_bytes: u.used,
@@ -211,6 +210,7 @@ struct Prev {
     procs: HashMap<u32, ProcPrev>,
 }
 
+#[derive(Default)]
 struct SamplerState {
     prev: Option<Prev>,
     cached: Option<(Instant, Snapshot)>,
@@ -218,6 +218,7 @@ struct SamplerState {
 
 /// Server-held state for the resources panel. One instance lives in
 /// `AppConfig` for the process lifetime.
+#[derive(Default)]
 pub struct ResourceSampler {
     state: Mutex<SamplerState>,
 }
@@ -227,17 +228,6 @@ pub struct ResourceSampler {
 impl std::fmt::Debug for ResourceSampler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("ResourceSampler")
-    }
-}
-
-impl Default for ResourceSampler {
-    fn default() -> Self {
-        ResourceSampler {
-            state: Mutex::new(SamplerState {
-                prev: None,
-                cached: None,
-            }),
-        }
     }
 }
 
@@ -376,7 +366,6 @@ mod tests {
             meminfo: mem::MemInfo {
                 total_kb: 1_000_000,
                 free_kb: 100_000,
-                available_kb: 0,
                 buffers_kb: 10_000,
                 cached_kb: 200_000,
                 sreclaimable_kb: 5_000,

@@ -11,18 +11,11 @@
 pub struct MemInfo {
     pub total_kb: u64,
     pub free_kb: u64,
-    pub available_kb: u64,
     pub buffers_kb: u64,
     pub cached_kb: u64,
     pub sreclaimable_kb: u64,
     pub swap_total_kb: u64,
     pub swap_free_kb: u64,
-}
-
-fn kb_value(line: &str) -> Option<u64> {
-    // Lines look like "MemTotal:       16374912 kB"
-    let rest = line.split(':').nth(1)?;
-    rest.split_whitespace().next()?.parse::<u64>().ok()
 }
 
 /// Parse `/proc/meminfo` contents. Unknown/missing fields default to 0 so a
@@ -31,32 +24,27 @@ fn kb_value(line: &str) -> Option<u64> {
 pub fn parse_meminfo(input: &str) -> MemInfo {
     let mut m = MemInfo::default();
     for line in input.lines() {
-        if let Some(v) = line.strip_prefix("MemTotal:").and_then(|_| kb_value(line)) {
-            m.total_kb = v;
-        } else if let Some(v) = line.strip_prefix("MemFree:").and_then(|_| kb_value(line)) {
-            m.free_kb = v;
-        } else if let Some(v) = line
-            .strip_prefix("MemAvailable:")
-            .and_then(|_| kb_value(line))
-        {
-            m.available_kb = v;
-        } else if let Some(v) = line.strip_prefix("Buffers:").and_then(|_| kb_value(line)) {
-            m.buffers_kb = v;
-        } else if line.starts_with("Cached:") {
-            // Exact "Cached:" prefix (colon included) so "SwapCached:" doesn't match.
-            if let Some(v) = kb_value(line) {
-                m.cached_kb = v;
-            }
-        } else if let Some(v) = line
-            .strip_prefix("SReclaimable:")
-            .and_then(|_| kb_value(line))
-        {
-            m.sreclaimable_kb = v;
-        } else if let Some(v) = line.strip_prefix("SwapTotal:").and_then(|_| kb_value(line)) {
-            m.swap_total_kb = v;
-        } else if let Some(v) = line.strip_prefix("SwapFree:").and_then(|_| kb_value(line)) {
-            m.swap_free_kb = v;
-        }
+        let Some((key, rest)) = line.split_once(':') else {
+            continue;
+        };
+        let Some(v) = rest
+            .split_whitespace()
+            .next()
+            .and_then(|v| v.parse::<u64>().ok())
+        else {
+            continue;
+        };
+        let field = match key {
+            "MemTotal" => &mut m.total_kb,
+            "MemFree" => &mut m.free_kb,
+            "Buffers" => &mut m.buffers_kb,
+            "Cached" => &mut m.cached_kb,
+            "SReclaimable" => &mut m.sreclaimable_kb,
+            "SwapTotal" => &mut m.swap_total_kb,
+            "SwapFree" => &mut m.swap_free_kb,
+            _ => continue,
+        };
+        *field = v;
     }
     m
 }
@@ -100,7 +88,6 @@ SwapFree:        2097148 kB
         let m = parse_meminfo(MEMINFO);
         assert_eq!(m.total_kb, 16374912);
         assert_eq!(m.free_kb, 1000000);
-        assert_eq!(m.available_kb, 9000000);
         assert_eq!(m.buffers_kb, 200000);
         assert_eq!(m.cached_kb, 3000000);
         assert_eq!(m.sreclaimable_kb, 500000);

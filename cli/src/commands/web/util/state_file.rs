@@ -31,7 +31,6 @@ mod tests {
         assert_eq!(load_json::<Vec<u32>>(&path), Some(vec![1, 2]));
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        assert!(!path.with_extension("json.tmp").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

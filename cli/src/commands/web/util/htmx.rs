@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use rocket::request::{FromRequest, Outcome, Request};
 
 /// True when the client sent `HX-Request: true` (HTMX AJAX / partial load).
-pub struct Htmx(pub bool);
+pub struct Htmx(bool);
 
 #[rocket::async_trait]
 impl<'r> FromRequest<'r> for Htmx {

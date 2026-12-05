@@ -10,7 +10,6 @@ use std::mem::MaybeUninit;
 /// One real (non-virtual) mount from `/proc/mounts`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MountInfo {
-    pub device: String,
     pub mount_point: String,
     pub fs_type: String,
 }
@@ -32,13 +31,12 @@ pub fn parse_proc_mounts(input: &str) -> Vec<MountInfo> {
     let mut out = Vec::new();
     for line in input.lines() {
         let mut f = line.split_whitespace();
-        let (Some(device), Some(mount_point), Some(fs_type)) = (f.next(), f.next(), f.next())
+        let (Some(_device), Some(mount_point), Some(fs_type)) = (f.next(), f.next(), f.next())
         else {
             continue;
         };
         if REAL_FS_TYPES.contains(&fs_type) {
             out.push(MountInfo {
-                device: device.to_string(),
                 mount_point: mount_point.to_string(),
                 fs_type: fs_type.to_string(),
             });
@@ -52,7 +50,6 @@ pub fn parse_proc_mounts(input: &str) -> Vec<MountInfo> {
 pub struct UsageBytes {
     pub total: u64,
     pub used: u64,
-    pub avail: u64,
 }
 
 /// `statvfs(2)` on `path`. Returns `None` on any error (path gone, permission
@@ -80,7 +77,7 @@ pub fn statvfs_usage(path: &str) -> Option<UsageBytes> {
     // f_bfree includes root-reserved blocks; use f_bavail for both "avail"
     // and to derive "used" so the numbers match what a non-root user sees.
     let used = total.saturating_sub(avail);
-    Some(UsageBytes { total, used, avail })
+    Some(UsageBytes { total, used })
 }
 
 #[cfg(test)]
@@ -106,9 +103,8 @@ cgroup2 /sys/fs/cgroup cgroup2 rw,nosuid,nodev,noexec,relatime 0 0
     }
 
     #[test]
-    fn keeps_device_and_mount_point() {
+    fn keeps_mount_point() {
         let mounts = parse_proc_mounts(MOUNTS);
-        assert_eq!(mounts[0].device, "rpool/root");
         assert_eq!(mounts[0].mount_point, "/");
         assert_eq!(mounts[1].mount_point, "/nix");
     }
@@ -131,7 +127,7 @@ cgroup2 /sys/fs/cgroup cgroup2 rw,nosuid,nodev,noexec,relatime 0 0
     fn statvfs_on_root_succeeds_and_is_self_consistent() {
         let usage = statvfs_usage("/").expect("statvfs(/) should work in test sandboxes");
         assert!(usage.total > 0);
-        assert_eq!(usage.used, usage.total - usage.avail);
+        assert!(usage.used <= usage.total);
     }
 
     #[test]

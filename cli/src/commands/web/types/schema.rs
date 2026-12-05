@@ -1,9 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-fn default_true() -> bool {
-    true
-}
-
 fn default_generate_label() -> String {
     "Generate".to_string()
 }
@@ -23,7 +19,7 @@ pub struct HelperInput {
     pub input_type: String,
     #[serde(default)]
     pub label: String,
-    #[serde(default = "default_true")]
+    #[serde(default = "super::default_true")]
     pub required: bool,
     #[serde(default)]
     pub placeholder: String,

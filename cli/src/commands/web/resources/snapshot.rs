@@ -31,7 +31,6 @@ pub struct MemSnapshot {
 #[derive(Clone, Debug, Serialize)]
 pub struct DiskSnapshot {
     pub mount: String,
-    pub fs_type: String,
     pub is_zfs: bool,
     pub total_bytes: u64,
     pub used_bytes: u64,

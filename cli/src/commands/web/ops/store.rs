@@ -120,25 +120,27 @@ fn in_progress_ops() -> Vec<RunningOp> {
         .collect()
 }
 
-/// Finish in-progress ops whose lock holder is gone (Ctrl+C / crash / killed unit).
-/// Safe to call often: only rewrites state when something is actually stale.
-pub fn reap_stale_ops() {
+/// In-progress ops whose process still runs; the others (Ctrl+C, crash, killed unit)
+/// are marked aborted on the way.
+fn live_ops() -> Vec<RunningOp> {
     let now = now_secs();
     let holders = LockManager::system().holders();
-    for op in in_progress_ops() {
-        if !op_still_running(&op.id, op.kind, &op.phase, op.mtime, now, &holders) {
-            mark_op_aborted(&op.id, &op.phase);
-        }
-    }
+    in_progress_ops()
+        .into_iter()
+        .filter(|op| {
+            let alive = op_still_running(&op.id, op.kind, &op.phase, op.mtime, now, &holders);
+            if !alive {
+                mark_op_aborted(&op.id, &op.phase);
+            }
+            alive
+        })
+        .collect()
 }
 
-/// Most recent in-progress op of each `kind` (within the last hour), `None` where
-/// none runs. Stale ops are reaped once, before looking.
+/// Most recent live op of each `kind` (within the last hour), `None` where none runs.
 pub fn running_ops<const N: usize>(kinds: [OperationKind; N]) -> [Option<String>; N] {
-    // Drop aborted CLI/web jobs before we advertise them as still running.
-    reap_stale_ops();
+    let ops = live_ops();
     let now = now_secs();
-    let ops = in_progress_ops();
     kinds.map(|kind| {
         ops.iter()
             .filter(|op| op.kind == kind && now <= op.mtime + 3600)
@@ -147,39 +149,35 @@ pub fn running_ops<const N: usize>(kinds: [OperationKind; N]) -> [Option<String>
     })
 }
 
-/// Drop ops older than 7 days, then keep only the 10 newest files.
-/// Called from the action-bar watcher and once at op trigger start — not from
-/// per-poll monitor/status/log fragment builders (those are on the hot path).
+/// Reap stale ops, drop files older than 7 days, then keep only the 10 newest.
+/// Not for per-poll fragment builders (those are on the hot path).
 pub fn gc_old_ops() {
-    reap_stale_ops();
-
-    let dir = operations_dir();
-    if !dir.exists() {
+    live_ops();
+    let Ok(rd) = fs::read_dir(operations_dir()) else {
         return;
-    }
-    let now = now_secs();
-    if let Ok(rd) = fs::read_dir(&dir) {
-        for e in rd.flatten() {
-            if let Ok(meta) = e.metadata() {
-                if now > mtime_secs(&meta) + 7 * 86400 {
-                    let _ = fs::remove_file(e.path());
-                }
-            }
-        }
-    }
-    let mut files: Vec<_> = match fs::read_dir(&dir) {
-        Ok(rd) => rd.flatten().collect(),
-        Err(_) => return,
     };
+    let now = now_secs();
+    let mut files: Vec<_> = rd
+        .flatten()
+        .map(|e| (e.path(), e.metadata().ok()))
+        .filter(|(path, meta)| {
+            let expired = meta
+                .as_ref()
+                .is_some_and(|m| now > mtime_secs(m) + 7 * 86400);
+            if expired {
+                let _ = fs::remove_file(path);
+            }
+            !expired
+        })
+        .collect();
     if files.len() > 10 {
-        files.sort_by_key(|e| {
-            e.metadata()
-                .ok()
+        files.sort_by_key(|(_, meta)| {
+            meta.as_ref()
                 .and_then(|m| m.modified().ok())
                 .unwrap_or(SystemTime::UNIX_EPOCH)
         });
-        for old in files.iter().take(files.len() - 10) {
-            let _ = fs::remove_file(old.path());
+        for (path, _) in files.iter().take(files.len() - 10) {
+            let _ = fs::remove_file(path);
         }
     }
 }

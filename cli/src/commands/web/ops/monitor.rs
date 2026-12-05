@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 
 use super::kind::id_timestamp;
 use super::store::state_path;
-use crate::commands::web::util::{escape_attr, escape_html, op_id_ok};
+use crate::commands::web::util::{alert_html, escape_attr, op_id_ok, AlertKind};
 use crate::utils::ops::OperationKind;
 
 /// Most bytes sent per log message.
@@ -32,10 +32,7 @@ const INITIAL_TAIL: u64 = 512 * 1024;
 /// progress (e.g. "the web UI may restart").
 pub fn monitor_fragment(id: &str, note: Option<&str>) -> String {
     let Some(kind) = OperationKind::from_id(id).filter(|_| op_id_ok(id)) else {
-        return format!(
-            r#"<div class="alert alert-error text-sm">invalid operation id: {}</div>"#,
-            escape_html(id)
-        );
+        return alert_html(AlertKind::Error, &format!("invalid operation id: {id}"));
     };
     let note_attr = note
         .map(|n| format!(r#" data-op-note="{}""#, escape_attr(n)))
@@ -61,7 +58,7 @@ pub fn read_state_message(id: &str) -> Option<(String, Value)> {
     Some((raw, state_message(kind, id, &v)))
 }
 
-pub fn state_message(kind: OperationKind, id: &str, v: &Value) -> Value {
+fn state_message(kind: OperationKind, id: &str, v: &Value) -> Value {
     let status = str_field(v, "status");
     let phase = str_field(v, "phase");
     let steps = kind.steps();

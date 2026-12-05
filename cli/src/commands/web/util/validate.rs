@@ -1,23 +1,31 @@
 use crate::utils::ops::OperationKind;
 
+/// `s` has `min..=max` bytes, starts with a char `first` accepts and goes on with chars `rest` accepts.
+fn ident(
+    s: &str,
+    min: usize,
+    max: usize,
+    first: impl Fn(char) -> bool,
+    rest: impl Fn(char) -> bool,
+) -> bool {
+    let mut chars = s.chars();
+    (min..=max).contains(&s.len()) && chars.next().is_some_and(first) && chars.all(rest)
+}
+
+fn word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
+}
+
 /// Systemd units, docker names and similar path segments: ASCII alnum plus `-@._`, at
 /// most 256 chars, no leading `-` (it would reach `sudo systemctl` as an option).
 pub fn unit_name_valid(unit: &str) -> bool {
-    !unit.is_empty()
-        && !unit.starts_with('-')
-        && unit.len() <= 256
-        && unit
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-@._".contains(c))
+    let c = |c: char| c.is_ascii_alphanumeric() || "-@._".contains(c);
+    ident(unit, 1, 256, |x| x != '-' && c(x), c)
 }
 
-/// Non-empty, at most 200 chars of ASCII alnum, `_` and `-` (safe as a path segment).
+/// Safe as a path segment.
 fn safe_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 200
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    ident(id, 1, 200, word_char, word_char)
 }
 
 /// Background op ids under the ops dir: `activation_*`, `update_*`, `genswitch_*`, `repair_*`.
@@ -25,92 +33,65 @@ pub fn op_id_ok(id: &str) -> bool {
     safe_id(id) && OperationKind::from_id(id).is_some()
 }
 
-/// Git branch names of the activation history.
 pub fn branch_ok(br: &str) -> bool {
     safe_id(br) && br.starts_with("activation_")
 }
 
-/// Git revision allowed for versioning APIs: `activation_*` branch name or hex SHA (7–40).
+/// `activation_*` branch name or hex SHA (7–40).
 pub fn rev_ok(rev: &str) -> bool {
-    if rev.is_empty() || rev.len() > 200 {
-        return false;
-    }
-    if branch_ok(rev) {
-        return true;
-    }
-    let len = rev.len();
-    (7..=40).contains(&len) && rev.chars().all(|c| c.is_ascii_hexdigit())
+    branch_ok(rev) || ((7..=40).contains(&rev.len()) && rev.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
-/// NixOS generation numbers accepted by the web UI (positive, reasonable bound).
 pub fn generation_ok(n: u64) -> bool {
     n > 0 && n < 1_000_000
 }
 
 /// Local unix username for sudo -u (OAuth runAs).
 pub fn run_as_ok(name: &str) -> bool {
-    if name.is_empty() || name.len() > 32 {
-        return false;
-    }
-    let mut chars = name.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    (first.is_ascii_lowercase() || first == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    ident(
+        name,
+        1,
+        32,
+        |c| c.is_ascii_lowercase() || c == '_',
+        word_char,
+    )
 }
 
 /// Provider / catalog ids (`xai`, `openai-codex`).
 pub fn provider_id_ok(id: &str) -> bool {
-    if id.is_empty() || id.len() > 64 {
-        return false;
-    }
-    let mut chars = id.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    first.is_ascii_lowercase()
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    ident(
+        id,
+        1,
+        64,
+        |c| c.is_ascii_lowercase(),
+        |c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-',
+    )
 }
 
-/// OAuth session ids from the helper (url-safe).
 pub fn oauth_session_ok(id: &str) -> bool {
-    if id.len() < 8 || id.len() > 64 {
-        return false;
-    }
-    id.chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    ident(id, 8, 64, word_char, word_char)
 }
 
-/// Option names in the schema (may be dotted: `llm`, `vpn.enabled`).
+/// May be dotted: `llm`, `vpn.enabled`.
 pub fn option_name_ok(name: &str) -> bool {
-    if name.is_empty() || name.len() > 128 {
-        return false;
-    }
-    name.chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-')
+    let c = |c: char| word_char(c) || c == '.';
+    ident(name, 1, 128, c, c)
 }
 
 /// Env var names passed through ui.oauth.env.
 pub fn oauth_env_key_ok(name: &str) -> bool {
-    if name.is_empty() || name.len() > 64 {
-        return false;
-    }
-    let mut chars = name.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    first.is_ascii_uppercase()
-        && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    ident(
+        name,
+        1,
+        64,
+        |c| c.is_ascii_uppercase(),
+        |c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_',
+    )
 }
 
-/// Neo service names (settings.toml `[services.<name>]` keys).
+/// settings.toml `[services.<name>]` keys.
 pub fn service_name_ok(name: &str) -> bool {
-    if name.is_empty() || name.len() > 128 || name == "service" {
-        return false;
-    }
-    name.chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    name != "service" && ident(name, 1, 128, word_char, word_char)
 }
 
 /// A path segment that passed [`service_name_ok`]. As a route parameter an

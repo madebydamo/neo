@@ -2,10 +2,6 @@ use serde::{Deserialize, Serialize};
 
 use super::eval_error::EvalErrorUi;
 
-fn default_true() -> bool {
-    true
-}
-
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Service {
     pub name: String,
@@ -86,34 +82,24 @@ pub struct ExtractedServiceGroups {
     #[serde(default, rename = "pluginInventory")]
     pub plugin_inventory: Vec<PluginInventoryEntry>,
     /// Guides tab and privacy map shown (neo.services.neo.guides).
-    #[serde(default = "yes", rename = "guidesEnabled")]
+    #[serde(default = "super::default_true", rename = "guidesEnabled")]
     pub guides_enabled: bool,
-}
-
-fn yes() -> bool {
-    true
 }
 
 #[derive(Serialize, Default, Clone)]
 pub struct IndexContext {
     /// All services grouped by category (preferred category order).
-    #[serde(default)]
     pub groups: Vec<ServiceCategoryGroup>,
     /// Category names for filter chips (same order as groups).
-    #[serde(default)]
     pub categories: Vec<String>,
     /// Plugin filter dropdown (only when at least one plugin service exists).
-    #[serde(default)]
     pub plugin_filters: Vec<ServicePlugin>,
-    #[serde(default)]
     pub theme: String,
     /// Guides tab and privacy map shown.
-    #[serde(default)]
     pub guides: bool,
     #[serde(flatten)]
     pub eval_error: EvalErrorUi,
     /// Evaluation this grid comes from (client refresh after the next one).
-    #[serde(default)]
     pub eval: super::EvalMark,
 }
 
@@ -135,30 +121,12 @@ pub struct ConfigurationPageContext {
     pub initial_detail: Option<String>,
     /// Server-rendered option/core pane HTML for full-page deep links so labels and
     /// fields are in the first response (no HTMX round-trip / works without JS).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub initial_content_html: Option<String>,
     /// Assistant chat available (Hermes on with its chat key): drawer + buttons.
-    #[serde(default)]
     pub assistant: bool,
     /// Guides tab shown (neo.services.neo.guides).
-    #[serde(default)]
     pub guides: bool,
-}
-
-impl Default for ConfigurationPageContext {
-    fn default() -> Self {
-        Self {
-            theme: String::new(),
-            eval_error: EvalErrorUi::default(),
-            eval_status_html: String::new(),
-            initial_content_url: "/configuration".to_string(),
-            initial_tab: "services".to_string(),
-            initial_detail: None,
-            initial_content_html: None,
-            assistant: false,
-            guides: true,
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -177,8 +145,7 @@ pub struct ProxiedService {
     pub tagline: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rank: Option<i64>,
-    #[serde(default = "default_true")]
-    #[serde(rename = "iframeCompatible")]
+    #[serde(default = "super::default_true", rename = "iframeCompatible")]
     pub iframe_compatible: bool,
     /// Systemd units (sidebar status dot).
     #[serde(default)]

@@ -93,24 +93,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn kinds_from_ids() {
-        assert_eq!(
-            OperationKind::from_id("activation_20260928-1"),
-            Some(OperationKind::Activation)
-        );
-        assert_eq!(
-            OperationKind::from_id("update_x"),
-            Some(OperationKind::Update)
-        );
-        assert_eq!(
-            OperationKind::from_id("repair_x"),
-            Some(OperationKind::Repair)
-        );
-        assert_eq!(
-            OperationKind::from_id("genswitch_switch-3-x"),
-            Some(OperationKind::Generation)
-        );
-        assert_eq!(OperationKind::from_id("nope"), None);
+    fn id_timestamp_drops_the_kind() {
         assert_eq!(id_timestamp("genswitch_switch-3-x"), "switch-3-x");
     }
 

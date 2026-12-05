@@ -15,3 +15,7 @@ pub use services::{
     PluginInventoryEntry, Service, ServicePlugin,
 };
 pub use versioning::ServicesAtRev;
+
+fn default_true() -> bool {
+    true
+}
