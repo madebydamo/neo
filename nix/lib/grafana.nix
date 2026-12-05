@@ -50,6 +50,7 @@
       queryType = "range";
     };
     lqLegend = expr: legend: (lq expr) // {legendFormat = legend;};
+    instantLoki = expr: legend: (lqLegend expr legend) // {queryType = "instant";};
 
     pos = x: y: w: h: {inherit x y w h;};
 
@@ -64,6 +65,21 @@
         ]
         ++ steps;
     };
+
+    # thresholds "red" { orange = 50; green = 90; }: the base colour, then each colour from its value up.
+    thresholds = base: steps: {
+      mode = "absolute";
+      steps =
+        [
+          {
+            color = base;
+            value = null;
+          }
+        ]
+        ++ lib.sort (a: b: a.value < b.value) (lib.mapAttrsToList (color: value: {inherit color value;}) steps);
+    };
+
+    redAt = value: thresholds "green" {red = value;};
 
     panel = {
       title,
@@ -252,22 +268,53 @@
         }
         // args);
 
-    upDown = [
+    twoStates = off: on: [
       {
         type = "value";
         options = {
           "0" = {
-            text = "Down";
+            text = off;
             color = "red";
             index = 0;
           };
           "1" = {
-            text = "Up";
+            text = on;
             color = "green";
             index = 1;
           };
         };
       }
+    ];
+
+    upDown = twoStates "Down" "Up";
+
+    runningStat = {
+      service,
+      description,
+      scrape ? null,
+    }:
+      stat {
+        title = "Running";
+        w = 4;
+        h = 4;
+        inherit description;
+        targets = [(pq "min(up{${appSelector service}${lib.optionalString (scrape != null) '', scrape="${scrape}"''}})" "")];
+        mappings = upDown;
+        thresholds = thresholds "red" {green = 1;};
+      };
+
+    # Processor and memory of the containers `match` selects, e.g. ''name=~"immich-.*"''.
+    containerPanels = match: [
+      (timeseries {
+        title = "Processor";
+        targets = [(pq ''sum by (name) (rate(container_cpu_usage_seconds_total{host=~"$host", ${match}}[$__rate_interval]))'' "{{name}}")];
+        unit = "percentunit";
+      })
+      (timeseries {
+        title = "Memory";
+        targets = [(pq ''sum by (name) (container_memory_working_set_bytes{host=~"$host", ${match}})'' "{{name}}")];
+        unit = "bytes";
+      })
     ];
 
     stateTimeline = args:

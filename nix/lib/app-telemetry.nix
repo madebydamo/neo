@@ -24,7 +24,7 @@
 #   alerts = lib.neo.monitoring.appAlerts {service = name; label = "MyApp"; containers = [name]; llm = true;};
 {lib, ...}: let
   g = (import ./grafana.nix {inherit lib;}).libExtensions.grafana.neo.grafana;
-  inherit (g) pq lq lqLegend row stat timeseries bars bargauge logs table appSelector alertSelector loki thresholdsGreenRed;
+  inherit (g) pq lq lqLegend row stat timeseries bars bargauge logs table appSelector alertSelector loki thresholds thresholdsGreenRed;
 
   # Journal units of the app: its containers plus host units (timers' services, …).
   unitRe = containers: units:
@@ -51,12 +51,7 @@
       else ''| json lvl="level" | lvl=~"(?i)(error|critical|fatal)"''
     );
 
-  red = g.thresholdsGreenRed [
-    {
-      color = "red";
-      value = 1;
-    }
-  ];
+  red = g.redAt 1;
 in {
   libExtensions.appTelemetry.neo = {
     grafana.app = {
@@ -182,16 +177,10 @@ in {
           h = 4;
           targets = [(pq ''sum(increase(neo_app_logins_total{${sel}, result="failure"}[$__range])) or vector(0)'' "")];
           decimals = 0;
-          thresholds = thresholdsGreenRed [
-            {
-              color = "orange";
-              value = 1;
-            }
-            {
-              color = "red";
-              value = 10;
-            }
-          ];
+          thresholds = thresholds "green" {
+            orange = 1;
+            red = 10;
+          };
         })
         (stat {
           title = "Active users (24 h)";

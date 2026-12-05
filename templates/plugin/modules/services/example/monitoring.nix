@@ -33,23 +33,23 @@
 
         dashboards.overview = {
           title = "Example${plugin.label}";
-          panels = with lib.neo.grafana; [
-            (timeseries {
-              title = "Requests";
-              targets = [(pq ''sum by (status_class) (rate(neo_http_requests_total{host=~"$host", service="${name}"}[$__rate_interval]))'' "{{status_class}}")];
-              unit = "reqps";
-            })
-            (timeseries {
-              title = "Memory";
-              targets = [(pq ''container_memory_working_set_bytes{host=~"$host", name="${name}"}'' "{{host}}")];
-              unit = "bytes";
-            })
-            (logs {
-              title = "Log";
-              w = 24;
-              targets = [(lq ''{job="journal", host=~"$host", unit="docker-${name}.service"}'')];
-            })
-          ];
+          # With metrics, start with (runningStat {service = name; description = "Example answers.";}).
+          panels = with lib.neo.grafana;
+            [
+              (timeseries {
+                title = "Requests";
+                targets = [(pq ''sum by (status_class) (rate(neo_http_requests_total{host=~"$host", service="${name}"}[$__rate_interval]))'' "{{status_class}}")];
+                unit = "reqps";
+              })
+            ]
+            ++ containerPanels ''name="${name}"''
+            ++ [
+              (logs {
+                title = "Log";
+                w = 24;
+                targets = [(lq ''{job="journal", host=~"$host", unit="docker-${name}.service"}'')];
+              })
+            ];
         };
 
         # Alert on what the owner must act on, in plain words. Grafana's Apps

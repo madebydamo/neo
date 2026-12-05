@@ -288,7 +288,7 @@ Neo sets the uid (`app-<service>-<id>`), tags and the `host` variable. Filter ev
 | `lib.neo.grafana` | Arguments | Returns |
 |---|---|---|
 | `pq` / `pqInstant` | `expr legend` | Prometheus query target (range / instant table) |
-| `lq` / `lqLegend` | `expr` / `expr legend` | Loki query target |
+| `lq` / `lqLegend` / `instantLoki` | `expr` / `expr legend` / `expr legend` | Loki query target (range / range with legend / instant with legend) |
 | `timeseries`, `bars`, `stat`, `bargauge`, `table`, `stateTimeline`, `logs` | `{ title, targets, w ? 12, h ? 8, gridPos ? null, unit, min, max, decimals, thresholds, mappings, description, options, custom, overrides, transformations, datasource, interval ? "1m", noValue }` | Panel; without `gridPos` it is placed automatically (24 columns, left to right). `interval` is the shortest `$__interval` (`bars`: 5m), so `increase(x[$__interval])` always sees two samples; `noValue` replaces "No data". A `bargauge` runs Prometheus targets as instant queries, and Loki targets as range queries reduced to one sorted row per series |
 | `panel` | same plus `type` | Any other panel type |
 | `text` | `{ content, title ? "", w ? 24, h ? 3 }` | Markdown panel |
@@ -298,8 +298,13 @@ Neo sets the uid (`app-<service>-<id>`), tags and the `host` variable. Filter ev
 | `appSelector` | `service` | `service="<service>", host=~"$host"` |
 | `alertSelector` | `service` | `service="<service>"` (alert rules have no `$host`) |
 | `alertRule` | `{ uid, title, expr, summary, datasource, above, below, recover, for, severity, noData, labels }` | One Grafana alert rule (provisioning format); apps use `neo.monitoring.apps.<service>.alerts` |
+| `thresholds` | `base steps`, e.g. `thresholds "red" { orange = 50; green = 90; }` | Thresholds: `base` below the lowest value, then each colour from its value up |
+| `redAt` | `value` | Green, red from `value` up (`redAt 1` for error counts) |
 | `thresholdsGreenRed` | `steps` | Thresholds starting green; `steps = [{ color; value; }]` |
-| `upDown` | | Value mapping 0 = Down, 1 = Up |
+| `twoStates` | `off on` | Value mapping 0 = `off` (red), 1 = `on` (green) |
+| `upDown` | | `twoStates "Down" "Up"` |
+| `runningStat` | `{ service, description, scrape ? null }` | 4×4 "Running" stat: `min(up{…})` of the service (one `scrape` only when given), Down/Up colours |
+| `containerPanels` | `match`, e.g. `''name=~"immich-.*"''` | Processor and Memory timeseries of the matching containers on the chosen servers |
 | `prom`, `loki`, `pos x y w h`, `layout`, `hostVar` | | Datasource refs, a fixed gridPos, the layout pass, a server variable |
 
 ### Web UI metadata: `lib.neo.ui`

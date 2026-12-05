@@ -1,5 +1,5 @@
 # Unit checks for lib.neo.grafana: query letters past F (a panel with many targets),
-# the recovery threshold of alert rules.
+# the recovery threshold of alert rules, threshold and mapping helpers.
 {...}: {
   perSystem = {
     pkgs,
@@ -30,6 +30,22 @@
       "aaa" = grafana.refId 702 == "AAA";
       "panel" = map (t: t.refId) panel.targets == lib.genList grafana.refId 30;
       "unique" = lib.unique (lib.genList grafana.refId 800) == lib.genList grafana.refId 800;
+      "thresholds-sorted" =
+        map (s: s.color)
+        (grafana.thresholds "red" {
+          green = 90;
+          orange = 50;
+        }).steps
+        == ["red" "orange" "green"];
+      "red-at" =
+        grafana.redAt 1
+        == grafana.thresholdsGreenRed [
+          {
+            color = "red";
+            value = 1;
+          }
+        ];
+      "up-down" = grafana.upDown == grafana.twoStates "Down" "Up" && (lib.head grafana.upDown).options."1".text == "Up";
       "no-recover" = !(cond (rule {above = 10;})) ? unloadEvaluator;
       "recover-above" =
         cond (rule {
