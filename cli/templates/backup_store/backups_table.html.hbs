@@ -1,0 +1,27 @@
+{{! Stored backups of one client. Context: the client. Param: class (outer size/margin). }}
+<div class="{{class}} overflow-y-auto rounded-box border border-base-content/10">
+  <table class="table table-xs table-pin-rows">
+    <thead>
+      <tr class="bg-base-200/80 text-base-content/70">
+        <th>Time (UTC)</th>
+        <th>Age</th>
+        <th>Backup</th>
+        {{#if show_backup_folder}}<th>Folder</th>{{/if}}
+        <th class="text-right">{{size_heading}}</th>
+        {{#if has_backup_deltas}}<th class="text-right">{{delta_heading}}</th>{{/if}}
+      </tr>
+    </thead>
+    <tbody>
+      {{#each backups}}
+        <tr class="hover:bg-base-200/40">
+          <td class="font-mono tabular-nums whitespace-nowrap">{{time_utc}}{{#if estimated}} <span class="text-base-content/50 font-sans" title="Estimated from file time">(est.)</span>{{/if}}</td>
+          <td class="text-base-content/70 whitespace-nowrap">{{age}}</td>
+          <td class="font-mono text-xs text-base-content/80">{{id}}</td>
+          {{#if ../show_backup_folder}}<td class="font-mono text-xs text-base-content/70">{{folder}}</td>{{/if}}
+          <td class="text-right font-mono tabular-nums whitespace-nowrap">{{#if size}}{{size}}{{else}}<span class="text-base-content/40">—</span>{{/if}}</td>
+          {{#if ../has_backup_deltas}}<td class="text-right font-mono tabular-nums whitespace-nowrap text-base-content/70">{{#if delta}}{{delta}}{{else}}<span class="text-base-content/40">—</span>{{/if}}</td>{{/if}}
+        </tr>
+      {{/each}}
+    </tbody>
+  </table>
+</div>

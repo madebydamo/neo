@@ -1,0 +1,24 @@
+{{! One attrsOf / listOf submodule entry. Block: the header. Params: accessor, target_key, remove (method), align. }}
+<div>
+  <div class="h-2" x-show="idx > 0"></div>
+
+  <div class="border border-base-300 rounded-lg p-2 sm:p-3 bg-base-100/60 space-y-2 sm:space-y-3">
+    <div class="flex {{align}} justify-between gap-2 sm:gap-3">
+      {{> @partial-block}}
+      <button type="button"
+              class="btn btn-ghost btn-xs text-error shrink-0"
+              @click="{{remove}}('{{name}}', {{accessor}})"
+              title="Remove this entry">
+        Remove
+      </button>
+    </div>
+
+    <div class="divider my-0 before:h-px after:h-px"></div>
+
+    <div class="space-y-3">
+      {{#each type.elem.fields}}
+        {{> options/entry_field parent=../name accessor=../accessor target_key=../target_key}}
+      {{/each}}
+    </div>
+  </div>
+</div>

@@ -22,14 +22,7 @@
     <script src="/static/access_filter.js"></script>
     <script src="/static/access_map.js"></script>
     <script src="/static/diff_view.js"></script>
-    <script src="/static/agent_chat_core.js"></script>
-    <script src="/static/agent_chat_refs.js"></script>
-    <script src="/static/agent_chat_log.js"></script>
-    <script src="/static/agent_chat_turn.js"></script>
-    <script src="/static/agent_chat_approvals.js"></script>
-    <script src="/static/agent_chat_status.js"></script>
-    <script src="/static/agent_chat_history.js"></script>
-    <script src="/static/agent_chat.js"></script>
+    {{> partials/agent_chat_scripts}}
   </head>
   <body class="neo-config bg-base-300 text-base-content min-h-dvh" data-theme="{{theme}}">
     <div class="max-w-7xl mx-auto" hx-ext="ws" ws-connect="/ws/status">
@@ -171,7 +164,7 @@
     </div>
 
     {{!-- Global toast host (outside #config-content so it is never swapped away). --}}
-    <div id="toast-host" class="toast toast-top toast-end z-[60] fixed top-4 right-4"></div>
+    {{> partials/toast_host}}
 
     {{!-- Live operation-lock holders (static/locks.js); replaced over /ws/status. --}}
     <div id="neo-locks" hidden hx-get="/locks" hx-trigger="load" hx-swap="outerHTML"></div>
@@ -188,7 +181,7 @@
           <span id="log-conn" class="neo-op-conn shrink-0" data-conn="connecting" title="Live follow (journalctl -f). Scroll up to pause; Latest jumps back to the tail.">Connecting…</span>
           <form method="dialog">
             <button type="submit" class="btn btn-sm btn-ghost btn-square" aria-label="Close">
-              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-5 h-5" aria-hidden="true"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/></svg>
+              {{> partials/icon_close}}
             </button>
           </form>
         </div>

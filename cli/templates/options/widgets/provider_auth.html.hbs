@@ -1,20 +1,27 @@
 {{! providerAuth: submodule of provider + API key and/or OAuth + model (+ base URL).
     Driven by option.ui.catalog and option.ui.oauth. Logic lives in provider_auth.js (NeoWidgets). }}
+{{#*inline "paTip"}}
+<div class="dropdown dropdown-right dropdown-hover" x-show="paChild('{{name}}', '{{child}}')?.description">
+  <span tabindex="0" role="button" class="cursor-help text-base-content/40 hover:text-primary text-[13px] leading-none select-none">ⓘ</span>
+  <div tabindex="0" class="dropdown-content card card-sm bg-base-100 shadow-sm z-10 w-72 text-left">
+    <div class="card-body text-sm">
+      <div class="whitespace-pre-wrap" x-text="paChild('{{name}}', '{{child}}')?.description"></div>
+      <div class="mt-1" x-show="paChildExample('{{name}}', '{{child}}')">
+        <span class="font-semibold">example:</span>
+        <span class="font-mono text-xs break-all" x-text="paChildExample('{{name}}', '{{child}}')"></span>
+      </div>
+      <div class="divider my-1"></div>
+      <div><span class="font-semibold">type:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', '{{child}}')?.typeLabel || ''"></span></div>
+      <div><span class="font-semibold">default:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', '{{child}}')?.defaultDisplay || 'null'"></span></div>
+    </div>
+  </div>
+</div>
+{{/inline}}
 <div class="mt-2 space-y-3">
   <div>
     <div class="text-xs text-base-content/55 mb-1 flex items-center gap-1.5">
       Provider
-      <div class="dropdown dropdown-right dropdown-hover" x-show="paChild('{{name}}', 'provider')?.description">
-        <span tabindex="0" role="button" class="cursor-help text-base-content/40 hover:text-primary text-[13px] leading-none select-none">ⓘ</span>
-        <div tabindex="0" class="dropdown-content card card-sm bg-base-100 shadow-sm z-10 w-72 text-left">
-          <div class="card-body text-sm">
-            <div class="whitespace-pre-wrap" x-text="paChild('{{name}}', 'provider')?.description"></div>
-            <div class="divider my-1"></div>
-            <div><span class="font-semibold">type:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', 'provider')?.typeLabel || ''"></span></div>
-            <div><span class="font-semibold">default:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', 'provider')?.defaultDisplay || 'null'"></span></div>
-          </div>
-        </div>
-      </div>
+      {{> paTip child="provider"}}
     </div>
     <select class="select select-sm select-primary w-full font-mono"
             x-model="values['{{name}}'].provider"
@@ -35,21 +42,7 @@
       <span class="font-mono opacity-70"
             x-show="paRow('{{name}}')?.envVar"
             x-text="'→ ' + (paRow('{{name}}')?.envVar || '')"></span>
-      <div class="dropdown dropdown-right dropdown-hover" x-show="paChild('{{name}}', 'apiKey')?.description">
-        <span tabindex="0" role="button" class="cursor-help text-base-content/40 hover:text-primary text-[13px] leading-none select-none">ⓘ</span>
-        <div tabindex="0" class="dropdown-content card card-sm bg-base-100 shadow-sm z-10 w-72 text-left">
-          <div class="card-body text-sm">
-            <div class="whitespace-pre-wrap" x-text="paChild('{{name}}', 'apiKey')?.description"></div>
-            <div class="mt-1" x-show="paChildExample('{{name}}', 'apiKey')">
-              <span class="font-semibold">example:</span>
-              <span class="font-mono text-xs break-all" x-text="paChildExample('{{name}}', 'apiKey')"></span>
-            </div>
-            <div class="divider my-1"></div>
-            <div><span class="font-semibold">type:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', 'apiKey')?.typeLabel || ''"></span></div>
-            <div><span class="font-semibold">default:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', 'apiKey')?.defaultDisplay || 'null'"></span></div>
-          </div>
-        </div>
-      </div>
+      {{> paTip child="apiKey"}}
     </div>
     <input type="password" autocomplete="off"
            class="input input-sm input-bordered w-full font-mono"
@@ -92,21 +85,7 @@
   <div>
     <div class="text-xs text-base-content/55 mb-1 flex items-center gap-1.5">
       Model
-      <div class="dropdown dropdown-right dropdown-hover" x-show="paChild('{{name}}', 'model')?.description">
-        <span tabindex="0" role="button" class="cursor-help text-base-content/40 hover:text-primary text-[13px] leading-none select-none">ⓘ</span>
-        <div tabindex="0" class="dropdown-content card card-sm bg-base-100 shadow-sm z-10 w-72 text-left">
-          <div class="card-body text-sm">
-            <div class="whitespace-pre-wrap" x-text="paChild('{{name}}', 'model')?.description"></div>
-            <div class="mt-1" x-show="paChildExample('{{name}}', 'model')">
-              <span class="font-semibold">example:</span>
-              <span class="font-mono text-xs break-all" x-text="paChildExample('{{name}}', 'model')"></span>
-            </div>
-            <div class="divider my-1"></div>
-            <div><span class="font-semibold">type:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', 'model')?.typeLabel || ''"></span></div>
-            <div><span class="font-semibold">default:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', 'model')?.defaultDisplay || 'null'"></span></div>
-          </div>
-        </div>
-      </div>
+      {{> paTip child="model"}}
     </div>
     <input type="text" list="pa-models-{{name}}"
            class="input input-sm input-bordered w-full font-mono"
@@ -125,21 +104,7 @@
   <div x-show="paShowBaseUrl('{{name}}')" x-cloak>
     <div class="text-xs text-base-content/55 mb-1 flex items-center gap-1.5">
       Base URL
-      <div class="dropdown dropdown-right dropdown-hover" x-show="paChild('{{name}}', 'baseUrl')?.description">
-        <span tabindex="0" role="button" class="cursor-help text-base-content/40 hover:text-primary text-[13px] leading-none select-none">ⓘ</span>
-        <div tabindex="0" class="dropdown-content card card-sm bg-base-100 shadow-sm z-10 w-72 text-left">
-          <div class="card-body text-sm">
-            <div class="whitespace-pre-wrap" x-text="paChild('{{name}}', 'baseUrl')?.description"></div>
-            <div class="mt-1" x-show="paChildExample('{{name}}', 'baseUrl')">
-              <span class="font-semibold">example:</span>
-              <span class="font-mono text-xs break-all" x-text="paChildExample('{{name}}', 'baseUrl')"></span>
-            </div>
-            <div class="divider my-1"></div>
-            <div><span class="font-semibold">type:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', 'baseUrl')?.typeLabel || ''"></span></div>
-            <div><span class="font-semibold">default:</span> <span class="font-mono text-xs" x-text="paChild('{{name}}', 'baseUrl')?.defaultDisplay || 'null'"></span></div>
-          </div>
-        </div>
-      </div>
+      {{> paTip child="baseUrl"}}
     </div>
     <input type="text"
            class="input input-sm input-bordered w-full font-mono"

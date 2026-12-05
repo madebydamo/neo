@@ -5,41 +5,20 @@
       {{> options/widgets/exclusive_list_pair}}
     {{else}}
     <template x-for="(key, idx) in attrKeys('{{name}}')" :key="key">
-      <div>
-        <div class="h-2" x-show="idx > 0"></div>
-
-        <div class="border border-base-300 rounded-lg p-2 sm:p-3 bg-base-100/60 space-y-2 sm:space-y-3">
-          {{! Card header: named entry + remove }}
-          <div class="flex items-end justify-between gap-2 sm:gap-3">
-            <div class="flex flex-col flex-1 min-w-0 gap-1">
-              <label class="label py-0 gap-2 justify-start flex-wrap">
-                <span class="label-text text-xs font-semibold">Name</span>
-                <span class="label-text-alt text-[10px] text-base-content/45">unique key for this entry</span>
-              </label>
-              <input type="text"
-                     class="input input-sm font-mono w-full max-w-md"
-                     :value="key"
-                     @change="renameAttrKey('{{name}}', key, $event.target.value)"
-                     placeholder="e.g. home"
-                     aria-label="Entry name">
-            </div>
-            <button type="button"
-                    class="btn btn-ghost btn-xs text-error shrink-0"
-                    @click="removeAttrItem('{{name}}', key)"
-                    title="Remove this entry">
-              Remove
-            </button>
-          </div>
-
-          <div class="divider my-0 before:h-px after:h-px"></div>
-
-          <div class="space-y-3">
-            {{#each type.elem.fields}}
-              {{> options/entry_field parent=../name accessor="key" target_key="key"}}
-            {{/each}}
-          </div>
+      {{#> options/entry_card accessor="key" target_key="key" remove="removeAttrItem" align="items-end"}}
+        <div class="flex flex-col flex-1 min-w-0 gap-1">
+          <label class="label py-0 gap-2 justify-start flex-wrap">
+            <span class="label-text text-xs font-semibold">Name</span>
+            <span class="label-text-alt text-[10px] text-base-content/45">unique key for this entry</span>
+          </label>
+          <input type="text"
+                 class="input input-sm font-mono w-full max-w-md"
+                 :value="key"
+                 @change="renameAttrKey('{{name}}', key, $event.target.value)"
+                 placeholder="e.g. home"
+                 aria-label="Entry name">
         </div>
-      </div>
+      {{/options/entry_card}}
     </template>
 
     <p class="text-xs text-base-content/45 italic" x-show="!attrKeys('{{name}}').length">None added yet.</p>

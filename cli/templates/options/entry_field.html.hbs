@@ -130,7 +130,7 @@
     </select>
   {{/if}}
 
-  {{#if (eq type.kind "nullOr")}}
+  {{#if (or (eq type.kind "nullOr") (or (eq type.kind "str") (or (eq type.kind "path") (eq type.kind "strMatching"))))}}
     <div class="flex gap-2 items-center"{{#if secret}} x-data="{ reveal: false }"{{/if}}>
       <input {{#if secret}}:type="reveal ? 'text' : 'password'" autocomplete="off"{{else}}type="text"{{/if}} class="input input-sm flex-1 font-mono"
              x-model="values['{{parent}}'][{{accessor}}]['{{name}}']"
@@ -140,21 +140,10 @@
         {{> options/secret_toggle}}
       {{/if}}
       {{> options/helper_button option=parent field=name target_key=target_key accessor=accessor}}
-      <button type="button" @click="values['{{parent}}'][{{accessor}}]['{{name}}'] = null"
-              class="btn btn-ghost btn-xs shrink-0">Clear</button>
-    </div>
-  {{/if}}
-
-  {{#if (or (eq type.kind "str") (or (eq type.kind "path") (eq type.kind "strMatching")))}}
-    <div class="flex gap-2 items-center"{{#if secret}} x-data="{ reveal: false }"{{/if}}>
-      <input {{#if secret}}:type="reveal ? 'text' : 'password'" autocomplete="off"{{else}}type="text"{{/if}} class="input input-sm flex-1 font-mono"
-             x-model="values['{{parent}}'][{{accessor}}]['{{name}}']"
-             {{#if (ne defaultDisplay "null")}}placeholder="{{defaultDisplay}}"{{/if}}
-             aria-label="{{label}}">
-      {{#if secret}}
-        {{> options/secret_toggle}}
+      {{#if (eq type.kind "nullOr")}}
+        <button type="button" @click="values['{{parent}}'][{{accessor}}]['{{name}}'] = null"
+                class="btn btn-ghost btn-xs shrink-0">Clear</button>
       {{/if}}
-      {{> options/helper_button option=parent field=name target_key=target_key accessor=accessor}}
     </div>
   {{/if}}
 </div>

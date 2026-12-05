@@ -2,30 +2,10 @@
 {{#if (eq type.elem.kind "submodule")}}
   <div>
     <template x-for="(item, idx) in (values['{{name}}'] || [])" :key="idx">
-      <div>
-        <div class="h-2" x-show="idx > 0"></div>
-
-        <div class="border border-base-300 rounded-lg p-2 sm:p-3 bg-base-100/60 space-y-2 sm:space-y-3">
-          <div class="flex items-center justify-between gap-2 sm:gap-3">
-            <span class="text-xs font-semibold uppercase tracking-wider text-base-content/50"
-                  x-text="'Entry ' + (idx + 1)"></span>
-            <button type="button"
-                    class="btn btn-ghost btn-xs text-error shrink-0"
-                    @click="removeListItem('{{name}}', idx)"
-                    title="Remove this entry">
-              Remove
-            </button>
-          </div>
-
-          <div class="divider my-0 before:h-px after:h-px"></div>
-
-          <div class="space-y-3">
-            {{#each type.elem.fields}}
-              {{> options/entry_field parent=../name accessor="idx" target_key="index"}}
-            {{/each}}
-          </div>
-        </div>
-      </div>
+      {{#> options/entry_card accessor="idx" target_key="index" remove="removeListItem" align="items-center"}}
+        <span class="text-xs font-semibold uppercase tracking-wider text-base-content/50"
+              x-text="'Entry ' + (idx + 1)"></span>
+      {{/options/entry_card}}
     </template>
 
     <p class="text-xs text-base-content/45 italic" x-show="!(values['{{name}}'] || []).length">None added yet.</p>
