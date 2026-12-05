@@ -46,23 +46,21 @@
       httpBlock = rendered.httpBlock;
       streamMap = rendered.streamMap;
 
-      nonSwagEntries = filterAttrs (n: _: n != "swag-local") cfg.entries;
-      tcpForwardList = attrValues cfg.tcpForwards;
-      tcpForwardPorts = map (f: f.listenPort) tcpForwardList;
+      tcpForwardPorts = map (f: f.listenPort) (attrValues cfg.tcpForwards);
+      publicPorts = [80 443 2223] ++ tcpForwardPorts;
+      stanza = name: token: bind: [
+        "[server.services.${name}]"
+        "token = \"${token}\""
+        "bind_addr = \"${bind}\""
+      ];
       tcpForwardRatholeStanzas = flatten (mapAttrsToList (
-          _fwdName: fwd: let
-            entry = cfg.entries.${fwd.entry};
-          in [
-            "[server.services.${fwd.entry}_${fwd.serviceSuffix}]"
-            "token = \"${entry.token}\""
-            "bind_addr = \"0.0.0.0:${toString fwd.listenPort}\""
-            ""
-          ]
+          _fwdName: fwd:
+            stanza "${fwd.entry}_${fwd.serviceSuffix}" cfg.entries.${fwd.entry}.token "0.0.0.0:${toString fwd.listenPort}" ++ [""]
         )
         cfg.tcpForwards);
       # Tokens are secrets: the server config is rendered on the host at
       # activation and bind-mounted read-only into the container.
-      ratholeEnabled = nonSwagEntries != {};
+      ratholeEnabled = cfg.entries != {};
       ratholeTemplate = "streamproxy-rathole-server.toml";
       ratholeConfigPath = "/etc/rathole/server.toml";
       configText = ''
@@ -71,16 +69,11 @@
 
         ${concatStringsSep "\n" (
           flatten (
-            mapAttrsToList (name: entry: [
-              "[server.services.${name}_http]"
-              "token = \"${entry.token}\""
-              "bind_addr = \"127.0.0.1:${toString (cfg.ports.${name}.http)}\""
-              ""
-              "[server.services.${name}_https]"
-              "token = \"${entry.token}\""
-              "bind_addr = \"127.0.0.1:${toString (cfg.ports.${name}.https)}\""
-            ])
-            nonSwagEntries
+            mapAttrsToList (name: entry:
+              stanza "${name}_http" entry.token "127.0.0.1:${toString cfg.ports.${name}.http}"
+              ++ [""]
+              ++ stanza "${name}_https" entry.token "127.0.0.1:${toString cfg.ports.${name}.https}")
+            cfg.entries
           )
           ++ tcpForwardRatholeStanzas
         )}
@@ -118,13 +111,7 @@
         boot.enableContainers = true;
         virtualisation.containers.enable = true;
 
-        networking.firewall.allowedTCPPorts =
-          [
-            80
-            443
-            2223
-          ]
-          ++ tcpForwardPorts;
+        networking.firewall.allowedTCPPorts = publicPorts;
         systemd.services = {
           streamproxy-local80 = streamproxyForwarding 80;
           streamproxy-local443 = streamproxyForwarding 443;
@@ -187,29 +174,12 @@
           autoStart = true;
           privateNetwork = true;
           forwardPorts =
-            [
-              {
-                containerPort = 80;
-                hostPort = 80;
-                protocol = "tcp";
-              }
-              {
-                containerPort = 443;
-                hostPort = 443;
-                protocol = "tcp";
-              }
-              {
-                containerPort = 2223;
-                hostPort = 2223;
-                protocol = "tcp";
-              }
-            ]
-            ++ (map (port: {
-                containerPort = port;
-                hostPort = port;
-                protocol = "tcp";
-              })
-              tcpForwardPorts);
+            map (port: {
+              containerPort = port;
+              hostPort = port;
+              protocol = "tcp";
+            })
+            publicPorts;
           hostAddress = localIp;
           localAddress = streamproxyIp;
 
@@ -221,13 +191,7 @@
           };
 
           config = {pkgs, ...}: {
-            networking.firewall.allowedTCPPorts =
-              [
-                80
-                443
-                2223
-              ]
-              ++ tcpForwardPorts;
+            networking.firewall.allowedTCPPorts = publicPorts;
 
             services.nginx = {
               enable = true;

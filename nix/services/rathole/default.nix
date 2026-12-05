@@ -10,29 +10,17 @@
       cfg = config.neo.services.rathole;
       # Deliver HTTPS to SWAG's PROXY-protocol listener so streamproxy can pass real client IPs.
       swagHttpsPP = config.neo.services.swag.localHttpsProxyProtocolPort;
-      extraServiceStanzas = concatStringsSep "\n" (
-        mapAttrsToList (svcName: svc: ''
-
-          [client.services.${cfg.name}_${svcName}]
-          token = "${cfg.token}"
-          local_addr = "${svc.localAddr}"
-        '')
-        cfg.extraServices
-      );
+      stanza = name: localAddr: ''
+        [client.services.${name}]
+        token = "${cfg.token}"
+        local_addr = "${localAddr}"
+      '';
       configText = ''
         [client]
         remote_addr = "${cfg.remoteAddr}:${toString cfg.port}"
 
-        [client.services.${cfg.name}_http]
-        token = "${cfg.token}"
-        local_addr = "127.0.0.1:80"
-        ${optionalString (!cfg.certificateOnly) ''
-
-          [client.services.${cfg.name}_https]
-          token = "${cfg.token}"
-          local_addr = "127.0.0.1:${toString swagHttpsPP}"
-        ''}
-        ${extraServiceStanzas}
+        ${stanza "${cfg.name}_http" "127.0.0.1:80"}${optionalString (!cfg.certificateOnly) "\n${stanza "${cfg.name}_https" "127.0.0.1:${toString swagHttpsPP}"}"}
+        ${concatStringsSep "\n" (mapAttrsToList (svcName: svc: "\n${stanza "${cfg.name}_${svcName}" svc.localAddr}") cfg.extraServices)}
       '';
     in {
       config = mkIf cfg.enabled {

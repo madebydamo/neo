@@ -12,8 +12,6 @@
       options.neo.services.streamproxy = mkOption {
         type = types.submodule (
           {config, ...}: let
-            names = attrNames config.entries;
-            sortedNames = sort (a: b: a < b) names;
             computedPorts = listToAttrs (
               imap0 (i: name: {
                 name = name;
@@ -22,7 +20,7 @@
                   http = 10001 + i * 2;
                 };
               })
-              sortedNames
+              (attrNames config.entries)
             );
           in {
             options =
