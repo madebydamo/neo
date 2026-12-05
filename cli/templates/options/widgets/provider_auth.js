@@ -380,7 +380,7 @@
     mixins,
     state: () => ({ oauthBusy: {} }),
     init(optionName) { this.initProviderAuth(optionName); },
-    prepareSave(optionName) { return this.paPrepareSave(optionName); },
+    prepareSave: mixins.paPrepareSave,
     onRevert(optionName) { this.initProviderAuth(optionName); },
   };
 

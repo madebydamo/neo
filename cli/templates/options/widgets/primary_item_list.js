@@ -5,12 +5,11 @@
   }
 
   function pilEntryLabel(optionName) {
-    return this.optUi(optionName)?.entryLabel || 'Primary';
+    return this.uiText(optionName, 'entryLabel', 'Primary');
   }
 
   function pilEmptyHint(optionName) {
-    return this.optUi(optionName)?.emptyHint
-      || 'Add at least one entry. The first is the primary.';
+    return this.uiText(optionName, 'emptyHint', 'Add at least one entry. The first is the primary.');
   }
 
   /** Move list index to front so it becomes the primary (home) item. */

@@ -86,6 +86,14 @@
     return out;
   }
 
+  /** 'error' or 'warning' when an issue has it, else fallback. */
+  function worstLevel(issues, fallback) {
+    const levels = issues.map((i) => i.level);
+    if (levels.includes('error')) return 'error';
+    if (levels.includes('warning')) return 'warning';
+    return fallback;
+  }
+
   const mixins = {
     prlState(optionName) {
       let st = this.uiState[optionName];
@@ -184,19 +192,17 @@
         return out;
       }
       const cleaned = cleanDomain(raw);
+      const fix = { field: 'domain', value: cleaned, label: `Use ${cleaned}` };
       if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
-        out.push(issue('error', 'Enter just the hostname — no http:// or https://. Visitors always reach it over https.',
-          { field: 'domain', value: cleaned, label: `Use ${cleaned}` }));
+        out.push(issue('error', 'Enter just the hostname — no http:// or https://. Visitors always reach it over https.', fix));
         return out;
       }
       if (/[/?#]/.test(raw)) {
-        out.push(issue('error', 'Enter just the hostname — a route always covers the whole domain, so paths are not allowed.',
-          { field: 'domain', value: cleaned, label: `Use ${cleaned}` }));
+        out.push(issue('error', 'Enter just the hostname — a route always covers the whole domain, so paths are not allowed.', fix));
         return out;
       }
       if (raw.includes(':')) {
-        out.push(issue('error', 'No port here — the proxy serves this domain on the standard https port 443.',
-          { field: 'domain', value: cleaned, label: `Use ${cleaned}` }));
+        out.push(issue('error', 'No port here — the proxy serves this domain on the standard https port 443.', fix));
         return out;
       }
       if (raw.includes('*')) {
@@ -265,7 +271,8 @@
           return out;
         }
       }
-      const base = `http://${host}${u.hasPort ? `:${u.port}` : ''}`;
+      const hostPort = `${host}${u.hasPort ? `:${u.port}` : ''}`;
+      const base = `http://${hostPort}`;
       if (u.scheme === 'https') {
         out.push(issue('warning',
           'No need for https:// here — the proxy already terminates TLS for visitors, and a plain http:// backend on your LAN is the normal setup. Keep https:// only if the backend refuses plain HTTP (its certificate is not verified).',
@@ -274,7 +281,7 @@
       if (u.path) {
         out.push(issue('warning',
           `Every request is sent to exactly “${u.path}” — the path replaces the visitor's URL instead of prefixing it. Usually you want only host:port.`,
-          { field: 'upstream', value: u.scheme === 'https' ? `https://${host}${u.hasPort ? `:${u.port}` : ''}` : base, label: 'Remove path' }));
+          { field: 'upstream', value: u.scheme === 'https' ? `https://${hostPort}` : base, label: 'Remove path' }));
       }
       if (isLoopback(host)) {
         out.push(issue('warning',
@@ -297,20 +304,14 @@
     },
 
     prlFieldLevel(optionName, id, field) {
-      const levels = this.prlIssues(optionName, id).filter((i) => i.field === field).map((i) => i.level);
-      if (levels.includes('error')) return 'error';
-      if (levels.includes('warning')) return 'warning';
-      return '';
+      return worstLevel(this.prlIssues(optionName, id).filter((i) => i.field === field), '');
     },
 
     /** '' (blank row) | 'ok' | 'info' | 'warning' | 'error'. */
     prlRowStatus(optionName, id) {
       const row = this.prlRow(optionName, id);
       if (!row || this.prlIsBlank(row)) return '';
-      const levels = this.prlIssues(optionName, id).map((i) => i.level);
-      if (levels.includes('error')) return 'error';
-      if (levels.includes('warning')) return 'warning';
-      return 'ok';
+      return worstLevel(this.prlIssues(optionName, id), 'ok');
     },
 
     prlRowStatusLabel(optionName, id) {
@@ -339,12 +340,11 @@
     },
 
     prlEmptyHint(optionName) {
-      return this.optUi(optionName)?.emptyHint
-        || 'Publish a device or app that is not a Neo service — a router, printer, Home Assistant box — under its own domain. The proxy gets a certificate for the domain, serves it over https and forwards requests to the plain-http address on your network.';
+      return this.uiText(optionName, 'emptyHint', 'Publish a device or app that is not a Neo service — a router, printer, Home Assistant box — under its own domain. The proxy gets a certificate for the domain, serves it over https and forwards requests to the plain-http address on your network.');
     },
 
     prlEntryLabel(optionName) {
-      return this.optUi(optionName)?.entryLabel || 'Route';
+      return this.uiText(optionName, 'entryLabel', 'Route');
     },
 
     /** Human-readable save blockers (empty when every non-blank row is valid). */
@@ -370,9 +370,7 @@
       this.prlLoad(optionName);
     },
 
-    validate(optionName) {
-      return this.prlValidate(optionName);
-    },
+    validate: mixins.prlValidate,
 
     prepareSave(optionName) {
       this.prlCommit(optionName);

@@ -113,13 +113,21 @@
       return m?.listLabel || m?.label || 'Items';
     },
 
-    setElpMode(optionName, key, modeId) {
+    /** Pin the entry's mode in uiState so it survives edits that would re-derive it. */
+    elpStick(optionName, key, modeId) {
       const st = this.elpEnsureState(optionName);
       st.modes = { ...st.modes, [key]: modeId };
       this.uiState = { ...this.uiState, [optionName]: { ...st } };
+    },
 
-      const mode = this.elpModeDef(optionName, modeId);
-      const active = mode?.active || [];
+    /** List fields the entry's current mode edits. */
+    elpActive(optionName, key) {
+      return this.elpModeDef(optionName, this.elpMode(optionName, key))?.active || [];
+    },
+
+    setElpMode(optionName, key, modeId) {
+      this.elpStick(optionName, key, modeId);
+      const active = this.elpModeDef(optionName, modeId)?.active || [];
       const allLists = this.elpListFieldNames(optionName);
       const obj = this.ensureAttrs(optionName);
       const prev = Object.assign({}, obj[key] || {});
@@ -146,30 +154,23 @@
         const vals = fields[i]?.type?.values;
         if (Array.isArray(vals) && vals.length) return vals;
       }
-      // Prefer empty array over undefined for x-for
-      for (let i = 0; i < fields.length; i++) {
-        const vals = fields[i]?.type?.values;
-        if (Array.isArray(vals)) return vals;
-      }
       return [];
     },
 
     elpChoiceEmptyHint(optionName) {
-      return this.optUi(optionName)?.choiceEmptyHint || 'No choices available.';
+      return this.uiText(optionName, 'choiceEmptyHint', 'No choices available.');
     },
 
     elpEmptyHint(optionName) {
-      return this.optUi(optionName)?.emptyHint || '';
+      return this.uiText(optionName, 'emptyHint', '');
     },
 
     elpEntryLabel(optionName) {
-      return this.optUi(optionName)?.entryLabel || 'Entry';
+      return this.uiText(optionName, 'entryLabel', 'Entry');
     },
 
     elpAppSelected(optionName, key, app) {
-      const modeId = this.elpMode(optionName, key);
-      const mode = this.elpModeDef(optionName, modeId);
-      const active = mode?.active || [];
+      const active = this.elpActive(optionName, key);
       if (!active.length) return false;
       const e = (this.values[optionName] || {})[key] || {};
       const list = e[active[0]];
@@ -177,25 +178,16 @@
     },
 
     toggleElpApp(optionName, key, app, checked) {
-      const modeId = this.elpMode(optionName, key);
-      const mode = this.elpModeDef(optionName, modeId);
-      const active = mode?.active || [];
+      const active = this.elpActive(optionName, key);
       if (!active.length) return;
-      // Sticky mode while picking
-      const st = this.elpEnsureState(optionName);
-      st.modes = { ...st.modes, [key]: modeId };
-      this.uiState = { ...this.uiState, [optionName]: { ...st } };
+      this.elpStick(optionName, key, this.elpMode(optionName, key));
       this.toggleNestedListChoice(optionName, key, active[0], app, checked);
     },
 
     setAllElpApps(optionName, key, selectAll) {
-      const modeId = this.elpMode(optionName, key);
-      const mode = this.elpModeDef(optionName, modeId);
-      const active = mode?.active || [];
+      const active = this.elpActive(optionName, key);
       if (!active.length) return;
-      const st = this.elpEnsureState(optionName);
-      st.modes = { ...st.modes, [key]: modeId };
-      this.uiState = { ...this.uiState, [optionName]: { ...st } };
+      this.elpStick(optionName, key, this.elpMode(optionName, key));
       const apps = this.elpChoices(optionName);
       const allLists = this.elpListFieldNames(optionName);
       const obj = this.ensureAttrs(optionName);
@@ -267,13 +259,8 @@
       }
     },
 
-    prepareSave(optionName) {
-      return this.elpPrepareSave(optionName);
-    },
-
-    isAtDefault(optionName) {
-      return this.elpIsAtDefault(optionName);
-    },
+    prepareSave: mixins.elpPrepareSave,
+    isAtDefault: mixins.elpIsAtDefault,
 
     onReset(optionName) {
       this.syncKeysFromOption(optionName);
