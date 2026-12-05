@@ -231,7 +231,7 @@
                 wants = ["neo-docker-network.service"];
                 partOf = ["docker.service"];
                 preStart = lib.mkBefore ''
-                  for net in ${lib.escapeShellArgs (lib.filter (n: n != "host" && n != "none" && !(lib.hasPrefix "container:" n)) (docker.containerNetworks container))}; do
+                  for net in ${lib.escapeShellArgs (docker.containerNetworks container)}; do
                     if ! ${dockerBin} network inspect "$net" >/dev/null 2>&1; then
                       echo "network $net missing, creating the app networks"
                       ${pkgs.util-linux}/bin/flock /run/neo-docker-network.lock ${script} || true

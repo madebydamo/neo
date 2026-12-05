@@ -19,6 +19,11 @@
     # The main pool's Neo data dataset is mounted in the initrd (see fileSystems).
     mountDataInInitrd = zfsOn && !(builtins.elem volumesRoot additionalMountpoints);
     additionalPoolName = mp: "zpool-${sanitize mp}";
+    additionalImports = map (mp: "zfs-import-${additionalPoolName mp}.service") additionalMountpoints;
+    poolRootFsOptions = {
+      compression = "zstd";
+      "com.sun:auto-snapshot" = "false";
+    };
     additionalDataset = mp: "${additionalPoolName mp}/data";
     # systemd unit name for a path mount (e.g. /mnt/foo → mnt-foo.mount)
     additionalMountUnit = mp: "${utils.escapeSystemdPath mp}.mount";
@@ -117,10 +122,7 @@
           ${cfg.poolName} = {
             type = "zpool";
             mountpoint = null;
-            rootFsOptions = {
-              compression = "zstd";
-              "com.sun:auto-snapshot" = "false";
-            };
+            rootFsOptions = poolRootFsOptions;
             datasets = {
               root = {
                 type = "zfs_fs";
@@ -142,10 +144,7 @@
           value = {
             type = "zpool";
             mountpoint = null;
-            rootFsOptions = {
-              compression = "zstd";
-              "com.sun:auto-snapshot" = "false";
-            };
+            rootFsOptions = poolRootFsOptions;
             datasets = {
               data = {
                 type = "zfs_fs";
@@ -256,13 +255,11 @@
     systemd.services.neo-additional-disks-zfs-prep = lib.mkIf (zfsOn && cfg.additionalDisks != {}) {
       description = "Neo: canmount=noauto on additional ZFS data datasets";
       wantedBy = ["zfs-mount.service" "local-fs.target" "multi-user.target"];
-      after =
-        ["zfs-import.target"]
-        ++ map (mp: "zfs-import-${additionalPoolName mp}.service") additionalMountpoints;
+      after = ["zfs-import.target"] ++ additionalImports;
       before =
         ["zfs-mount.service" "local-fs.target"]
         ++ map additionalMountUnit additionalMountpoints;
-      wants = map (mp: "zfs-import-${additionalPoolName mp}.service") additionalMountpoints;
+      wants = additionalImports;
       unitConfig.DefaultDependencies = "no";
       serviceConfig = {
         Type = "oneshot";

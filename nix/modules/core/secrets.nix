@@ -168,15 +168,14 @@
 
     keep = lib.concatStringsSep " " (map lib.escapeShellArg (lib.attrNames templates));
 
+    envLeaks = kind: set:
+      lib.concatLists (lib.mapAttrsToList (n: v:
+        lib.mapAttrsToList (k: _: "${kind}${n}: environment.${k}")
+        (lib.filterAttrs (_: hasPlaceholder) (v.environment or {})))
+      set);
     leaks =
-      lib.concatLists (lib.mapAttrsToList (c: v:
-        lib.mapAttrsToList (k: _: "container ${c}: environment.${k}")
-        (lib.filterAttrs (_: val: hasPlaceholder val) (v.environment or {})))
-      config.virtualisation.oci-containers.containers)
-      ++ lib.concatLists (lib.mapAttrsToList (s: v:
-        lib.mapAttrsToList (k: _: "systemd.services.${s}: environment.${k}")
-        (lib.filterAttrs (_: val: hasPlaceholder val) (v.environment or {})))
-      config.systemd.services)
+      envLeaks "container " config.virtualisation.oci-containers.containers
+      ++ envLeaks "systemd.services." config.systemd.services
       ++ lib.mapAttrsToList (n: _: "environment.etc.${n}")
       (lib.filterAttrs (_: e: hasPlaceholder (e.text or null)) config.environment.etc);
   in {
@@ -272,8 +271,6 @@
               assertion = leaks == [];
               message = "neo secrets: a secret placeholder would be used literally in ${lib.concatStringsSep ", " leaks}. Pass the secret through neo.core.secrets.containerEnv or neo.core.secrets.templates.";
             }
-          ]
-          ++ [
             {
               assertion = cfg.backend != "sops" || cfg.sopsFile != null;
               message = "neo.core.secrets: backend sops needs sopsFile (secrets.sops.yaml)";

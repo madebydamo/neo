@@ -96,11 +96,7 @@
         "systemd-journal"
       ];
       openssh.authorizedKeys.keys = config.neo.core.ssh.authorizedKeys;
-      # Same hash as homeserver. Empty hashedLinuxPassword locks password login (`!`).
-      hashedPassword =
-        if cfg.hashedLinuxPassword == ""
-        then "!"
-        else cfg.hashedLinuxPassword;
+      inherit (config.users.users.homeserver) hashedPassword;
     };
 
     time.timeZone = config.neo.core.timeZone;

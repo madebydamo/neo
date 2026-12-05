@@ -37,6 +37,8 @@
 # `docker run` return 143, and systemd records the stop as failure. 143 is
 # SIGTERM, so it counts as a clean stop. Other crashes still restart.
 {lib, ...}: let
+  # Plain nixpkgs lib in the check below, so not lib.neo.
+  inherit ((import ../../lib/dns.nix {inherit lib;}).libExtensions.dns.neo) netbirdDnsActive;
   # Polled by neo-host-dns.service. Tests set the NEO_* variables.
   waitBody = ''
     set -euo pipefail
@@ -84,9 +86,7 @@
     ts = config.neo.services.tailscale;
     # accept-dns is what installs the host nameservers (MagicDNS).
     waitForTailscale = ts.enabled && ts.acceptDns;
-    netbirdDns =
-      (config.neo.services.netbird.enabled or false)
-      && (config.neo.services.netbird.acceptDns or false);
+    netbirdDns = netbirdDnsActive config;
     rawNetbirdResolver = config.services.netbird.clients.default.dns-resolver.address or null;
     netbirdResolver =
       if rawNetbirdResolver != null && rawNetbirdResolver != ""
@@ -96,6 +96,10 @@
     waitForNetbird =
       netbirdDns
       && !(config.neo.services.netbird-server.enabled or false);
+    waitFor =
+      ["network-online.target"]
+      ++ lib.optional waitForTailscale "tailscale-up.service"
+      ++ lib.optional waitForNetbird "netbird.service";
     key =
       if waitForTailscale
       then "/run/resolvconf/keys/tailscale"
@@ -124,14 +128,8 @@
         neo-host-dns = {
           description = "Wait until host DNS is installed for containers";
           wantedBy = ["multi-user.target"];
-          after =
-            ["network-online.target"]
-            ++ lib.optional waitForTailscale "tailscale-up.service"
-            ++ lib.optional waitForNetbird "netbird.service";
-          wants =
-            ["network-online.target"]
-            ++ lib.optional waitForTailscale "tailscale-up.service"
-            ++ lib.optional waitForNetbird "netbird.service";
+          after = waitFor;
+          wants = waitFor;
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;

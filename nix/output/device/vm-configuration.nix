@@ -108,9 +108,6 @@
     # and keep PermitRootLogin = no. prohibit-password is public-key only.
     services.openssh.settings.PermitRootLogin = lib.mkForce "prohibit-password";
 
-    users.allowNoPasswordLogin = true;
-    users.mutableUsers = false;
-    # boot.loader.grub.device = "/dev/vda";
     fileSystems."/".device = lib.mkDefault "/dev/vda1";
     fileSystems."/".fsType = lib.mkDefault "ext4";
     # Host checkouts for git+file plugins. wantedBy (not required) so a VM
@@ -145,11 +142,7 @@
       wants = ["nix-store-repair-missing.service"];
       after = ["nix-store-repair-missing.service"];
     };
-    virtualisation = {
-      diskSize = diskSizeMB;
-      docker.enable = true;
-      oci-containers.backend = "docker";
-    };
+    virtualisation.diskSize = diskSizeMB;
 
     # Disko's vmWithDisko runner (lib/interactive-vm.nix) is a test helper:
     # it formats a qcow2 overlay under mktemp and deletes it when QEMU exits,

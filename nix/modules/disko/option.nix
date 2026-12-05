@@ -7,11 +7,7 @@
 # Additional disks get one filesystem each of the same kind (ZFS: an
 # independent pool, snapshots disabled).
 {...}: {
-  flake.modules.nixos.disko-options = {
-    config,
-    lib,
-    ...
-  }:
+  flake.modules.nixos.disko-options = {lib, ...}:
     with lib;
     with {inherit (lib.neo) mkOption mkEnableOption;}; {
       options.neo.disko = mkOption {

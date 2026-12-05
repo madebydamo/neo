@@ -121,22 +121,11 @@ in {
         domain ? null,
         service ? null,
       }: let
-        subdomain =
-          if cfg == null
-          then null
-          else (cfg.subdomain or null);
-        units =
-          if cfg == null
-          then []
-          else (cfg.systemdUnits or []);
-        containers =
-          if cfg == null
-          then []
-          else lib.attrNames (cfg.containers or {});
-        appdata =
-          if cfg == null
-          then null
-          else (cfg.appdata or null);
+        # `or` also covers cfg == null.
+        subdomain = cfg.subdomain or null;
+        units = cfg.systemdUnits or [];
+        containers = lib.attrNames (cfg.containers or {});
+        appdata = cfg.appdata or null;
         meta = cfg.meta or {};
         metaDesc = meta.description or "";
         metaCategory = meta.category or null;

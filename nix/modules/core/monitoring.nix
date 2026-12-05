@@ -302,26 +302,24 @@
       render = service: id: d: let
         uid = uidFor service id;
         tags = ["neo" "app" service];
-        base =
-          if d.json != null
-          then let
-            m = builtins.fromJSON (builtins.readFile d.json);
-          in
-            m
-            // {
-              inherit uid tags;
-              inherit (d) title;
-              id = null;
-              templating.list = [(hostVar service)] ++ filter (v: (v.name or "") != "host") (m.templating.list or []);
-            }
-          else
-            lib.neo.grafana.dashboard {
-              inherit uid tags;
-              inherit (d) title description panels time;
-              variables = [(hostVar service)] ++ d.variables;
-            };
       in
-        base;
+        if d.json != null
+        then let
+          m = builtins.fromJSON (builtins.readFile d.json);
+        in
+          m
+          // {
+            inherit uid tags;
+            inherit (d) title;
+            id = null;
+            templating.list = [(hostVar service)] ++ filter (v: (v.name or "") != "host") (m.templating.list or []);
+          }
+        else
+          lib.neo.grafana.dashboard {
+            inherit uid tags;
+            inherit (d) title description panels time;
+            variables = [(hostVar service)] ++ d.variables;
+          };
     in {
       options.neo.monitoring = {
         apps = mkOption {
