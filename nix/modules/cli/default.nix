@@ -11,23 +11,7 @@
   inputs,
   ...
 }: let
-  # `keepFile rel base` decides files. `keepDir rel` decides child directories
-  # (the root itself is always kept). Rejecting a directory skips everything under it.
-  slice = name: root: keepDir: keepFile:
-    lib.cleanSourceWith {
-      inherit name;
-      src = root;
-      filter = path: type: let
-        rootStr = toString root;
-        rel = lib.removePrefix "${rootStr}/" (toString path);
-        base = baseNameOf path;
-      in
-        if toString path == rootStr
-        then true
-        else if type == "directory"
-        then keepDir rel
-        else keepFile rel base;
-    };
+  slice = import ./_slice.nix {inherit lib;};
 
   cliRoot = self + "/cli";
 
@@ -104,42 +88,38 @@
       common
       // {
         cargoArtifacts = deps;
-        meta = {
-          description = "Neo CLI - Rust implementation for homeserver bootstrap";
-          mainProgram = "neo";
-        };
+        inherit meta;
       }
     );
 
+  meta = {
+    description = "Neo CLI - Rust implementation for homeserver bootstrap";
+    mainProgram = "neo";
+  };
+
   packageWrapper = pkgs: cfg: neoWebCss: let
-    neoCli = cfg."neo-cli" or {};
-    localCfg = neoCli.local or {};
-    serverCfg = neoCli.server or {};
-    defaultServerPath = "${cfg.core.volumes.appdata or "/var/neo/DATA/AppData"}/configuration";
+    neoCli = cfg."neo-cli";
+    inherit (neoCli) local server;
     defaults = pkgs.writeText "default-settings.toml" ''
       [neo-cli]
-      neoInput = "${neoCli.neoInput or "github:madebydamo/neo"}"
-      template = "${neoCli.template or "github:madebydamo/neo#homeserver"}"
-      repoUrl = "${neoCli.repoUrl or ""}"
-      defaultBranch = "${neoCli.defaultBranch or "master"}"
-      rebuildBranchFormat = "${neoCli.rebuildBranchFormat or "%Y%m%d-%H%M%S"}"
+      neoInput = "${neoCli.neoInput}"
+      template = "${neoCli.template}"
+      repoUrl = "${neoCli.repoUrl}"
+      defaultBranch = "${neoCli.defaultBranch}"
+      rebuildBranchFormat = "${neoCli.rebuildBranchFormat}"
       [neo-cli.local]
-      configPath = "${localCfg.configPath or "./build"}"
-      neoInput = "${localCfg.neoInput or "github:madebydamo/neo"}"
-      template = "${localCfg.template or ""}"
+      configPath = "${local.configPath}"
+      neoInput = "${local.neoInput}"
+      template = "${local.template}"
       [neo-cli.server]
-      configPath = "${serverCfg.configPath or defaultServerPath}"
-      neoInput = "${serverCfg.neoInput or "github:madebydamo/neo"}"
-      template = "${serverCfg.template or ""}"
+      configPath = "${server.configPath}"
+      neoInput = "${server.neoInput}"
+      template = "${server.template}"
       [core.git]
-      userName = ${builtins.toJSON (cfg.core.git.userName or "Neo")}
-      userEmail = ${builtins.toJSON (cfg.core.git.userEmail or "neo@local")}
+      userName = ${builtins.toJSON cfg.core.git.userName}
+      userEmail = ${builtins.toJSON cfg.core.git.userEmail}
       [disko]
-      enabled = ${
-        if cfg.disko.enabled or false
-        then "true"
-        else "false"
-      }
+      enabled = ${lib.boolToString cfg.disko.enabled}
     '';
     staticDir = pkgs.runCommand "neo-static" {} ''
       mkdir -p $out
@@ -157,10 +137,7 @@
     pkgs.runCommand "neo-0.1.0" {
       nativeBuildInputs = [pkgs.makeWrapper pkgs.installShellFiles];
       passthru = {inherit unwrapped cargoSrc;};
-      meta = {
-        description = "Neo CLI - Rust implementation for homeserver bootstrap";
-        mainProgram = "neo";
-      };
+      inherit meta;
     } ''
       mkdir -p $out/bin
       makeWrapper ${unwrapped}/bin/neo $out/bin/neo \

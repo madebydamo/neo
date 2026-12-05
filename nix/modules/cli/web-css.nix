@@ -8,21 +8,7 @@
   ...
 }: {
   perSystem = {pkgs, ...}: let
-    slice = name: root: keepDir: keepFile:
-      lib.cleanSourceWith {
-        inherit name;
-        src = root;
-        filter = path: type: let
-          rootStr = toString root;
-          rel = lib.removePrefix "${rootStr}/" (toString path);
-          base = baseNameOf path;
-        in
-          if toString path == rootStr
-          then true
-          else if type == "directory"
-          then keepDir rel
-          else keepFile rel base;
-      };
+    slice = import ./_slice.nix {inherit lib;};
 
     cliRoot = self + "/cli";
     npmSrc = slice "neo-web-css-npm-src" (cliRoot + "/web-css") (_rel: false) (
