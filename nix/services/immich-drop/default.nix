@@ -12,10 +12,9 @@
       config = mkIf cfg.enabled {
         assertions = lib.neo.requireSecrets "immich-drop" cfg ["sessionSecret"];
 
-        neo.core.secrets.containerEnv.immich-drop = mkIf (cfg.sessionSecret != null) (
+        neo.core.secrets.containerEnv.immich-drop =
           {SESSION_SECRET = cfg.sessionSecret;}
-          // optionalAttrs (cfg.apiKey != null) {IMMICH_API_KEY = cfg.apiKey;}
-        );
+          // optionalAttrs (cfg.apiKey != null) {IMMICH_API_KEY = cfg.apiKey;};
 
         neo.core.containerDirs.immich-drop = [
           cfg.appdata
@@ -35,13 +34,13 @@
             volumes = [
               "${cfg.appdata}:/data"
             ];
-            extraOptions = [
-              "--health-cmd=python - <<'PY'\nimport os,urllib.request,sys; url=f\"http://127.0.0.1:{os.getenv('PORT','8080')}/\";\ntry: urllib.request.urlopen(url, timeout=3); sys.exit(0)\nexcept Exception: sys.exit(1)\nPY"
-              "--health-interval=30s"
-              "--health-timeout=5s"
-              "--health-retries=3"
-              "--health-start-period=10s"
-            ];
+            extraOptions = lib.neo.dockerHealthOptions {
+              cmd = "python - <<'PY'\nimport os,urllib.request,sys; url=f\"http://127.0.0.1:{os.getenv('PORT','8080')}/\";\ntry: urllib.request.urlopen(url, timeout=3); sys.exit(0)\nexcept Exception: sys.exit(1)\nPY";
+              interval = "30s";
+              timeout = "5s";
+              retries = 3;
+              startPeriod = "10s";
+            };
           };
         };
       };

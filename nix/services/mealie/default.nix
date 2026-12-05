@@ -10,14 +10,14 @@
     with lib; let
       cfg = config.neo.services.mealie;
       appdata = cfg.appdata;
-      publicHost = lib.defaultTo "" (lib.neo.publicHost config cfg);
+      publicUrl = lib.neo.publicUrl config cfg;
     in {
       config = mkIf cfg.enabled {
         # Uptime check: a path the app answers itself without a login (auth.publicPaths).
         neo.monitoring.apps.mealie.uptimePath = "/api/app/about";
         assertions = [
           {
-            assertion = publicHost != "";
+            assertion = publicUrl != null;
             message = "neo.services.mealie: subdomain and services.swag.domain must be set when enabled.";
           }
         ];
@@ -30,7 +30,7 @@
           environment =
             lib.neo.linuxserverEnv config
             // {
-              BASE_URL = "https://${publicHost}";
+              BASE_URL = publicUrl;
               ALLOW_SIGNUP = boolToString cfg.allowSignup;
               API_PORT = toString cfg.port;
             };

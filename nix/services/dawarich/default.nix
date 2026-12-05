@@ -17,14 +17,12 @@
       applicationHosts = concatStringsSep "," (unique (
         ["localhost" "127.0.0.1" "::1" publicHost] ++ cfg.customDomains
       ));
-      dbPassword =
-        if lib.neo.isSet cfg.dbPassword
-        then cfg.dbPassword
-        else "";
-      secretKeyBase =
-        if lib.neo.isSet cfg.secretKeyBase
-        then cfg.secretKeyBase
-        else "";
+      inherit (cfg) dbPassword;
+      appVolumes = [
+        "${appdata}/public:/var/app/public"
+        "${appdata}/watched:/var/app/tmp/imports/watched"
+        "${appdata}/storage:/var/app/storage"
+      ];
       # Shared by the web process and the worker. Sidekiq adds its own concurrency.
       commonEnv = {
         RAILS_ENV = "production";
@@ -44,7 +42,7 @@
       };
       # Secret part of commonEnv: rendered env file per container (neo.core.secrets).
       commonSecretEnv = {
-        SECRET_KEY_BASE = secretKeyBase;
+        SECRET_KEY_BASE = cfg.secretKeyBase;
         DATABASE_PASSWORD = dbPassword;
       };
     in {
@@ -126,7 +124,7 @@
               image = cfg.containers.dawarich;
               # Image ENTRYPOINT is `bundle exec`. The web script migrates, seeds, then execs the command.
               entrypoint = "web-entrypoint.sh";
-              cmd = ["bin/rails" "server" "-p" "3000" "-b" "::"];
+              cmd = ["bin/rails" "server" "-p" (toString cfg.port) "-b" "::"];
               dependsOn = ["dawarich-db" "dawarich-redis"];
               environment =
                 commonEnv
@@ -134,20 +132,16 @@
                   # One Puma worker. Upstream's household default.
                   WEB_CONCURRENCY = "1";
                 };
-              volumes = [
-                "${appdata}/public:/var/app/public"
-                "${appdata}/watched:/var/app/tmp/imports/watched"
-                "${appdata}/storage:/var/app/storage"
-              ];
-              extraOptions = [
+              volumes = appVolumes;
+              extraOptions = lib.neo.dockerHealthOptions {
                 # APPLICATION_PROTOCOL=https turns on force_ssl, so plain HTTP is a 301.
                 # The header is what SWAG sends. Without it wget follows https://127.0.0.1 and fails.
-                "--health-cmd=wget -qO - --header=X-Forwarded-Proto:https http://127.0.0.1:3000/api/v1/health"
-                "--health-interval=10s"
-                "--health-timeout=10s"
-                "--health-retries=30"
-                "--health-start-period=60s"
-              ];
+                cmd = "wget -qO - --header=X-Forwarded-Proto:https http://127.0.0.1:${toString cfg.port}/api/v1/health";
+                interval = "10s";
+                timeout = "10s";
+                retries = 30;
+                startPeriod = "60s";
+              };
             };
 
             dawarich-sidekiq = {
@@ -160,11 +154,7 @@
                 // {
                   BACKGROUND_PROCESSING_CONCURRENCY = "3";
                 };
-              volumes = [
-                "${appdata}/public:/var/app/public"
-                "${appdata}/watched:/var/app/tmp/imports/watched"
-                "${appdata}/storage:/var/app/storage"
-              ];
+              volumes = appVolumes;
             };
           };
         }

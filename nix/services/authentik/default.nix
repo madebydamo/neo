@@ -19,6 +19,14 @@
       dbPassword = cfg.dbPassword;
       # Image default user is authentik (1000). Use the neo uid/gid so appdata ownership matches.
       runAs = "--user=${toString config.neo.core.uid}:${toString config.neo.core.gid}";
+      # Folders under appdata, mounted at /<name>; the worker also gets certs.
+      serverDirs = ["data" "templates"];
+      workerDirs = serverDirs ++ ["certs"];
+      mounts = map (d: "${appdata}/${d}:/${d}");
+      extraOptions = [
+        runAs
+        "--shm-size=512m"
+      ];
       # Shared by server and worker. Bootstrap values are only read on an empty database.
       commonEnv =
         {
@@ -89,15 +97,8 @@
               }
             ];
 
-          neo.core.containerDirs.authentik = [
-            "${appdata}/data"
-            "${appdata}/templates"
-          ];
-          neo.core.containerDirs.authentik-worker = [
-            "${appdata}/data"
-            "${appdata}/templates"
-            "${appdata}/certs"
-          ];
+          neo.core.containerDirs.authentik = map (d: "${appdata}/${d}") serverDirs;
+          neo.core.containerDirs.authentik-worker = map (d: "${appdata}/${d}") workerDirs;
 
           neo.core.secrets.containerEnv = {
             authentik = commonSecretEnv;
@@ -110,14 +111,8 @@
               cmd = ["server"];
               dependsOn = ["authentik-db"];
               environment = commonEnv;
-              volumes = [
-                "${appdata}/data:/data"
-                "${appdata}/templates:/templates"
-              ];
-              extraOptions = [
-                runAs
-                "--shm-size=512m"
-              ];
+              volumes = mounts serverDirs;
+              inherit extraOptions;
             };
 
             authentik-worker = {
@@ -125,15 +120,8 @@
               cmd = ["worker"];
               dependsOn = ["authentik-db"];
               environment = commonEnv;
-              volumes = [
-                "${appdata}/data:/data"
-                "${appdata}/templates:/templates"
-                "${appdata}/certs:/certs"
-              ];
-              extraOptions = [
-                runAs
-                "--shm-size=512m"
-              ];
+              volumes = mounts workerDirs;
+              inherit extraOptions;
             };
           };
         }
