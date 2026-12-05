@@ -255,9 +255,7 @@ impl ResourceSampler {
             }
         }
         if st.prev.is_none() {
-            // Cold start: a throwaway read now means the read below already
-            // has something to diff against.
-            let _ = read_raw();
+            compute(&mut st);
             tokio::time::sleep(WARMUP_DELAY).await;
         }
         let snap = compute(&mut st);
