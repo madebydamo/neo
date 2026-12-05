@@ -189,7 +189,9 @@ fn open_stores(args: &RestoreArgs, admin_key: Option<&Path>) -> Result<Stores> {
         !args.yes,
     )?;
     if let Some(f) = &args.store_routes {
-        stores.routes.extend(store_ssh::read_routes(f)?);
+        stores
+            .routes
+            .extend(crate::utils::fsutil::read_json::<Vec<store_ssh::StoreRoute>>(f)?);
     }
     Ok(stores)
 }

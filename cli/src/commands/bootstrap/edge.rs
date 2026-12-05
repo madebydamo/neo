@@ -211,16 +211,6 @@ fn through_wrapper(bin: &str) -> String {
     )
 }
 
-/// A random tunnel password (48 hex characters).
-pub fn random_token() -> Result<String> {
-    use std::io::Read;
-    let mut buf = [0u8; 24];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut buf))
-        .context("read /dev/urandom")?;
-    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -237,13 +227,5 @@ mod tests {
             classify(&e, "other", "new.example.com"),
             Existing::Other("x.example.com".into())
         );
-    }
-
-    #[test]
-    fn tokens_are_random_hex() {
-        let a = random_token().unwrap();
-        assert_eq!(a.len(), 48);
-        assert!(a.bytes().all(|b| b.is_ascii_hexdigit()));
-        assert_ne!(a, random_token().unwrap());
     }
 }

@@ -13,7 +13,6 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 pub mod list;
@@ -84,7 +83,7 @@ impl StoreConfig {
     }
 
     pub fn from_file(path: &Path) -> Result<Self> {
-        let text = fs::read_to_string(path)
+        let text = std::fs::read_to_string(path)
             .with_context(|| format!("read {} (is the backup store on?)", path.display()))?;
         serde_json::from_str(&text).with_context(|| format!("parse {}", path.display()))
     }
@@ -216,9 +215,7 @@ pub struct Report {
 
 impl Report {
     pub fn load() -> Result<Self> {
-        let text =
-            fs::read_to_string(REPORT_FILE).with_context(|| format!("read {REPORT_FILE}"))?;
-        serde_json::from_str(&text).with_context(|| format!("parse {REPORT_FILE}"))
+        crate::utils::fsutil::read_json(Path::new(REPORT_FILE))
     }
 
     pub fn client(&self, name: &str) -> Option<&ClientReport> {

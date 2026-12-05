@@ -392,7 +392,7 @@ pub fn bootstrap(
         let name = p.text("Tunnel name on the edge", Some(&default_name), check_name)?;
         let token = match string(&doc, &["services", "rathole", "token"]) {
             Some(t) => t,
-            None => edge::random_token()?,
+            None => crate::utils::fsutil::random_hex(24)?,
         };
         // The SSH name can be private (ssh_config alias, NetBird): the tunnel
         // needs the edge's public address.

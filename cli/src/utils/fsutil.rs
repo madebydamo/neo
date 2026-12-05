@@ -79,6 +79,31 @@ pub fn write_atomic(path: &Path, content: &[u8], mode: Option<u32>) -> Result<()
     Ok(())
 }
 
+pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+    serde_json::from_str(&text).with_context(|| format!("parse {}", path.display()))
+}
+
+/// `T::default()` when the file is missing or blank.
+pub fn read_json_or_default<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T> {
+    match fs::read_to_string(path) {
+        Ok(t) if t.trim().is_empty() => Ok(T::default()),
+        Ok(t) => serde_json::from_str(&t).with_context(|| format!("parse {}", path.display())),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(e).with_context(|| format!("read {}", path.display())),
+    }
+}
+
+/// `bytes` random bytes from /dev/urandom as lowercase hex.
+pub fn random_hex(bytes: usize) -> Result<String> {
+    use std::io::Read;
+    let mut buf = vec![0u8; bytes];
+    fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut buf))
+        .context("read /dev/urandom")?;
+    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 /// A new folder only its owner can enter, removed when dropped (also on `?`).
 pub struct TempDir(PathBuf);
 
@@ -161,6 +186,14 @@ mod tests {
     fn write_atomic_fails_without_the_folder() {
         let dir = TempDir::new("neo-fsutil-test").unwrap();
         assert!(write_atomic(&dir.join("missing/f"), b"x", None).is_err());
+    }
+
+    #[test]
+    fn random_hex_is_random_hex() {
+        let a = random_hex(24).unwrap();
+        assert_eq!(a.len(), 48);
+        assert!(a.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_ne!(a, random_hex(24).unwrap());
     }
 
     #[test]

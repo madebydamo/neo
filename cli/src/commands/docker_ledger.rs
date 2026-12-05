@@ -19,6 +19,7 @@ use crate::utils::docker_ledger::{
     self as ledger, keep_set, parse_age, reconcile, select, valid_id, KeepKind, Ledger, LocalImage,
     PlanImage, State, Target, LEDGER_PATH,
 };
+use crate::utils::fsutil::read_json;
 use crate::utils::text;
 use crate::utils::time::{now_epoch, parse_time};
 
@@ -92,7 +93,7 @@ pub fn docker_ledger(action: DockerLedgerAction) -> Result<()> {
         DockerLedgerAction::Reconcile { common, older_than } => {
             let older_than = older_than.as_deref().map(parse_age).transpose()?;
             let _lock = lock_ledger(&common.ledger)?;
-            let plan = read_plan(&common.plan)?;
+            let plan: Vec<PlanImage> = read_json(&common.plan)?;
             let mut l = ledger::load(&common.ledger)?;
             let now = now_epoch();
             reconcile(&mut l, &plan, &gather_state(&plan)?, now);
@@ -184,16 +185,6 @@ fn lock_ledger(path: &Path) -> Result<File> {
         );
     }
     Ok(f)
-}
-
-fn read_plan(path: &Path) -> Result<Vec<PlanImage>> {
-    let s = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
-    serde_json::from_str(&s).with_context(|| format!("parse {}", path.display()))
-}
-
-fn read_refs(path: &Path) -> Result<Vec<String>> {
-    let s = std::fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
-    serde_json::from_str(&s).with_context(|| format!("parse {}", path.display()))
 }
 
 fn docker(args: &[&str]) -> std::io::Result<std::process::Output> {
@@ -394,7 +385,7 @@ fn sync_history_tags(keeps: &[ledger::Keep], all: bool, dry_run: bool) -> usize 
 
 fn gc(common: &Common, older_than: i64, keep_refs: Option<&Path>, dry_run: bool) -> Result<()> {
     let _lock = lock_ledger(&common.ledger)?;
-    let plan = read_plan(&common.plan)?;
+    let plan: Vec<PlanImage> = read_json(&common.plan)?;
     let mut l = ledger::load(&common.ledger)?;
     let now = now_epoch();
     let state = gather_state(&plan)?;
@@ -409,7 +400,7 @@ fn gc(common: &Common, older_than: i64, keep_refs: Option<&Path>, dry_run: bool)
     keep.extend(state.refs.values().map(|li| li.id.clone()));
     keep.extend(container_image_ids().context("list containers; nothing removed")?);
     if let Some(p) = keep_refs {
-        for r in read_refs(p)? {
+        for r in read_json::<Vec<String>>(p)? {
             if let Some(li) = inspect_ref(&r) {
                 keep.insert(li.id);
             }

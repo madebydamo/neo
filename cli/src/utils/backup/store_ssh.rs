@@ -210,12 +210,6 @@ pub fn apply_routes(
     Ok(out)
 }
 
-/// Read the routes `neo restore --host` wrote for the new machine.
-pub fn read_routes(path: &Path) -> Result<Vec<StoreRoute>> {
-    let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
-    serde_json::from_str(&text).with_context(|| format!("parse {}", path.display()))
-}
-
 /// `ssh <login> neo backup-store list --json`, with the errors explained.
 pub fn fetch(login: &str) -> Result<StoreListing> {
     println!("Asking {login} for its backup store …");

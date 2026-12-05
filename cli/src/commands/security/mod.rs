@@ -324,12 +324,7 @@ pub fn load_report(dir: &Path) -> Result<Report> {
 }
 
 fn load_verdicts(dir: &Path) -> Result<Verdicts> {
-    let p = dir.join("verdicts.json");
-    match std::fs::read_to_string(&p) {
-        Ok(t) => serde_json::from_str(&t).with_context(|| format!("parse {}", p.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Verdicts::new()),
-        Err(e) => Err(e).with_context(|| format!("read {}", p.display())),
-    }
+    crate::utils::fsutil::read_json_or_default(&dir.join("verdicts.json"))
 }
 
 /// Write via a temp file and rename, so the page never reads half a report.

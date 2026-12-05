@@ -8,7 +8,6 @@
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
 use std::path::Path;
 
 use super::time::{format_time, parse_time};
@@ -413,33 +412,17 @@ pub fn parse_age(s: &str) -> Result<i64> {
 
 /// The ledger at `path`; empty when the file does not exist.
 pub fn load(path: &Path) -> Result<Ledger> {
-    match std::fs::read_to_string(path) {
-        Ok(s) if s.trim().is_empty() => Ok(Ledger::default()),
-        Ok(s) => serde_json::from_str(&s).with_context(|| format!("parse {}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Ledger::default()),
-        Err(e) => Err(e).with_context(|| format!("read {}", path.display())),
-    }
+    super::fsutil::read_json_or_default(path)
 }
 
 /// Write atomically (temp file + rename), world-readable: the web UI reads it.
 pub fn save(path: &Path, ledger: &Ledger) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = path.parent().unwrap_or(Path::new("."));
-    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "ledger.json".into());
-    let tmp = dir.join(format!(".{name}.tmp-{}", std::process::id()));
-    let mut f = std::fs::File::create(&tmp).with_context(|| format!("create {}", tmp.display()))?;
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    }
     let mut body = serde_json::to_vec_pretty(ledger)?;
     body.push(b'\n');
-    f.write_all(&body)?;
-    f.sync_all()?;
-    f.set_permissions(std::fs::Permissions::from_mode(0o644))?;
-    drop(f);
-    std::fs::rename(&tmp, path).with_context(|| format!("rename to {}", path.display()))?;
-    Ok(())
+    super::fsutil::write_atomic(path, &body, Some(0o644))
 }
 
 #[cfg(test)]
