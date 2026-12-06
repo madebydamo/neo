@@ -203,7 +203,7 @@
     parseCapturedBlocks (
       id: body: {
         name = id;
-        flow = firstCapture ''"flow"[[:space:]]*:[[:space:]]*"(pkce|device_code|external)"'' body;
+        flow = firstCapture ''"flow"[[:space:]]*:[[:space:]]*"(device_code|external)"'' body;
         displayName = firstCapture ''"name"[[:space:]]*:[[:space:]]*"([^"]+)"'' body;
       }
     ) (builtins.split ''"id"[[:space:]]*:[[:space:]]*"([a-z0-9][a-z0-9-]*)"'' region);
@@ -248,7 +248,7 @@
     # (anthropic) as flow=external. Those are not model.provider OAuth —
     # Claude subscription login is the synthetic claude-code row, which we
     # do not add as a provider. Only trust catalog flow for real OAuth.
-    if catalogFlow == "pkce" || catalogFlow == "device_code"
+    if catalogFlow == "device_code"
     then catalogFlow
     else if catalogFlow == "external" && fromAuth != null
     then catalogFlow
