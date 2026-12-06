@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::{ago, Report, StoreClient, StoreConfig, RECENT_CONNECTION_SECS, RESCUE_KEYS_DIR};
+use super::{Report, StoreClient, StoreConfig, RECENT_CONNECTION_SECS, RESCUE_KEYS_DIR};
 use crate::commands::restore::{self, RestoreArgs};
 use crate::utils::backup::config_repo::{commit_uncommitted, remote_url};
 use crate::utils::backup::restore::SNAPSHOT_PREFIX;
@@ -18,6 +18,7 @@ use crate::utils::fsutil::{write_atomic, write_private, TempDir};
 use crate::utils::locks::{LockManager, LockMode, LockSpec, OpInfo, Scope};
 use crate::utils::ops::{OpStatus, OperationKind, OperationLog};
 use crate::utils::profile::DEFAULT_CONFIG_REL;
+use crate::utils::text::ago;
 
 #[derive(clap::Args, Debug)]
 pub struct RescueArgs {

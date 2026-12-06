@@ -5,7 +5,8 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
 
-use super::{ago, report::key_info, size, ClientReport, Report, StoreConfig, REPORT_FILE};
+use super::{report::key_info, ClientReport, Report, StoreConfig, REPORT_FILE};
+use crate::utils::text::{ago, size};
 use crate::utils::time::{format_utc, now_epoch};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

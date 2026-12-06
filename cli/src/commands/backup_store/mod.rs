@@ -233,35 +233,6 @@ pub fn hostname() -> String {
         .unwrap_or_default()
 }
 
-pub fn ago(secs: i64) -> String {
-    let secs = secs.max(0);
-    let (n, unit) = if secs < 120 {
-        return "just now".into();
-    } else if secs < 7200 {
-        (secs / 60, "minute")
-    } else if secs < 2 * 86400 {
-        (secs / 3600, "hour")
-    } else {
-        (secs / 86400, "day")
-    };
-    format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
-}
-
-pub fn size(bytes: u64) -> String {
-    const UNITS: &[&str] = &["B", "kB", "MB", "GB", "TB", "PB"];
-    let mut v = bytes as f64;
-    let mut u = 0;
-    while v >= 1000.0 && u < UNITS.len() - 1 {
-        v /= 1000.0;
-        u += 1;
-    }
-    if u == 0 || v >= 100.0 {
-        format!("{:.0} {}", v, UNITS[u])
-    } else {
-        format!("{:.1} {}", v, UNITS[u])
-    }
-}
-
 pub fn run(action: BackupStoreAction) -> Result<()> {
     match action {
         BackupStoreAction::Report { out } => report::run(&out),
@@ -291,17 +262,6 @@ pub enum BackupStoreAction {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn people_read_ages_and_sizes() {
-        assert_eq!(ago(30), "just now");
-        assert_eq!(ago(300), "5 minutes ago");
-        assert_eq!(ago(5 * 3600), "5 hours ago");
-        assert_eq!(ago(3 * 86400), "3 days ago");
-        assert_eq!(size(512), "512 B");
-        assert_eq!(size(182_400_000_000), "182 GB");
-        assert_eq!(size(1_500_000), "1.5 MB");
-    }
 
     #[test]
     fn client_names() {

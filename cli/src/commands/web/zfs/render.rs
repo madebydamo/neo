@@ -1,6 +1,7 @@
 //! Snapshot list markup shared by the option pane and the versioning tab.
 use super::super::util::{escape_attr, escape_html};
-use super::{format_age, format_epoch_utc, human_bytes, snapshot_kind, Snapshot};
+use super::{format_epoch_utc, snapshot_kind, Snapshot};
+use crate::utils::text::{ago, size};
 
 const CHEVRON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5 shrink-0 text-base-content/50 transition-transform group-open:rotate-90" aria-hidden="true"><path fill-rule="evenodd" d="M7.2 14.8a.75.75 0 010-1.06L10.94 10 7.2 6.26a.75.75 0 111.06-1.06l4.27 4.27a.75.75 0 010 1.06L8.26 14.8a.75.75 0 01-1.06 0z" clip-rule="evenodd"/></svg>"#;
 
@@ -58,8 +59,8 @@ pub(super) fn snapshot_row(
         kind = escape_html(&kind),
         full = escape_attr(&s.full),
         when = escape_html(&format_epoch_utc(s.creation)),
-        age = format_age(now, s.creation),
-        used = human_bytes(s.used),
+        age = ago(now - s.creation),
+        used = size(s.used),
     )
 }
 

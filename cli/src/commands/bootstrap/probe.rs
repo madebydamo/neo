@@ -70,7 +70,7 @@ impl Disk {
             "{} ({}, {}{model})",
             self.path,
             self.name,
-            human_size(self.size)
+            crate::utils::text::size(self.size)
         )
     }
 }
@@ -220,15 +220,6 @@ pub fn is_public(ip: &IpAddr) -> bool {
             let link_local = (first & 0xffc0) == 0xfe80;
             !(v6.is_loopback() || v6.is_unspecified() || unique_local || link_local)
         }
-    }
-}
-
-pub fn human_size(bytes: u64) -> String {
-    let gb = bytes as f64 / 1e9;
-    if gb >= 1000.0 {
-        format!("{:.1} TB", gb / 1000.0)
-    } else {
-        format!("{gb:.0} GB")
     }
 }
 

@@ -380,35 +380,6 @@ fn format_epoch_utc(secs: i64) -> String {
     format!("{} UTC", format_utc(secs))
 }
 
-/// `5m ago`, `3h ago`, `2d ago`.
-fn format_age(now: i64, then: i64) -> String {
-    let d = (now - then).max(0);
-    if d < 60 {
-        "just now".to_string()
-    } else if d < 3600 {
-        format!("{}m ago", d / 60)
-    } else if d < 86_400 {
-        format!("{}h ago", d / 3600)
-    } else {
-        format!("{}d ago", d / 86_400)
-    }
-}
-
-fn human_bytes(b: u64) -> String {
-    const UNITS: &[&str] = &["B", "K", "M", "G", "T"];
-    let mut v = b as f64;
-    let mut i = 0;
-    while v >= 1024.0 && i + 1 < UNITS.len() {
-        v /= 1024.0;
-        i += 1;
-    }
-    if i == 0 {
-        format!("{b}B")
-    } else {
-        format!("{v:.1}{}", UNITS[i])
-    }
-}
-
 /// (label, daisyUI badge class).
 fn snapshot_kind(name: &str) -> (String, &'static str) {
     if let Some(rest) = name.strip_prefix("zfs-auto-snap_") {

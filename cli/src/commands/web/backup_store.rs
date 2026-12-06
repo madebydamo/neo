@@ -23,13 +23,14 @@ use super::ops::monitor::monitor_fragment;
 use super::trigger::neo_oneshot_command;
 use super::util::{alert_html, AlertKind};
 use crate::commands::backup_store::{
-    ago, client_name_ok, hostname, rescue, size, ClientReport, KeyInfo, Report, StoreConfig,
-    CURRENT_SECS, RECENT_CONNECTION_SECS, STALE_SECS,
+    client_name_ok, hostname, rescue, ClientReport, KeyInfo, Report, StoreConfig, CURRENT_SECS,
+    RECENT_CONNECTION_SECS, STALE_SECS,
 };
 use crate::utils::bins;
 use crate::utils::command::{env_or, get_timestamp, output_checked, shell_quote};
 use crate::utils::locks::OpInfo;
 use crate::utils::ops::{OperationKind, OperationLog};
+use crate::utils::text::{ago, size};
 use crate::utils::time::{format_date, format_utc, now_epoch};
 
 pub const SITE_HEADER: &str = "X-Neo-Site";
