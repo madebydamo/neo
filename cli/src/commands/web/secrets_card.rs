@@ -5,9 +5,7 @@ use toml_edit::DocumentMut;
 
 use crate::commands::web::settings::save::load_settings_doc;
 use crate::commands::web::types::AppConfig;
-use crate::utils::secrets_store::{
-    admin_keys, host_key, ignored_keys, normalize_ed25519, IDENTITY_FILE,
-};
+use crate::utils::secrets_store::{host_key, ignored_keys, normalize_ed25519, IDENTITY_FILE};
 use crate::utils::secrets_yaml::{Backend, PLAIN_FILE, SOPS_FILE};
 use crate::utils::settings::authorized_keys;
 
@@ -24,10 +22,9 @@ fn short_key(key: &str) -> String {
 }
 
 fn admin_display(doc: &DocumentMut) -> Vec<String> {
-    let admins = admin_keys(doc);
     authorized_keys(doc)
         .into_iter()
-        .filter(|k| normalize_ed25519(k).is_some_and(|n| admins.contains(&n)))
+        .filter(|k| normalize_ed25519(k).is_some())
         .map(short_key)
         .collect()
 }

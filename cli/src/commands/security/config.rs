@@ -1,6 +1,6 @@
 //! Settings for `neo security`, written as JSON by nix/services/security/default.nix.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -114,11 +114,7 @@ impl Config {
                     .then(|| ETC_CONFIG.to_string())
             });
         match path {
-            Some(path) => {
-                let text =
-                    std::fs::read_to_string(&path).with_context(|| format!("read {path}"))?;
-                serde_json::from_str(&text).with_context(|| format!("parse {path}"))
-            }
+            Some(path) => crate::utils::fsutil::read_json(Path::new(&path)),
             None => Ok(Self::default()),
         }
     }
