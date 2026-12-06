@@ -33,7 +33,7 @@ case "$NEO_APP_NAMES" in
   none) echo "netbird-check: no app name under $NEO_DOMAIN to check" ;;
   check)
     name=$NEO_CHECK_NAME
-    answer=$(dig +short +time=3 +tries=2 @"$NEO_RESOLVER" "$name" A | tail -n1)
+    answer=$(dig +short +time=3 +tries=2 @"$NEO_RESOLVER" "$name" A | tail -n1 || true)
     if [ "$answer" != "$addr" ]; then
       echo "netbird-check: $name resolves to ${answer:-nothing}, not to this server's NetBird address $addr." >&2
       echo "netbird-check: in the NetBird dashboard, DNS → Zones: add the zone $NEO_DOMAIN with records * and @ (A) → $addr." >&2
