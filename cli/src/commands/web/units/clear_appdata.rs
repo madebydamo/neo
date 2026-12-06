@@ -80,7 +80,7 @@ pub async fn trusted_appdata(
 }
 
 /// Defense in depth: the path comes from trusted evaluation. At least three normal
-/// components (which excludes /, /var/lib, /var/neo, …) and never the AppData volume itself.
+/// components (which excludes /, /var/lib, /var/neo, …), never the AppData volume or a parent of it.
 fn is_safe_appdata_path(path: &str, appdata_root: Option<&str>) -> bool {
     if path.is_empty() || path.contains('\0') || !path.starts_with('/') {
         return false;
@@ -95,7 +95,12 @@ fn is_safe_appdata_path(path: &str, appdata_root: Option<&str>) -> bool {
         .components()
         .filter(|c| matches!(c, Component::Normal(_)))
         .count();
-    depth >= 3 && appdata_root.is_none_or(|root| path != root)
+    let path = path.trim_end_matches('/');
+    depth >= 3
+        && appdata_root.is_none_or(|root| {
+            let root = root.trim_end_matches('/');
+            root != path && !root.starts_with(&format!("{path}/"))
+        })
 }
 
 async fn rm_rf_path(path: &str) -> Result<(), String> {
@@ -195,6 +200,10 @@ mod tests {
         assert!(!is_safe_appdata_path("/var/lib", Some(root)));
         assert!(!is_safe_appdata_path("/var/neo", Some(root)));
         assert!(is_safe_appdata_path("/var/lib/example", Some(root)));
+        assert!(!is_safe_appdata_path("/var/neo/DATA/AppData/", Some(root)));
+        assert!(!is_safe_appdata_path("/var/neo/DATA", Some(root)));
+        assert!(!is_safe_appdata_path(root, Some("/var/neo/DATA/AppData/")));
+        assert!(is_safe_appdata_path("/var/neo/DATA/AppDataX", Some(root)));
     }
 
     #[test]

@@ -61,7 +61,7 @@ pub fn bool_at(doc: &DocumentMut, path: &[&str]) -> Option<bool> {
 pub fn ensure_table<'a>(parent: &'a mut Table, key: &str) -> &'a mut Table {
     let item = parent.entry(key).or_insert(Item::None);
     if !item.is_table() {
-        *item = Item::Table(Table::new());
+        *item = Item::Table(std::mem::take(item).into_table().unwrap_or_default());
     }
     match item {
         Item::Table(t) => t,
@@ -175,6 +175,18 @@ mod tests {
         assert_eq!(doc["b"]["keep"].as_integer(), Some(2));
         ensure_table(doc.as_table_mut(), "c");
         assert!(doc["c"].is_table());
+    }
+
+    #[test]
+    fn ensure_table_keeps_inline_table_entries() {
+        let mut doc: DocumentMut = "[core]\nssh = { machineKeys = { a = \"k\" } }\n"
+            .parse()
+            .unwrap();
+        let ssh = ensure_table(ensure_table(doc.as_table_mut(), "core"), "ssh");
+        ensure_table(ssh, "machineKeys").insert("b", toml_edit::value("l"));
+        let doc: DocumentMut = doc.to_string().parse().unwrap();
+        assert_eq!(doc["core"]["ssh"]["machineKeys"]["a"].as_str(), Some("k"));
+        assert_eq!(doc["core"]["ssh"]["machineKeys"]["b"].as_str(), Some("l"));
     }
 
     #[test]

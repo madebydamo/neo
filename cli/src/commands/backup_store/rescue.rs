@@ -56,9 +56,7 @@ pub fn lock_spec(client: &str) -> LockSpec {
 }
 
 pub fn run(args: &RescueArgs) -> Result<()> {
-    if !super::client_name_ok(&args.client) {
-        bail!("{} is not a client name", args.client);
-    }
+    let _inputs = Inputs(args);
     let suffix = args
         .op
         .clone()
@@ -66,16 +64,17 @@ pub fn run(args: &RescueArgs) -> Result<()> {
     let op = OperationLog::new(OperationKind::Rescue, &suffix);
     let _tee = op.capture_stdio();
     let label = format!("Rescue of {}", args.client);
-    let lock = op
-        .step("start", || {
-            LockManager::system()
-                .try_acquire(
-                    &lock_spec(&args.client),
-                    &OpInfo::new("rescue", &label).with_op_id(op.id()),
-                )
-                .map_err(|e| anyhow::anyhow!("{e}"))
-        })
-        .inspect_err(|_| shred_inputs(args))?;
+    let lock = op.step("start", || {
+        if !super::client_name_ok(&args.client) {
+            bail!("{} is not a client name", args.client);
+        }
+        LockManager::system()
+            .try_acquire(
+                &lock_spec(&args.client),
+                &OpInfo::new("rescue", &label).with_op_id(op.id()),
+            )
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    })?;
     let result = rescue(args, &op);
     drop(lock);
     match &result {
@@ -87,16 +86,7 @@ pub fn run(args: &RescueArgs) -> Result<()> {
 }
 
 fn rescue(args: &RescueArgs, op: &OperationLog) -> Result<()> {
-    // Private: systemd's RuntimeDirectory (tmpfs, 0700), else a temp folder.
-    let tmp;
-    let work: PathBuf = match std::env::var("RUNTIME_DIRECTORY") {
-        Ok(d) if !d.is_empty() => PathBuf::from(d.split(':').next().unwrap_or(&d)),
-        _ => {
-            tmp = TempDir::new("neo-rescue")?;
-            tmp.path().to_path_buf()
-        }
-    };
-    fs::set_permissions(&work, fs::Permissions::from_mode(0o700))?;
+    let (_tmp, work) = op.step("prepare", work_dir)?;
     let keys = KeyFiles {
         admin: work.join("admin_key"),
         backup: work.join("backup_key"),
@@ -165,6 +155,20 @@ fn rescue(args: &RescueArgs, op: &OperationLog) -> Result<()> {
     Ok(())
 }
 
+/// Private: systemd's RuntimeDirectory (tmpfs, 0700), else a temp folder.
+fn work_dir() -> Result<(Option<TempDir>, PathBuf)> {
+    let (tmp, work) = match std::env::var("RUNTIME_DIRECTORY") {
+        Ok(d) if !d.is_empty() => (None, PathBuf::from(d.split(':').next().unwrap_or(&d))),
+        _ => {
+            let tmp = TempDir::new("neo-rescue")?;
+            let work = tmp.path().to_path_buf();
+            (Some(tmp), work)
+        }
+    };
+    fs::set_permissions(&work, fs::Permissions::from_mode(0o700))?;
+    Ok((tmp, work))
+}
+
 /// The originals of the admin key and passphrase are shredded at once, whatever happens next.
 fn take_key(args: &RescueArgs, work: &Path, admin: &Path) -> Result<()> {
     let copied = fs::read(&args.key_file)
@@ -225,6 +229,15 @@ fn shred_inputs(args: &RescueArgs) {
     shred(&args.key_file);
     if let Some(p) = &args.passphrase_file {
         shred(p);
+    }
+}
+
+/// Shreds the handed-over key and passphrase on every way out of `run`.
+struct Inputs<'a>(&'a RescueArgs);
+
+impl Drop for Inputs<'_> {
+    fn drop(&mut self) {
+        shred_inputs(self.0);
     }
 }
 
@@ -499,5 +512,17 @@ mod tests {
         shred(&f);
         assert!(!f.exists());
         shred(&f);
+    }
+
+    #[test]
+    fn inputs_are_shredded_when_run_stops_early() {
+        let t = TempDir::new("neo-rescue-test").unwrap();
+        let mut a = args(true);
+        a.key_file = t.join("key");
+        a.passphrase_file = Some(t.join("pass"));
+        fs::write(&a.key_file, "secret").unwrap();
+        fs::write(t.join("pass"), "pass").unwrap();
+        drop(Inputs(&a));
+        assert!(!a.key_file.exists() && !t.join("pass").exists());
     }
 }
