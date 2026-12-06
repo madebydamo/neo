@@ -7,7 +7,7 @@ use super::registry::{
 };
 use super::repl::NixEvaluator;
 use super::sections::{build_sections, humanize_path, label_options};
-use crate::commands::web::guides::GuidesExtract;
+use crate::commands::web::guides::{core_url, service_url, GuidesExtract};
 use crate::commands::web::navigator;
 use crate::commands::web::plugins::{attach_service_plugin_badges, plugin_badges, plugin_filters};
 use crate::commands::web::routes::access::AccessReport;
@@ -67,9 +67,9 @@ fn save_endpoint(name: &str, is_core: bool) -> String {
 
 fn pane_url(name: &str, is_core: bool) -> String {
     if is_core {
-        format!("/configuration/core/{name}")
+        core_url(name)
     } else {
-        crate::commands::web::guides::service_url(name)
+        service_url(name)
     }
 }
 

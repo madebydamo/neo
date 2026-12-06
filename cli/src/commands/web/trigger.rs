@@ -24,7 +24,6 @@ pub fn is_activation_in_progress() -> bool {
         .any(Option::is_some)
 }
 
-/// `sudo -n systemd-run … --unit <unit> --service-type=oneshot <options> <neo> <neo_args>`.
 pub(crate) fn neo_oneshot_command<S: AsRef<OsStr>>(
     unit: &str,
     options: &[String],
@@ -225,13 +224,7 @@ pub fn trigger_generation_switch(n: u64, mode: GenerationMode) -> Result<RawHtml
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn argv(cmd: &Command) -> Vec<String> {
-        std::iter::once(cmd.get_program())
-            .chain(cmd.get_args())
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect()
-    }
+    use crate::utils::command::argv;
 
     #[test]
     fn homeserver_oneshot_command_line() {

@@ -7,7 +7,6 @@ mod json_error;
 mod oob_status;
 mod paths;
 pub mod proc;
-pub mod state_file;
 #[cfg(test)]
 pub mod test_templates;
 mod validate;

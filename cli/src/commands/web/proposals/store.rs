@@ -6,7 +6,8 @@ use anyhow::Context;
 use std::sync::{LazyLock, Mutex};
 
 use super::types::{Proposal, Status};
-use crate::commands::web::util::{state_dir, state_file};
+use crate::commands::web::util::state_dir;
+use crate::utils::fsutil::write_atomic_mkdir;
 use crate::utils::time::now_secs;
 
 pub(super) const TTL: u64 = 24 * 3600;
@@ -59,7 +60,7 @@ fn write_store(store: &HashMap<String, Proposal>) -> anyhow::Result<()> {
 fn write_to(path: &Path, store: &HashMap<String, Proposal>) -> anyhow::Result<()> {
     let list: Vec<&Proposal> = store.values().collect();
     let body = serde_json::to_string(&list).context("serialize proposals")?;
-    state_file::write_atomic(path, &body, 0o600)
+    write_atomic_mkdir(path, body.as_bytes(), 0o600)
 }
 
 fn persist(store: &HashMap<String, Proposal>) {

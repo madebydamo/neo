@@ -20,9 +20,10 @@ use tokio::process::{Child, ChildStderr, Command as TokioCommand};
 use tokio::time::timeout;
 
 use super::super::icons::IconSet;
-use super::errors::{classify, tail, NixErrorKind};
+use super::errors::{classify, NixErrorKind};
 use super::registry::NIX_EXTRACTORS;
 use crate::commands::web::util::escape_nix_string;
+use crate::utils::text::tail;
 
 /// Lets a multi-line Nix trace finish on stderr before the wait aborts.
 const STDERR_ERROR_SETTLE: Duration = Duration::from_millis(200);

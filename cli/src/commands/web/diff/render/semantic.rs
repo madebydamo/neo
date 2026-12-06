@@ -1,7 +1,7 @@
 use super::super::flake_lock::InputUpdate;
 use super::super::settings_semantic::{ItemMark, ListItem, SettingsDiff, Transition, ValueChange};
 use super::ICON_LOCK;
-use crate::commands::web::guides::{nav_attrs, service_url};
+use crate::commands::web::guides::{core_url, nav_attrs, service_url};
 use crate::commands::web::util::{core_section_ok, escape_attr, escape_html, service_name_ok};
 use crate::utils::text::plural;
 
@@ -193,7 +193,7 @@ pub(super) fn render_semantic(sem: &Result<SettingsDiff, String>) -> String {
         for sec in &diff.sections {
             let name = pane_link(
                 &sec.name,
-                core_section_ok(&sec.name).then(|| format!("/configuration/core/{}", sec.name)),
+                core_section_ok(&sec.name).then(|| core_url(&sec.name)),
             );
             s.push_str(&format!(
                 r#"<li class="neo-sem-item"><div class="neo-sem-item-head">{name}{}</div>{}</li>"#,

@@ -72,6 +72,14 @@ pub fn write_atomic(path: &Path, content: &[u8], mode: Option<u32>) -> Result<()
     Ok(())
 }
 
+/// `write_atomic`, creating the parent folders first.
+pub fn write_atomic_mkdir(path: &Path, content: &[u8], mode: u32) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    }
+    write_atomic(path, content, Some(mode))
+}
+
 pub fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
     serde_json::from_str(&text).with_context(|| format!("parse {}", path.display()))
@@ -136,6 +144,15 @@ mod tests {
 
     fn mode(p: &Path) -> u32 {
         fs::metadata(p).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn write_atomic_mkdir_creates_the_folder_and_sets_the_mode() {
+        let dir = TempDir::new("neo-fsutil-mkdir").unwrap();
+        let path = dir.join("sub/state.json");
+        write_atomic_mkdir(&path, b"[1,2]", 0o600).unwrap();
+        assert_eq!(read_json::<Vec<u32>>(&path).ok(), Some(vec![1, 2]));
+        assert_eq!(mode(&path), 0o600);
     }
 
     #[test]

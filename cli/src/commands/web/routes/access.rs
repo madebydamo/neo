@@ -443,12 +443,10 @@ fn key_row(key: &str, machine: bool) -> KeyRow {
     let kind = parts.next().unwrap_or_default().to_string();
     let blob = parts.next().unwrap_or_default();
     let comment = parts.collect::<Vec<_>>().join(" ");
-    let start = blob.char_indices().rev().nth(9).map_or(0, |(i, _)| i);
-    let tail = blob[start..].to_string();
     KeyRow {
         kind: kind.trim_start_matches("ssh-").to_string(),
         comment,
-        tail,
+        tail: crate::utils::text::tail(blob, 10).to_string(),
         machine,
     }
 }
@@ -645,7 +643,7 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
         warnings.push(Warning {
             level: "error",
             text: "Some apps ask for login, but the login page (tinyauth) is off, so they cannot open.".into(),
-            link: Some("/configuration/option/tinyauth".into()),
+            link: Some(service_url("tinyauth")),
             link_label: Some("Login page settings".into()),
         });
     }

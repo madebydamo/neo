@@ -3,8 +3,8 @@ use std::path::Path;
 
 use anyhow::{anyhow, Result};
 
-use super::super::errors::tail;
 use super::super::registry::{EXTRACT_LIB, NIX_EXTRACTORS};
+use crate::utils::text::tail;
 
 /// True when `text` looks like a finished Nix evaluation error (not a progress line).
 pub(super) fn looks_like_terminal_nix_error(text: &str) -> bool {

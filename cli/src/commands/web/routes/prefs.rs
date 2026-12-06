@@ -11,7 +11,8 @@ use rocket::serde::json::Json;
 use rocket::{delete, get, put};
 use serde_json::Value;
 
-use crate::commands::web::util::{appdata_dir, state_file};
+use crate::commands::web::util::appdata_dir;
+use crate::utils::fsutil::write_atomic_mkdir;
 
 const FILE: &str = "sidebar_layouts.json";
 const MAX_LAYOUT_BYTES: usize = 32 * 1024;
@@ -61,7 +62,7 @@ fn update(f: impl FnOnce(&mut Layouts) -> bool) -> anyhow::Result<()> {
         return Ok(());
     }
     let body = serde_json::to_string(&layouts).context("serialize sidebar layouts")?;
-    state_file::write_atomic(&path, &body, 0o600)
+    write_atomic_mkdir(&path, body.as_bytes(), 0o600)
 }
 
 fn status(res: anyhow::Result<()>) -> Status {

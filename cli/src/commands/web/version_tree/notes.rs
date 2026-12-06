@@ -8,8 +8,9 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
 use super::view::NotesView;
-use crate::commands::web::util::{state_dir, state_file};
+use crate::commands::web::util::state_dir;
 use crate::commands::web::zfs::sanitize_comment;
+use crate::utils::fsutil::write_atomic_mkdir;
 
 const FILE: &str = "version-notes.json";
 
@@ -66,7 +67,7 @@ pub fn load() -> VersionNotes {
 fn save(notes: &VersionNotes) -> Result<()> {
     let path = notes_path().context("no state directory for version notes")?;
     let body = serde_json::to_string_pretty(notes).context("serialize version notes")?;
-    state_file::write_atomic(&path, &body, 0o644)
+    write_atomic_mkdir(&path, body.as_bytes(), 0o644)
 }
 
 /// Full commit id (SHA-1 or SHA-256 hex).

@@ -44,7 +44,6 @@ pub fn is_pull_in_flight(config: &AppConfig, unit: &str) -> bool {
     config.pulls_in_flight.contains(unit)
 }
 
-/// `sudo -n systemctl <action> <unit> [--no-block] --no-ask-password`.
 fn systemctl_cmd(action: UnitAction, unit: &str, no_block: bool) -> Command {
     let mut cmd = proc::sudo();
     cmd.args(["systemctl", action.as_str(), unit]);
@@ -222,20 +221,13 @@ pub fn normalize_container_unit(container: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn argv(cmd: &Command) -> Vec<String> {
-        let std = cmd.as_std();
-        std::iter::once(std.get_program())
-            .chain(std.get_args())
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect()
-    }
+    use crate::utils::command::argv;
 
     #[test]
     fn systemctl_command_lines() {
         let sudo = crate::utils::bins::sudo();
         assert_eq!(
-            argv(&systemctl_cmd(UnitAction::Stop, "docker-x.service", false)),
+            argv(systemctl_cmd(UnitAction::Stop, "docker-x.service", false).as_std()),
             [
                 &sudo,
                 "-n",
@@ -246,11 +238,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            argv(&systemctl_cmd(
-                UnitAction::Restart,
-                "docker-x.service",
-                true
-            )),
+            argv(systemctl_cmd(UnitAction::Restart, "docker-x.service", true).as_std()),
             [
                 &sudo,
                 "-n",

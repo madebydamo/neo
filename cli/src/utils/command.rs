@@ -124,6 +124,14 @@ pub fn format_command(cmd: &Command) -> String {
     }
 }
 
+#[cfg(test)]
+pub fn argv(cmd: &Command) -> Vec<String> {
+    std::iter::once(cmd.get_program())
+        .chain(cmd.get_args())
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect()
+}
+
 fn run_shown(cmd: &mut Command) -> Result<(ExitStatus, String)> {
     let display = format_command(cmd);
     println!("→ {display}");

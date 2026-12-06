@@ -123,6 +123,10 @@ pub(crate) fn service_url(name: &str) -> String {
     format!("/configuration/option/{name}")
 }
 
+pub(crate) fn core_url(section: &str) -> String {
+    format!("/configuration/core/{section}")
+}
+
 /// Web UI URL for an `option:` target (`pihole.localIP`, `core.volumes.appdata`)
 /// or a settings path (`services.pihole.localIP`, `access.defaultIngress`).
 pub(crate) fn option_url(target: &str) -> String {
@@ -133,11 +137,11 @@ pub(crate) fn option_url(target: &str) -> String {
     if root == "core" {
         // Every `core.*` option is on the System pane (Settings → System),
         // under its dotted name (`ssh.authorizedKeys`).
-        format!("/configuration/core/core?focus={rest}")
+        format!("{}?focus={rest}", core_url("core"))
     } else if TOP_SECTIONS.contains(&root) {
-        format!("/configuration/core/{root}?focus={rest}")
+        format!("{}?focus={rest}", core_url(root))
     } else {
-        format!("/configuration/option/{root}?focus={rest}")
+        format!("{}?focus={rest}", service_url(root))
     }
 }
 

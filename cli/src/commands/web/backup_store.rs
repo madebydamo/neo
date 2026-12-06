@@ -1023,10 +1023,7 @@ mod tests {
             "20261205-120000",
             &["backup-store".into(), "rescue".into(), "brugg".into()],
         );
-        let got: Vec<String> = std::iter::once(cmd.get_program())
-            .chain(cmd.get_args())
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
+        let got = crate::utils::command::argv(&cmd);
         let want: Vec<String> = [
             bins::sudo().as_str(),
             "-n",

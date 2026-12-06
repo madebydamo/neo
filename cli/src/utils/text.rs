@@ -15,6 +15,14 @@ pub fn last_line(s: &str) -> &str {
         .trim()
 }
 
+/// The last `n` characters of `s`.
+pub fn tail(s: &str, n: usize) -> &str {
+    match n.checked_sub(1) {
+        None => "",
+        Some(k) => &s[s.char_indices().rev().nth(k).map_or(0, |(i, _)| i)..],
+    }
+}
+
 /// At most `max` characters, `…` appended when cut.
 pub fn truncate(s: &str, max: usize) -> String {
     match s.char_indices().nth(max) {

@@ -5,14 +5,7 @@ pub use patterns::classify;
 use remediate::plan_for;
 
 use crate::commands::web::types::EvalErrorUi;
-
-/// The last `n` characters of `s`.
-pub(crate) fn tail(s: &str, n: usize) -> &str {
-    match n.checked_sub(1) {
-        None => "",
-        Some(k) => &s[s.char_indices().rev().nth(k).map_or(0, |(i, _)| i)..],
-    }
-}
+use crate::utils::text::tail;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NixErrorKind {

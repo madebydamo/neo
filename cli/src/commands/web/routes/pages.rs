@@ -5,7 +5,7 @@ use rocket::http::ContentType;
 use rocket::{get, State};
 use rocket_dyn_templates::{Metadata, Template};
 
-use crate::commands::web::guides::service_url;
+use crate::commands::web::guides::{core_url, service_url};
 use crate::commands::web::icons::IconSet;
 use crate::commands::web::navigator;
 use crate::commands::web::panes::load_pane;
@@ -163,7 +163,7 @@ pub async fn configuration_core(
     meta: Metadata<'_>,
 ) -> Template {
     let pane = load_pane(config, true, section).await;
-    let url = format!("/configuration/core/{section}");
+    let url = core_url(section);
     let slot = ShellSlot {
         url: &url,
         tab: "settings",

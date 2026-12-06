@@ -1,6 +1,7 @@
 mod rules;
 
-use super::{tail, NixError, NixErrorKind};
+use super::{NixError, NixErrorKind};
+use crate::utils::text::tail;
 use rules::{summary_missing_path, summary_unknown, Rule, Summary, RULES};
 
 fn extract_store_paths(text: &str) -> Vec<String> {
