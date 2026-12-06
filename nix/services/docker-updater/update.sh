@@ -1,7 +1,7 @@
 # Docker auto-update run (default.nix): delete old images, pull every image
 # once, restart all containers that use it when its id changed, and record the
 # run and the image ledger (docs/design/docker-image-retention.md).
-# Env: runtimeEnv in default.nix (NEO_GC_OLDER_THAN "" = never delete).
+# NEO_GC_OLDER_THAN "" = never delete.
 
 # Start of the run (the same in system-updater/auto-update.sh): run_id, history file and log,
 # all further output also to the log. The web UI reads <run_id>.json/.log.

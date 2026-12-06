@@ -24,7 +24,7 @@ Why Neo is built the way it is. Read this before changing Neo or writing a plugi
 
 ## How code is shaped
 
-**Every service has the same shape.** `option.nix` (what the operator can set), `default.nix` (what runs), `swag.nix` (how it is reached), `skills.nix` (what the assistant knows). Same helpers (`lib.neo.*`), same names, same rank bands. A reader who knows one service knows all of them; an agent can copy any one as a template.
+**Every service has the same shape.** `option.nix` (what the operator can set, and how the app is reached through `mkReverseProxyOptions { proxyTo }`), `default.nix` (what runs), `swag.nix` (only for a vhost with more than one location), `skills.nix` (what the assistant knows). Same helpers (`lib.neo.*`), same names, same rank bands. A reader who knows one service knows all of them; an agent can copy any one as a template.
 
 **Dendritic, auto-imported modules.** Every `.nix` file under `nix/` (or a plugin's `modules/`) is imported by `import-tree`. Files never import siblings; they share values through options. Adding a feature is adding a file.
 

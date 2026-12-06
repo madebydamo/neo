@@ -14,7 +14,6 @@
 # A version that is no longer on disk is pulled again by its digest; one that
 # cannot be pulled (no digest, deleted from the registry) is skipped and
 # reported, and the exit status is 1.
-# Env: runtimeEnv in default.nix.
 
 usage() {
   echo "usage: neo-docker-rollback [--previous | --at TIME] [--image REF]... [--unit UNIT]... [--no-restart]" >&2

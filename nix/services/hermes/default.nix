@@ -381,7 +381,6 @@
         config.services.hermes-agent.environmentFiles
       ];
 
-      # Disable ALL sandboxing/hardening (full system access)
       systemd.services.hermes-agent.serviceConfig =
         unsandboxed
         // {
@@ -424,7 +423,6 @@
         wants = ["network-online.target"];
         requires = ["hermes-agent.service"];
 
-        # Relaxed security matching the gateway (dashboard manages configs, API keys, sessions)
         serviceConfig =
           unsandboxed
           // {

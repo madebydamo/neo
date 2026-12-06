@@ -1,6 +1,5 @@
 # Backup store: the storage and one home folder per client
 # (docs/design/backup-restore.md §6). Runs as root before the store's sshd.
-# Env: runtimeEnv in default.nix.
 #
 # Sent ZFS backups land in <dataset>/<client>/<name> and inherit its encryption.
 
