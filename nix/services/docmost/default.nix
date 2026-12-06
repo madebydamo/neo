@@ -143,7 +143,7 @@
             {
               docmost = {
                 APP_SECRET = cfg.appSecret;
-                DATABASE_URL = "postgresql://docmost:${dbPassword}@docmost-db:5432/docmost";
+                DATABASE_URL = mapNullable (p: "postgresql://docmost:${p}@docmost-db:5432/docmost") dbPassword;
               };
             }
             // lib.optionalAttrs ssoActive {

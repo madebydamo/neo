@@ -178,11 +178,11 @@
       };
 
       containerEnv = lib.mkOption {
-        type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
+        type = lib.types.attrsOf (lib.types.attrsOf (lib.types.nullOr lib.types.str));
         default = {};
         internal = true;
         visible = false;
-        description = "Secret environment per OCI container: rendered env file, added to environmentFiles, restarts docker-<container>";
+        description = "Secret environment per OCI container: rendered env file, added to environmentFiles, restarts docker-<container>. Null values are left out, so an unset secret reaches the service's own assertion";
       };
     };
 
@@ -190,7 +190,7 @@
       {
         neo.core.secrets.templates = lib.mapAttrs' (c: env:
           lib.nameValuePair "oci-${c}.env" {
-            inherit env;
+            env = lib.filterAttrs (_: v: v != null) env;
             restartUnits = ["docker-${c}.service"];
           })
         cfg.containerEnv;
