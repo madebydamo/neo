@@ -116,8 +116,9 @@ fn dataset_ok(name: &str, prefix: &str) -> bool {
 }
 
 fn snapshot_ok(name: &str, prefix: &str) -> bool {
-    name.split_once('@')
-        .is_some_and(|(dataset, snap)| dataset_ok(dataset, prefix) && !snap.contains(['@', ' ']))
+    name.split_once('@').is_some_and(|(dataset, snap)| {
+        dataset_ok(dataset, prefix) && !snap.contains(['@', ',', '%', ' '])
+    })
 }
 
 fn zfs(args: &[&str], prefix: &str) -> bool {
@@ -358,6 +359,8 @@ mod tests {
             format!("zfs recv -u -F -o mountpoint=/etc {d}"),
             format!("zfs destroy {d}"),
             format!("zfs destroy {d}@precious"),
+            format!("zfs destroy {d}@neo-backup-1,precious"),
+            format!("zfs destroy {d}@neo-backup-1%precious"),
             "zfs send zroot/neo@s".to_string(),
             format!("zfs send {P}x/neo@s"),
             "zfs destroy -r zroot".to_string(),
