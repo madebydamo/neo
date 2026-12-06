@@ -232,19 +232,14 @@
 
   <nav id="access-lists" class="flex flex-wrap items-center gap-1.5 scroll-mt-24" aria-label="Quick filters">
     <span class="text-xs font-medium text-base-content/60 mr-1">Show</span>
-    <button type="button" class="btn btn-xs rounded-full" :class="filter === 'all' ? 'btn-neutral' : 'btn-ghost border-base-300'"
-            @click="filter = 'all'" :aria-pressed="filter === 'all'">Everything</button>
+    {{> partials/filter_chip model="filter" value="all" label="Everything"}}
     {{#each filters}}
-      <button type="button" data-neo-filter="{{id}}" title="{{help}}"
-              class="btn btn-xs rounded-full gap-1.5 {{#unless apps}}{{#unless ports}}opacity-50{{/unless}}{{/unless}}"
-              :class="filter === '{{id}}' ? '{{#if (eq id "risk")}}btn-error{{else}}btn-neutral{{/if}}' : 'btn-ghost border-base-300'"
-              @click="pick('{{id}}')" :aria-pressed="filter === '{{id}}'">
-        {{label}}
+      {{#> partials/filter_chip model="filter" value=id tip=help danger=(eq id "risk") dim=(not (or apps ports)) extra="gap-1.5"}}
         <span class="badge badge-xs font-normal {{#if (eq id "risk")}}{{#if apps}}badge-error{{else}}{{#if ports}}badge-error{{else}}badge-ghost{{/if}}{{/if}}{{else}}{{#if (eq id "bucket-public")}}badge-info{{else}}{{#if (eq id "bucket-own")}}badge-info{{else}}badge-ghost{{/if}}{{/if}}{{/if}}">{{#if apps}}{{apps}} {{#if (eq apps 1)}}app{{else}}apps{{/if}}{{#if ports}} · {{/if}}{{/if}}{{#if ports}}{{ports}} {{#if (eq ports 1)}}port{{else}}ports{{/if}}{{/if}}{{#unless apps}}{{#unless ports}}0{{/unless}}{{/unless}}</span>
-      </button>
+      {{/partials/filter_chip}}
     {{/each}}
     {{#each map.groups}}{{#unless (eq filter "bucket-public")}}{{#unless (eq filter "bucket-own")}}
-      <button type="button" x-show="filter === '{{filter}}'" x-cloak class="btn btn-xs rounded-full btn-neutral gap-1" @click="filter = 'all'" title="Show everything again">
+      <button type="button" x-show="filter === '{{filter}}'" x-cloak class="btn btn-xs sm:btn-sm rounded-full shrink-0 font-normal btn-neutral gap-1" @click="filter = 'all'" title="Show everything again">
         {{title}} <span aria-hidden="true">×</span>
       </button>
     {{/unless}}{{/unless}}{{/each}}

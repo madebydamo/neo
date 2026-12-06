@@ -326,17 +326,11 @@ test('OAuth HTTP not ok / body.ok false uses error message', async () => {
   });
   await assert.rejects(() => form.paOauthPost('llm', { action: 'status', provider: 'xai' }), /boom/);
 
-  const form2 = makeForm({
-    options: [llmOption({ provider: 'xai', apiKey: '', model: '', baseUrl: '' })],
-    fetch: async () => errJson(503, { message: 'unavailable' }),
-  });
-  await assert.rejects(() => form2.paOauthPost('llm', { action: 'status', provider: 'xai' }), /unavailable/);
-
   const form3 = makeForm({
     options: [llmOption({ provider: 'xai', apiKey: '', model: '', baseUrl: '' })],
     fetch: async () => errJson(502, {}),
   });
-  await assert.rejects(() => form3.paOauthPost('llm', { action: 'status', provider: 'xai' }), /HTTP 502/);
+  await assert.rejects(() => form3.paOauthPost('llm', { action: 'status', provider: 'xai' }), /OAuth request failed \(502\)/);
 
   const form4 = makeForm({
     options: [llmOption({ provider: 'xai', apiKey: '', model: '', baseUrl: '' })],

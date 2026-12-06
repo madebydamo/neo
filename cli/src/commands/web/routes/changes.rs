@@ -28,10 +28,11 @@ const ALL_APPLIED: &str = r#"<div class="flex flex-col items-center text-center 
 
 fn changes_actions_row() -> String {
     let lk = system_lock_attr(LockMode::Exclusive);
+    let lk_sh = system_lock_attr(LockMode::Shared);
     format!(
         r##"<div class="mt-4 flex flex-nowrap items-center justify-end gap-2" data-dialog-actions>
-  <button type="button" hx-post="/changes/revert" hx-target="#changes-body" hx-swap="innerHTML" class="btn btn-sm btn-ghost" hx-confirm="Discard all uncommitted changes and return to the last committed configuration?">Discard changes</button>
-  <button type="button" hx-post="/changes/apply"{lk} hx-target="#changes-body" hx-swap="innerHTML" hx-confirm="Run full activation (write-flake + nixos-rebuild)? This can take several minutes." class="btn btn-sm btn-primary">Activate now</button>
+  <button type="button" hx-post="/changes/revert"{lk_sh} hx-target="#changes-body" hx-swap="innerHTML" class="btn btn-sm btn-ghost" hx-confirm="Discard all pending changes and go back to the last applied settings?">Discard changes</button>
+  <button type="button" hx-post="/changes/apply"{lk} hx-target="#changes-body" hx-swap="innerHTML" hx-confirm="Build and activate your current settings?&#10;&#10;This can take several minutes." class="btn btn-sm btn-primary">Activate now</button>
 </div>"##
     )
 }

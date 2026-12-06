@@ -1,4 +1,3 @@
-
 /** Services tab filters (kept per browser tab); matching lives in services_filter.js. */
 window.servicesGrid = function servicesGrid() {
   var STORE_KEY = 'neo.servicesFilters';

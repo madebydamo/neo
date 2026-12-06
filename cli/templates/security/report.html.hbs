@@ -95,9 +95,9 @@
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-2 mb-3">
           <div class="flex gap-1.5 flex-wrap">
-            <button type="button" class="btn btn-xs sm:btn-sm rounded-full font-normal" :class="show === 'open' ? 'btn-neutral' : 'btn-ghost bg-base-100 border-base-300'" @click="show = 'open'">Open</button>
-            {{#if new_count}}<button type="button" class="btn btn-xs sm:btn-sm rounded-full font-normal" :class="show === 'new' ? 'btn-neutral' : 'btn-ghost bg-base-100 border-base-300'" @click="show = 'new'">New ({{new_count}})</button>{{/if}}
-            <button type="button" id="show-all" class="btn btn-xs sm:btn-sm rounded-full font-normal" :class="show === 'all' ? 'btn-neutral' : 'btn-ghost bg-base-100 border-base-300'" @click="show = 'all'">Everything</button>
+            {{> partials/filter_chip model="show" value="open" none="open" label="Open"}}
+            {{#if new_count}}{{#> partials/filter_chip model="show" value="new" none="open" label=""}}New ({{new_count}}){{/partials/filter_chip}}{{/if}}
+            {{> partials/filter_chip model="show" value="all" none="open" label="Everything" dom_id="show-all"}}
           </div>
           {{> partials/search_input placeholder="Search CVE, package or service" label="Search findings" class="sm:ml-auto"}}
         </div>
@@ -212,6 +212,7 @@
       {{/if}}
     </div>
     {{#if assistant}}{{> partials/agent_drawer placeholder="Ask about the findings… Type @ to mention one, e.g. @CVE-2026-1234." refs_label="Findings"}}{{/if}}
+    {{> partials/toast_host}}
     <script src="/static/security_report.js"></script>
   </body>
 </html>

@@ -33,7 +33,7 @@
             <div class="font-semibold">Evaluation failed{{#if error_kind}} <span class="font-normal opacity-70">({{error_kind}})</span>{{/if}}</div>
             <div class="mt-1 text-xs whitespace-pre-wrap break-words font-mono opacity-80 max-h-48 overflow-auto">{{error}}</div>
             <div class="mt-3 flex flex-wrap gap-2">
-              {{> partials/eval_error_actions repair_confirm="Run sudo nix-store --verify --repair? This can take a few minutes."}}
+              {{> partials/eval_error_actions}}
             </div>
           </div>
         </div>
@@ -80,7 +80,7 @@
             {{#if assistant}}{{> partials/agent_launch}}{{/if}}
             <button type="button"
                     hx-post="/flake/update" data-neo-lock="system" hx-target="#changes-body" hx-swap="innerHTML"
-                    hx-confirm="Run flake update + template refresh?"
+                    hx-confirm="Update the flake inputs and refresh the template?"
                     hx-on::after-request="NeoOpMonitor.changesAfterRequest(event, 'Update')"
                     class="btn btn-sm btn-ghost gap-1.5 px-2 lg:px-3"
                     title="Update flake inputs and refresh the template">
@@ -89,7 +89,7 @@
             </button>
             <button type="button"
                     hx-post="/changes/apply" data-neo-lock="system" hx-target="#changes-body" hx-swap="innerHTML"
-                    hx-confirm="Trigger full activation now (via service)?"
+                    hx-confirm="Build and activate your current settings?&#10;&#10;This can take several minutes."
                     hx-on::after-request="NeoOpMonitor.changesAfterRequest(event, 'Activation')"
                     class="btn btn-sm btn-primary gap-1.5 px-2.5 sm:px-3"
                     title="Build and switch to the current configuration">

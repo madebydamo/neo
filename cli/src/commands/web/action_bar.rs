@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::git::is_worktree_dirty;
+use super::locks::{system_lock_attr, LockMode};
 use super::ops::kind::id_timestamp;
 use super::ops::store::{gc_old_ops, running_ops};
 use super::types::AppConfig;
@@ -22,7 +23,12 @@ const DIRTY_BUTTON: &str = r#"<button class="btn btn-sm btn-soft btn-warning gap
 
 const UP_TO_DATE: &str = r#"<span class="hidden sm:inline-flex items-center gap-1.5 px-2 text-xs text-base-content/55" title="Configuration matches the last activation"><span class="neo-unit-dot" data-state="ok" aria-hidden="true"></span>Up to date</span>"#;
 
-const RESET_BUTTON: &str = r##"<button hx-post="/changes/revert" hx-target="#changes-body" hx-swap="innerHTML" hx-confirm="Discard all uncommitted changes and return to the last committed configuration?" hx-on::after-request="NeoOpMonitor.changesAfterRequest(event, 'Discard changes')" class="btn btn-sm btn-ghost btn-square" title="Discard pending changes (git restore to HEAD)" aria-label="Discard pending changes"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>"##;
+fn reset_button() -> String {
+    let lk = system_lock_attr(LockMode::Shared);
+    format!(
+        r##"<button hx-post="/changes/revert"{lk} hx-target="#changes-body" hx-swap="innerHTML" hx-confirm="Discard all pending changes and go back to the last applied settings?" hx-on::after-request="NeoOpMonitor.changesAfterRequest(event, 'Discard changes')" class="btn btn-sm btn-ghost btn-square" title="Discard pending changes" aria-label="Discard pending changes"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>"##
+    )
+}
 
 #[derive(PartialEq)]
 struct BarState {
@@ -55,7 +61,11 @@ impl BarState {
             None if self.dirty => DIRTY_BUTTON.to_string(),
             None => UP_TO_DATE.to_string(),
         };
-        let reset = if self.dirty { RESET_BUTTON } else { "" };
+        let reset = if self.dirty {
+            reset_button()
+        } else {
+            String::new()
+        };
         let (busy, pending) = (self.busy, self.pending);
         let oob_attr = if oob { r#" hx-swap-oob="true""# } else { "" };
         let eval_note = if pending && !busy { EVAL_PENDING } else { "" };

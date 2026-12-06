@@ -1,5 +1,4 @@
 // Config page dialogs outside the panes: settings.toml download/upload, changes modal, unit logs, option helper.
-
 (function () {
   function showFailure(msg) {
     var status = document.getElementById('settings-toml-status');
@@ -28,7 +27,7 @@
         }, 1000);
       })
       .catch(function (err) {
-        neoToast('Download failed: ' + err, 'error');
+        neoToast('Download failed: ' + err.message, 'error');
         showFailure('Download failed');
       });
   }
@@ -58,20 +57,12 @@
           body: text,
         });
       })
-      .then(function (res) {
-        // 409: refused by an operation lock (toast, nothing to show in the card).
-        if (res.status === 409 && window.NeoLocks) {
-          return window.NeoLocks.handleFetch(res).then(function () {
-            return null;
-          });
-        }
-        return res.text();
-      })
+      .then(NeoLocks.textUnlessLocked)
       .then(function (html) {
         if (html != null && status) status.innerHTML = html;
       })
       .catch(function (err) {
-        neoToast('Upload failed: ' + err, 'error');
+        neoToast('Upload failed: ' + err.message, 'error');
         showFailure('Upload failed');
       });
   }

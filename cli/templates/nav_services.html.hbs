@@ -2,7 +2,7 @@
   <div id="nav-error" class="alert alert-error m-2 text-sm flex flex-col gap-2" hx-swap-oob="true">
     <span class="whitespace-pre-wrap"><strong>Eval error{{#if error_kind}} ({{error_kind}}){{/if}}:</strong> {{error}}</span>
     <div class="flex flex-wrap gap-1">
-      {{> partials/eval_error_actions size="btn-xs" repair_label="Repair store" update_label="Update inputs"}}
+      {{> partials/eval_error_actions size="btn-xs"}}
     </div>
   </div>
 {{else}}

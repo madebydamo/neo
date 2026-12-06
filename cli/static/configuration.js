@@ -1,5 +1,4 @@
 // Config page shell: tabs, breadcrumb, unsaved-changes guard, sticky bars. Loaded after configuration_core.js.
-
 (function () {
   NeoUtil.markStandalone();
 

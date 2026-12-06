@@ -345,17 +345,23 @@
     });
   }
 
-  function copyText(doc, button) {
-    var src = doc.getElementById(button.getAttribute('data-neo-copy'));
-    var clip = doc.defaultView.navigator && doc.defaultView.navigator.clipboard;
-    if (!src || !clip) return;
+  /** Copy text to the clipboard; the button says "Copied" for a moment. */
+  function copy(text, button, win) {
+    win = win || window;
+    var clip = win.navigator && win.navigator.clipboard;
+    if (!clip) return;
     if (button.neoCopyLabel == null) button.neoCopyLabel = button.textContent;
-    clip.writeText(src.textContent.trim()).then(function () {
+    clip.writeText(text).then(function () {
       button.textContent = 'Copied';
-      doc.defaultView.setTimeout(function () {
+      win.setTimeout(function () {
         button.textContent = button.neoCopyLabel;
       }, 1500);
-    });
+    }, function () {});
+  }
+
+  function copyText(doc, button) {
+    var src = doc.getElementById(button.getAttribute('data-neo-copy'));
+    if (src) copy(src.textContent.trim(), button, doc.defaultView);
   }
 
   /**
@@ -418,6 +424,7 @@
     readJson: readJson,
     postJson: postJson,
     poller: poller,
+    copy: copy,
     matchesWords: matchesWords,
     clockText: clockText,
     isContentSwap: isContentSwap,

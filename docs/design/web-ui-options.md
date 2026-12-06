@@ -124,6 +124,10 @@ Reference consumers:
   htmx/Alpine tags and their versions), `partials/changes_modal`,
   `partials/eval_error_actions`, `partials/core_card`,
   `partials/section_heading`.
+- Errors: `partials/error_alert` (`actions=true` puts the block under the
+  error as a button row).
+- Filter chips: `partials/filter_chip` (`model`, `value`, `label`; a second
+  click goes back to `none`, default `all`).
 - Handlebars partials take hash params; a class passed in one must be written
   out in full so Tailwind sees it.
 
@@ -133,7 +137,11 @@ Reference consumers:
 
 - `esc`, `store('local'|'session')` (storage that never throws), `onReady`,
   `markStandalone`, `readJson(res, fallback)`, `h(tag, props, ...children)`
-  (element builder), `isContentSwap(target)`, and the global `neoToast`.
+  (element builder), `isContentSwap(target)`, `copy(text, button)`,
+  `poller({ ms, run, alive })` (stops while the tab is hidden) and the global
+  `neoToast`.
+- `NeoLocks.textUnlessLocked(res)` for `fetch` callers: the body text, or
+  `null` after the lock-conflict toast.
 - `reloadPane`: the leave guard asks, so callers do not confirm.
 - `confirm(message, opts)`, `alert`, `prompt(message, value)` (Promises) and
   `dialog(opts)`: an in-page modal instead of the browser's own dialogs, which

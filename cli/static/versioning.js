@@ -432,22 +432,14 @@ window.versioningPage = function versioningPage() {
     post(url, title) {
       var self = this;
       return fetch(url, { method: 'POST', headers: { Accept: 'text/html' } })
-        .then(function (r) {
-          // 409: refused by an operation lock (toast, no dialog).
-          if (r.status === 409 && window.NeoLocks) {
-            return window.NeoLocks.handleFetch(r).then(function () {
-              return null;
-            });
-          }
-          return r.text();
-        })
+        .then(window.NeoLocks.textUnlessLocked)
         .then(function (html) {
           if (html == null) return;
           openModal(title, html);
           self.loadTree();
         })
         .catch(function (e) {
-          toast(String(e), 'error');
+          toast(e.message, 'error');
         });
     },
 
@@ -464,9 +456,7 @@ window.versioningPage = function versioningPage() {
     },
 
     activateCurrent() {
-      var msg =
-        'Build and activate your current settings?\n\n' +
-        'This runs a full activation (write-flake + nixos-rebuild) and can take several minutes.';
+      var msg = 'Build and activate your current settings?\n\nThis can take several minutes.';
       this.askPost(msg, { okLabel: 'Activate' }, '/changes/apply', 'Activating current settings');
     },
 

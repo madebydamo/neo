@@ -16,7 +16,6 @@
     return !origin || hasToken(from, origin);
   }
 
-  /** Returns matches per section. */
   function applyFilter(el, filter) {
     var found = {};
     el.querySelectorAll('[data-neo-tags]').forEach(function (row) {

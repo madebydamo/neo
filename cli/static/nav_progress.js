@@ -271,7 +271,6 @@
     return null;
   }
 
-  /** Wire the controller to htmx events on `doc`. Returns the controller. */
   function install(doc, opts) {
     doc = doc || document;
     var ctl = createController(Object.assign({ doc: doc }, opts || {}));

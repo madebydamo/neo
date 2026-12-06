@@ -1,16 +1,7 @@
 <div id="services-grid" class="space-y-5 sm:space-y-6" data-neo-eval-keys="services" data-neo-eval-gen="{{eval.gen}}" data-neo-eval-provisional="{{eval.provisional}}" data-neo-eval-url="/configuration/services" x-data="servicesGrid()" @keydown.window="onKey($event)">
   {{> partials/resources_panel}}
 
-  {{#if error}}
-    <div role="alert" class="alert alert-error alert-soft text-sm items-start">
-      <div class="min-w-0 flex-1">
-        <div class="text-xs whitespace-pre-wrap break-words font-mono">{{error}}</div>
-        <div class="mt-3 flex flex-wrap gap-2">
-          {{> partials/eval_error_actions}}
-        </div>
-      </div>
-    </div>
-  {{/if}}
+  {{#> partials/error_alert actions=true}}{{> partials/eval_error_actions}}{{/partials/error_alert}}
 
   {{#if groups}}
   <div class="space-y-3">
@@ -51,17 +42,9 @@
 
     {{#if (gt (len categories) 1)}}
       <div class="flex gap-1.5 neo-scroll-x -mx-1 px-1 pb-0.5" aria-label="Filter by category">
-        <button type="button"
-                class="btn btn-xs sm:btn-sm rounded-full shrink-0 font-normal"
-                :class="category === 'all' ? 'btn-neutral' : 'btn-ghost bg-base-100 border-base-300'"
-                @click="category = 'all'">All categories</button>
+        {{> partials/filter_chip model="category" value="all" label="All categories"}}
         {{#each categories}}
-          <button type="button"
-                  class="btn btn-xs sm:btn-sm rounded-full shrink-0 font-normal"
-                  data-cat="{{this}}"
-                  x-show="categoryAvailable($el.dataset.cat)"
-                  :class="category === $el.dataset.cat ? 'btn-neutral' : 'btn-ghost bg-base-100 border-base-300'"
-                  @click="category = category === $el.dataset.cat ? 'all' : $el.dataset.cat">{{this}}</button>
+          {{> partials/filter_chip model="category" value=this label=this show="categoryAvailable($el.dataset.neoFilter)"}}
         {{/each}}
       </div>
     {{/if}}

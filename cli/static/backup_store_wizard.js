@@ -114,13 +114,13 @@
     return parts.join(' \\\n  ');
   }
 
-  /** Run where the restore runs. */
+  /** Checks the store login; run it where the restore runs. */
   function loginTest(state) {
     var login = String(state.login || '').trim() || '<your login>';
     return 'ssh ' + shellArg(login) + ' neo backup-store list';
   }
 
-  /** Run from your computer. */
+  /** Checks root SSH to the new machine; run it from your computer. */
   function machineTest(state) {
     var host = rootHost(state.host) || 'root@<new IP>';
     return 'ssh -i ' + shellArg(state.keyPath || DEFAULT_KEY) + ' ' + shellArg(host) + ' true && echo OK';
@@ -164,7 +164,7 @@
     return Buffer.from(bytes).toString('base64');
   }
 
-  /** As ssh-keygen prints it. */
+  /** SHA256 fingerprint of a key blob, as ssh-keygen prints it. */
   function fingerprintOf(blob, subtle) {
     return subtle.digest('SHA-256', base64ToBytes(blob)).then(function (d) {
       return 'SHA256:' + bytesToBase64(new Uint8Array(d)).replace(/=+$/, '');

@@ -20,14 +20,9 @@
 
   {{#if tags}}
     <div class="flex gap-1.5 neo-scroll-x -mx-1 px-1 pb-0.5" aria-label="Filter by topic">
-      <button type="button" class="btn btn-xs sm:btn-sm rounded-full shrink-0 font-normal"
-              :class="tag === 'all' ? 'btn-neutral' : 'btn-ghost bg-base-100 border-base-300'"
-              @click="tag = 'all'">All topics</button>
+      {{> partials/filter_chip model="tag" value="all" label="All topics"}}
       {{#each tags}}
-        <button type="button" class="btn btn-xs sm:btn-sm rounded-full shrink-0 font-normal capitalize"
-                data-tag="{{this}}"
-                :class="tag === $el.dataset.tag ? 'btn-neutral' : 'btn-ghost bg-base-100 border-base-300'"
-                @click="tag = tag === $el.dataset.tag ? 'all' : $el.dataset.tag">{{this}}</button>
+        {{> partials/filter_chip model="tag" value=this label=this extra="capitalize"}}
       {{/each}}
     </div>
   {{/if}}

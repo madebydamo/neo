@@ -102,17 +102,25 @@
     return text || 'Blocked: another operation is running';
   }
 
+  /** For fetch() callers: toasts and resolves true when `res` is a lock conflict. */
+  function handleFetch(res) {
+    if (!res || res.status !== 409) return Promise.resolve(false);
+    return res.text().then(function (t) {
+      NeoUtil.toast(conflictMessage(409, t), 'error');
+      return true;
+    });
+  }
+
   return {
     parseNeeds: parseNeeds,
     blocker: blocker,
     apply: apply,
     conflictMessage: conflictMessage,
-    /** For fetch() callers: toasts and resolves true when `res` is a lock conflict. */
-    handleFetch: function (res) {
-      if (!res || res.status !== 409) return Promise.resolve(false);
-      return res.text().then(function (t) {
-        NeoUtil.toast(conflictMessage(409, t), 'error');
-        return true;
+    handleFetch: handleFetch,
+    /** The body text, or null after toasting a lock conflict. */
+    textUnlessLocked: function (res) {
+      return handleFetch(res).then(function (locked) {
+        return locked ? null : res.text();
       });
     },
     autostart: function (win) {

@@ -196,11 +196,8 @@
         is_core: this.isCore,
         ...payload,
       });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || body.ok === false) {
-        const err = body.error || body.message || (`HTTP ${res.status}`);
-        throw new Error(err);
-      }
+      const body = await window.NeoUtil.readJson(res, 'OAuth request failed');
+      if (body.ok === false) throw new Error(body.error || 'OAuth request failed.');
       return body;
     },
 
@@ -258,9 +255,9 @@
 
     paStopPoll(optionName) {
       const st = this.uiState[optionName];
-      if (st?.pollTimer) {
-        clearInterval(st.pollTimer);
-        st.pollTimer = null;
+      if (st?.poll) {
+        st.poll.stop();
+        st.poll = null;
       }
     },
 
@@ -336,8 +333,19 @@
           this.paStopPoll(optionName);
         }
       };
-      this.uiState[optionName].pollTimer = setInterval(tick, 2000);
-      tick();
+      // Paused while the tab is hidden (the user approves in another tab), resumed on return.
+      const poll = window.NeoUtil.poller({ ms: 2000, run: tick });
+      const onVis = () => {
+        if (document.visibilityState === 'visible') poll.kick();
+      };
+      document.addEventListener('visibilitychange', onVis);
+      this.uiState[optionName].poll = {
+        stop() {
+          poll.stop();
+          document.removeEventListener('visibilitychange', onVis);
+        },
+      };
+      poll.kick();
     },
   };
 

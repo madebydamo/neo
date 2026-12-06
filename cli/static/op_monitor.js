@@ -163,15 +163,7 @@
       });
       if (copyBtn) {
         copyBtn.addEventListener('click', function (e) {
-          var btn = e.currentTarget;
-          var text = log.textContent || '';
-          var done = function () {
-            btn.textContent = 'Copied';
-            if (win.setTimeout) win.setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
-          };
-          try {
-            win.navigator.clipboard.writeText(text).then(done, function () {});
-          } catch (err) {}
+          NeoUtil.copy(log.textContent || '', e.currentTarget, win);
         });
       }
 

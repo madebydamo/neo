@@ -48,6 +48,14 @@ test('conflictMessage: only 409', () => {
   assert.equal(L.conflictMessage(500, 'boom'), null);
 });
 
+test('textUnlessLocked: body text, or null on a lock conflict', async () => {
+  globalThis.document = { getElementById: () => null };
+  const res = (status, body) => ({ status, text: async () => body });
+  assert.equal(await L.textUnlessLocked(res(200, '<p>ok</p>')), '<p>ok</p>');
+  assert.equal(await L.textUnlessLocked(res(409, 'Blocked: X')), null);
+  delete globalThis.document;
+});
+
 // Minimal DOM stand-in for apply().
 function el(attrs) {
   const a = Object.assign({}, attrs);

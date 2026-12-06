@@ -35,25 +35,28 @@
   }
 
   // A finished check offers a reload instead of reloading itself, so an open chat is not cut off.
-  var polling = null;
+  var poller = null;
   function poll() {
-    if (polling) return;
+    if (poller) return;
     paintState('busy');
-    polling = win.setInterval(function () {
-      win
-        .fetch('/status', { credentials: 'same-origin' })
-        .then(function (r) {
-          return NeoUtil.readJson(r);
-        })
-        .then(function (st) {
-          var mode = stateAfter(st, stateEl().dataset.finished);
-          if (mode === 'busy') return;
-          win.clearInterval(polling);
-          polling = null;
-          paintState(mode);
-        })
-        .catch(function () { /* keep polling */ });
-    }, POLL_MS);
+    poller = NeoUtil.poller({ win: win, ms: POLL_MS, run: checkStatus });
+    poller.schedule();
+  }
+
+  function checkStatus() {
+    win
+      .fetch('/status', { credentials: 'same-origin' })
+      .then(function (r) {
+        return NeoUtil.readJson(r);
+      })
+      .then(function (st) {
+        var mode = stateAfter(st, stateEl().dataset.finished);
+        if (mode === 'busy' || !poller) return;
+        poller.stop();
+        poller = null;
+        paintState(mode);
+      })
+      .catch(function () { /* keep polling */ });
   }
 
   var post = NeoUtil.postJson;
@@ -84,8 +87,7 @@
       })
       .catch(function (e) {
         btn.disabled = false;
-        btn.title = 'Could not start a check: ' + e.message;
-        btn.classList.add('text-error');
+        NeoUtil.toast('Could not start a check: ' + e.message, 'error');
       });
   }
 
@@ -97,7 +99,7 @@
     // Filtered out (e.g. a harmless finding under Open): show everything.
     if (d.offsetParent === null) {
       var all = doc.getElementById('show-all');
-      if (all) all.click();
+      if (all && all.getAttribute('aria-pressed') !== 'true') all.click();
     }
     d.open = true;
     win.requestAnimationFrame(function () {
@@ -120,6 +122,9 @@
     win = w;
     var doc = w.document;
     w.addEventListener('hashchange', openFinding);
+    doc.addEventListener('visibilitychange', function () {
+      if (poller && doc.visibilityState === 'visible') poller.kick();
+    });
     doc.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.closest) return;

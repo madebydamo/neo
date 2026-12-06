@@ -1,0 +1,8 @@
+{{!-- Chip that sets the Alpine variable `model` to `value`; clicking it again goes back to `none` (default "all").
+     label, and/or a block after it. Optional: danger (red when picked), dim (faded), extra (classes), dom_id, tip (title),
+     show (x-show; the value is $el.dataset.neoFilter). --}}
+<button type="button" data-neo-filter="{{value}}"{{#if dom_id}} id="{{dom_id}}"{{/if}}{{#if tip}} title="{{tip}}"{{/if}}{{#if show}} x-show="{{show}}"{{/if}}
+        class="btn btn-xs sm:btn-sm rounded-full shrink-0 font-normal{{#if dim}} opacity-50{{/if}}{{#if extra}} {{extra}}{{/if}}"
+        :class="{{model}} === $el.dataset.neoFilter ? '{{#if danger}}btn-error{{else}}btn-neutral{{/if}}' : 'btn-ghost bg-base-100 border-base-300'"
+        :aria-pressed="{{model}} === $el.dataset.neoFilter"
+        @click="{{model}} = {{model}} === $el.dataset.neoFilter ? '{{#if none}}{{none}}{{else}}all{{/if}}' : $el.dataset.neoFilter">{{label}}{{> @partial-block}}</button>

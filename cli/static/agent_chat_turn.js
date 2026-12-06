@@ -74,7 +74,6 @@
     if (line.el.open) paintDetail(line, d);
   }
 
-  /** Filled lazily on open. */
   function paintDetail(line, d) {
     d = d || toolDetail(line);
     var body = line.body;
