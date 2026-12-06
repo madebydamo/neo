@@ -87,7 +87,7 @@
             then "container"
             else "unit";
         }) (svc.systemdUnits or []))
-      (filterAttrs (_: svc: (svc.enabled or false) && (svc.systemdUnits or []) != []) config.neo.services));
+      (filterAttrs (_: svc: (svc.systemdUnits or []) != []) (lib.neo.enabledServices config)));
       textfile = pkgs.writeTextDir "neo.prom" (''
           # HELP neo_service_unit Systemd units that belong to a Neo service.
           # TYPE neo_service_unit gauge

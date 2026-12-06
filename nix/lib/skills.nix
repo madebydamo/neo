@@ -1,6 +1,7 @@
 {lib, ...}: let
   neoUi = (import ./ui.nix {inherit lib;}).libExtensions.ui.neo.ui;
   inherit ((import ./reverseProxy/reverseProxy.nix {inherit lib;}).libExtensions.reverseProxy.neo) publicUrl;
+  inherit ((import ./containers.nix {inherit lib;}).libExtensions.containers.neo) enabledServices;
 in {
   libExtensions.skills = {
     neo = rec {
@@ -78,12 +79,7 @@ in {
         };
 
       getSkillServices = config:
-        lib.filterAttrs (
-          _: v:
-            (v.enabled or false)
-            && (v.skill.enabled or true)
-            && (v.skill.conf or null) != null
-        ) (config.neo.services or {});
+        lib.filterAttrs (_: v: (v.skill.enabled or true) && (v.skill.conf or null) != null) (enabledServices config);
 
       skillPublicUrl = {
         subdomain,

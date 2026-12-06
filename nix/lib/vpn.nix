@@ -1,5 +1,6 @@
 {lib, ...}: let
   neoUi = (import ./ui.nix {inherit lib;}).libExtensions.ui.neo.ui;
+  inherit ((import ./containers.nix {inherit lib;}).libExtensions.containers.neo) enabledServices;
 in {
   libExtensions.vpn = {
     neo = rec {
@@ -71,11 +72,11 @@ in {
         };
 
       getVpnServices = config:
-        lib.filterAttrs (_: v: (v.enabled or false) && (v.vpn.enabled or false)) config.neo.services;
+        lib.filterAttrs (_: v: v.vpn.enabled or false) (enabledServices config);
       vpnRoutedContainers = config:
         lib.optionals (config.neo.services.vpn.enabled or false) (lib.unique (lib.concatMap (s: s.vpn.containers) (lib.attrValues (getVpnServices config))));
       getDockerNetworkServices = config:
-        lib.filterAttrs (_: v: (v.enabled or false) && (v.vpn.networks or [] != [])) config.neo.services;
+        lib.filterAttrs (_: v: v.vpn.networks or [] != []) (enabledServices config);
     };
   };
 }
