@@ -10,7 +10,6 @@ fn activation_commit_message(activation_branch: &str, generation: u64) -> String
 }
 
 pub fn parse_generation_from_message(text: &str) -> Option<u64> {
-    // Prefer explicit trailer
     for line in text.lines() {
         let line = line.trim();
         if let Some(rest) = line
@@ -24,7 +23,6 @@ pub fn parse_generation_from_message(text: &str) -> Option<u64> {
             }
         }
     }
-    // Subject form: `(generation 221)`
     let lower = text.to_ascii_lowercase();
     if let Some(idx) = lower.find("(generation ") {
         let rest = &text[idx + "(generation ".len()..];

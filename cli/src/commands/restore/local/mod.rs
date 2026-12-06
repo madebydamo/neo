@@ -175,7 +175,7 @@ pub fn run(args: &RestoreArgs) -> Result<()> {
     finish(args)
 }
 
-/// Step 0, `--from-store` (asked here) and `--store-routes` (written by
+/// `--from-store` (asked here) and `--store-routes` (written by
 /// `--host`): the stores read over SSH.
 fn open_stores(args: &RestoreArgs, admin_key: Option<&Path>) -> Result<Stores> {
     let pick = args.repo.is_none() && args.from_backup.is_none();
@@ -194,7 +194,7 @@ fn open_stores(args: &RestoreArgs, admin_key: Option<&Path>) -> Result<Stores> {
     Ok(stores)
 }
 
-/// Step 0, `--from-backup` or a store's pick: the backup to restore from, and
+/// `--from-backup` or a store's pick: the backup to restore from, and
 /// the config repo in it when no repo is given (the admin key opens an
 /// encrypted backup).
 fn open_from_backup(
@@ -328,7 +328,7 @@ fn stage_and_adapt(args: &RestoreArgs, dirs: &Dirs, repo_url: &str) -> Result<St
     Ok(Staged { doc, zfs, mounted })
 }
 
-/// Step 3: escrowed host key and the tokens for private plugins.
+/// Escrowed host key and the tokens for private plugins.
 fn unlock(dirs: &Dirs, doc: &DocumentMut, key: Option<&Path>) -> Result<Unlocked> {
     let _ = fs::remove_dir_all(&dirs.identity);
     let identity = restore_identity(&dirs.staging, &dirs.identity, doc, key)?;
@@ -346,7 +346,6 @@ fn unlock(dirs: &Dirs, doc: &DocumentMut, key: Option<&Path>) -> Result<Unlocked
     })
 }
 
-/// Step 5: Disko.
 fn partition(args: &RestoreArgs, plan: &Plan) -> Result<()> {
     cap_arc();
     if let Some(script) = &plan.disko_script {
@@ -363,7 +362,7 @@ fn partition(args: &RestoreArgs, plan: &Plan) -> Result<()> {
     Ok(())
 }
 
-/// Step 6: data, from the next destination when one fails.
+/// Data, from the next destination when one fails.
 fn restore_data(args: &RestoreArgs, plan: &Plan) -> Result<()> {
     let (Some(first), Some(rel)) = (plan.first, &plan.config_rel) else {
         return Ok(());
@@ -403,7 +402,7 @@ fn restore_data(args: &RestoreArgs, plan: &Plan) -> Result<()> {
     )
 }
 
-/// Step 7: the config repo and the host key on the target.
+/// The config repo and the host key on the target.
 fn install_repo(
     args: &RestoreArgs,
     dirs: &Dirs,
@@ -449,7 +448,6 @@ fn install_repo(
     Ok(repo)
 }
 
-/// Step 7, continued: `nixos-install`.
 fn install(args: &RestoreArgs, dirs: &Dirs, unlocked: &Unlocked) -> Result<()> {
     // From the staging clone: the same commit, but owned by root. Nix refuses
     // the installed repo (owned by the neo user) as root ("not owned by
@@ -465,7 +463,7 @@ fn install(args: &RestoreArgs, dirs: &Dirs, unlocked: &Unlocked) -> Result<()> {
     )
 }
 
-/// Step 8, boot entry (UEFI): Neo's boot loader install puts NixOS first.
+/// Boot entry (UEFI): Neo's boot loader install puts NixOS first.
 fn boot_entry() {
     if !Path::new("/sys/firmware/efi/efivars").exists() {
         return;

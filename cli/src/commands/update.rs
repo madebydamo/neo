@@ -30,9 +30,6 @@ pub fn update(
     op.write_state(OpStatus::InProgress, "starting", None, None);
     let _tee = op.capture_stdio();
 
-    // Roll back the files the previous template provided and apply the
-    // (possibly newly updated) template; files the operator added stay
-    // (utils/template.rs).
     let template = resolve_template(config, profile);
     let report = op.step("flake init", || {
         template::install(config_path, &template, nix_cmd)

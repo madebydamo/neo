@@ -130,7 +130,7 @@ impl<'a> Encrypted<'a> {
         Ok(c)
     }
 
-    /// The newest snapshot: (time, size line).
+    /// `snapshot of 2026-12-05 03:00:12, 1.2 GiB`: the newest one.
     pub fn latest(&self) -> Result<String> {
         let out = output_checked(
             self.restic()?

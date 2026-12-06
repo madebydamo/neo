@@ -1,4 +1,4 @@
-// docker-update <container>: pull the container's current image and restart its docker-*.service.
+//! docker-update <container>: pull the container's current image and restart its docker-*.service.
 use anyhow::Result;
 use std::process::Command;
 

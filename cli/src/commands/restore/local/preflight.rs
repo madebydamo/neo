@@ -1,4 +1,4 @@
-//! Step 4 of the local restore: check that everything is there, find the
+//! Before the local restore touches a disk: check that everything is there, find the
 //! first readable backup destination, evaluate the config and print the plan.
 
 use anyhow::{bail, Context, Result};

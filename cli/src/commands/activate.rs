@@ -140,7 +140,6 @@ pub fn activate(
     Ok(())
 }
 
-/// The branches one activation commits to.
 struct Branches {
     activation: String,
     /// Only carries the commit over to the activation branch.

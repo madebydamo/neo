@@ -62,7 +62,7 @@ fn is_local_config_path(path: &str) -> bool {
         return true;
     }
     if !p.starts_with('/') {
-        return true; // relative
+        return true;
     }
     // Absolute under a home directory is typically laptop scaffolding.
     p.starts_with("/home/") || p.starts_with("/Users/")
