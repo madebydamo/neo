@@ -13,6 +13,7 @@ use std::process::{Command, Stdio};
 use super::source::{normalize_store_url, Format, Location, Source, StoreRef};
 use crate::commands::backup_store::list::StoreListing;
 use crate::commands::backup_store::{ClientReport, KeyInfo};
+use crate::utils::ssh::fingerprint;
 
 /// How this machine reaches the store's sshd (127.0.0.1:<sshPort> on the
 /// store server).
@@ -278,7 +279,7 @@ pub fn my_keys(extra: &[PathBuf]) -> Vec<MyKey> {
         None => keys.push(k),
     };
     for k in extra {
-        if let Some(fp) = fingerprint_of(k) {
+        if let Some(fp) = fingerprint(k, b"") {
             add(MyKey {
                 fingerprint: fp,
                 label: k.display().to_string(),
@@ -298,7 +299,7 @@ pub fn my_keys(extra: &[PathBuf]) -> Vec<MyKey> {
             .unwrap_or_default();
         pubs.sort();
         for p in pubs {
-            if let Some(fp) = fingerprint_of(&p) {
+            if let Some(fp) = fingerprint(&p, b"") {
                 let private = p.with_extension("");
                 add(MyKey {
                     fingerprint: fp,
@@ -338,23 +339,6 @@ fn tilde(p: &Path) -> String {
         },
         _ => p.display().to_string(),
     }
-}
-
-fn fingerprint_of(key: &Path) -> Option<String> {
-    let out = Command::new("ssh-keygen")
-        .args(["-l", "-E", "sha256", "-f"])
-        .arg(key)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    String::from_utf8_lossy(&out.stdout)
-        .split_whitespace()
-        .nth(1)
-        .map(str::to_string)
 }
 
 /// Whether one of your keys restores a client.

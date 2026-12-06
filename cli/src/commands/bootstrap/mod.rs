@@ -29,7 +29,7 @@ use crate::utils::backup::default_key;
 use crate::utils::command::{git_cmd, has_staged_changes};
 use crate::utils::fsutil::TempDir;
 use crate::utils::settings::{self, bool_at};
-use crate::utils::ssh::{with_user, Login};
+use crate::utils::ssh::{key_body, with_user, Login};
 
 #[derive(clap::Args, Debug, Clone)]
 pub struct BootstrapArgs {
@@ -417,8 +417,7 @@ fn ask_logins(
     let mut keys = strings(doc, &["core", "ssh", "authorizedKeys"]);
     match finish::public_key_of(key) {
         Ok(own) => {
-            let short = |k: &str| k.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
-            let known = keys.iter().any(|k| short(k) == short(&own));
+            let known = keys.iter().any(|k| key_body(k) == key_body(&own));
             if !known
                 && (keys.is_empty()
                     || p.yes_no(&format!("Add your key ({own}) to the SSH keys?"), true)?)

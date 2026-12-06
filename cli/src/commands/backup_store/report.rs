@@ -10,9 +10,10 @@ use std::process::Command;
 use super::recipients::{self, Role, Unlock};
 use super::{BackupEntry, ClientReport, KeyInfo, Report, StoreConfig, StoreSummary};
 use crate::utils::backup::encrypted::HEADER;
-use crate::utils::command::{output_with_stdin, stdout_checked};
+use crate::utils::command::stdout_checked;
 use crate::utils::fsutil::write_atomic;
 use crate::utils::profile::DEFAULT_CONFIG_REL;
+use crate::utils::ssh::fingerprint;
 use crate::utils::time::{now_epoch, parse_rfc3339};
 
 /// The marker backup.sh writes after a good run to a store.
@@ -540,22 +541,9 @@ fn parse_df_space(out: &str) -> Option<(u64, u64, u64)> {
 }
 
 pub(super) fn key_info(line: &str) -> Option<KeyInfo> {
-    let out = output_with_stdin(
-        Command::new("ssh-keygen").args(["-l", "-f", "-"]),
-        format!("{line}\n").as_bytes(),
-        "ssh-keygen",
-    )
-    .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let fingerprint = String::from_utf8_lossy(&out.stdout)
-        .split_whitespace()
-        .nth(1)?
-        .to_string();
     Some(KeyInfo {
         label: key_label(line),
-        fingerprint,
+        fingerprint: fingerprint(Path::new("-"), format!("{line}\n").as_bytes())?,
         role: String::new(),
     })
 }

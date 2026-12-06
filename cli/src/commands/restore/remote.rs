@@ -23,7 +23,7 @@ use crate::utils::command::{
     confirm, nix_command, output_with_stdin, shell_quote, shell_words, stdout_checked,
 };
 use crate::utils::fsutil::TempDir;
-use crate::utils::ssh::{self, split_port};
+use crate::utils::ssh::{self, Login};
 
 const UNIT: &str = "neo-restore";
 
@@ -123,32 +123,23 @@ impl RestoreArgs {
 pub(crate) const INSTALLER_TEST: &str = "test -e /etc/NIXOS && command -v nixos-install >/dev/null && case $(findmnt -no FSTYPE /) in tmpfs|overlay|rootfs) true;; *) false;; esac";
 
 pub(super) struct Target {
-    pub(super) host: String,
-    port: Option<String>,
-    /// The admin key also logs in (besides the agent and ssh's defaults).
+    /// Ephemeral; the admin key also logs in (besides the agent and ssh's defaults).
+    pub(super) login: Login,
     key: PathBuf,
 }
 
 impl Target {
     fn new(spec: &str, key: PathBuf) -> Self {
-        let (host, port) = split_port(spec);
-        Self { host, port, key }
-    }
-
-    fn ssh_opts(&self, ephemeral: bool) -> Vec<String> {
-        ssh::opts(self.port.as_deref(), Some(&self.key), ephemeral)
-    }
-
-    pub(super) fn ssh(&self, ephemeral: bool, script: &str) -> Command {
-        let mut c = Command::new("ssh");
-        c.args(self.ssh_opts(ephemeral)).arg(&self.host).arg(script);
-        c
+        Self {
+            login: Login::new(spec, Some(&key), true),
+            key,
+        }
     }
 
     /// ssh with the options, without the host (for `-N -R …`).
-    pub(super) fn ssh_command(&self, ephemeral: bool) -> Command {
+    pub(super) fn ssh_command(&self) -> Command {
         let mut c = Command::new("ssh");
-        c.args(self.ssh_opts(ephemeral));
+        c.args(self.login.opts());
         c
     }
 
@@ -156,9 +147,9 @@ impl Target {
     /// server with it (store over SSH, direct).
     pub(super) fn ssh_agent(&self, script: &str) -> Command {
         let mut c = Command::new("ssh");
-        c.args(self.ssh_opts(true))
+        c.args(self.login.opts())
             .args(["-A", "-o", "ForwardAgent=yes"])
-            .arg(&self.host)
+            .arg(&self.login.user_host)
             .arg(script);
         c
     }
@@ -166,32 +157,25 @@ impl Target {
     /// A private file `dir/name` on the new machine.
     pub(super) fn write_file(&self, dir: &str, name: &str, content: &[u8]) -> Result<()> {
         let out = output_with_stdin(
-            &mut self.ssh(
-                true,
-                &format!(
-                    "umask 077; mkdir -p {d} && cat > {d}/{name}",
-                    d = shell_quote(dir)
-                ),
-            ),
+            &mut self.login.ssh(&format!(
+                "umask 077; mkdir -p {d} && cat > {d}/{name}",
+                d = shell_quote(dir)
+            )),
             content,
             "write a file on the new machine",
         )?;
         if !out.status.success() {
-            bail!("writing {dir}/{name} on {} failed", self.host);
+            bail!("writing {dir}/{name} on {} failed", self.login.user_host);
         }
         Ok(())
-    }
-
-    pub(super) fn ssh_ok(&self, ephemeral: bool, script: &str) -> bool {
-        ssh::succeeds(&mut self.ssh(ephemeral, script))
     }
 
     fn nix_to_store(&self, args: &[&str]) -> Command {
         let mut c = nix_command("nix");
         c.args(args)
             .args(["--no-check-sigs", "--to"])
-            .arg(format!("ssh-ng://{}", self.host))
-            .env("NIX_SSHOPTS", self.ssh_opts(true).join(" "));
+            .arg(format!("ssh-ng://{}", self.login.user_host))
+            .env("NIX_SSHOPTS", self.login.opts().join(" "));
         c
     }
 
@@ -216,9 +200,9 @@ impl Target {
             &p,
             &p,
             "--target-host",
-            &self.host,
+            &self.login.user_host,
         ]);
-        if let Some(port) = &self.port {
+        if let Some(port) = &self.login.port {
             anywhere.args(["--ssh-port", port]);
         }
         // Not `-i`: that ssh-adds the key to the user's agent (a gpg-agent then
@@ -229,20 +213,27 @@ impl Target {
         execute_command(&mut anywhere)?;
         println!("Waiting for the installer …");
         if !ssh::poll_until(Duration::from_secs(600), Duration::from_secs(5), || {
-            self.ssh_ok(true, INSTALLER_TEST)
+            self.login.ok(INSTALLER_TEST)
         }) {
-            bail!("{} did not come back as a NixOS installer", self.host);
+            bail!(
+                "{} did not come back as a NixOS installer",
+                self.login.user_host
+            );
         }
         Ok(())
     }
 
     /// An installer already? Otherwise kexec into one (the disk is not touched).
     fn ensure_installer(&self, yes: bool) -> Result<()> {
-        if self.ssh_ok(true, INSTALLER_TEST) {
+        if self.login.ok(INSTALLER_TEST) {
             return Ok(());
         }
-        let host = &self.host;
-        if !self.ssh_ok(false, "true") {
+        let host = &self.login.user_host;
+        let known_host = Login {
+            ephemeral: false,
+            ..self.login.clone()
+        };
+        if !known_host.ok("true") {
             bail!("cannot log in to {host} as root with your SSH key");
         }
         println!(
@@ -262,7 +253,7 @@ impl Target {
         }
         if let Ok(pkg) = env::var("NEO_PACKAGE") {
             if pkg.starts_with("/nix/store/") && Path::new(&pkg).exists() {
-                println!("Copying this neo to {} …", self.host);
+                println!("Copying this neo to {} …", self.login.user_host);
                 let copied = self
                     .nix_to_store(&["copy"])
                     .arg(&pkg)
@@ -278,7 +269,7 @@ impl Target {
     }
 
     fn copy_repo_and_key(&self, staged: &Path) -> Result<()> {
-        let host = &self.host;
+        let host = &self.login.user_host;
         println!("Copying the config repo and your key into the installer's RAM …");
         let mut tar = Command::new("tar")
             .arg("-C")
@@ -287,9 +278,7 @@ impl Target {
             .stdout(Stdio::piped())
             .spawn()
             .context("tar")?;
-        let unpack = self.ssh(
-            true,
-            &format!("set -e; rm -rf {WORK_DIR}/repo {WORK_DIR}/config; mkdir -p {WORK_DIR}; chmod 700 {WORK_DIR}; tar -C {WORK_DIR} -xf -; mv {WORK_DIR}/config {WORK_DIR}/repo; chown -R root:root {WORK_DIR}/repo"),
+        let unpack = self.login.ssh(&format!("set -e; rm -rf {WORK_DIR}/repo {WORK_DIR}/config; mkdir -p {WORK_DIR}; chmod 700 {WORK_DIR}; tar -C {WORK_DIR} -xf -; mv {WORK_DIR}/config {WORK_DIR}/repo; chown -R root:root {WORK_DIR}/repo"),
         )
         .stdin(tar.stdout.take().context("tar stdout")?)
         .status()?;
@@ -304,7 +293,8 @@ impl Target {
     fn copy_private_file(&self, from: &Path, name: &str) -> Result<()> {
         let file = fs::File::open(from).with_context(|| format!("open {}", from.display()))?;
         if !self
-            .ssh(true, &format!("umask 077; cat > {WORK_DIR}/{name}"))
+            .login
+            .ssh(&format!("umask 077; cat > {WORK_DIR}/{name}"))
             .stdin(file)
             .status()?
             .success()
@@ -317,17 +307,16 @@ impl Target {
     /// Keys out of the installer's RAM when no restore follows. A started
     /// restore removes them itself (--shred-key).
     fn remove_keys(&self) {
-        self.ssh_ok(
-            true,
-            &format!("rm -f {WORK_DIR}/{ADMIN_KEY} {WORK_DIR}/{BACKUP_KEY}"),
-        );
+        self.login.ok(&format!(
+            "rm -f {WORK_DIR}/{ADMIN_KEY} {WORK_DIR}/{BACKUP_KEY}"
+        ));
     }
 
     /// Every locked input (nixpkgs, neo, plugins) into the installer's store:
     /// fetched here with this computer's credentials, so private plugins need
     /// no tokens there and the target does not download them again.
     fn copy_inputs(&self, repo: &Path) -> Result<()> {
-        println!("Copying the config's inputs to {} …", self.host);
+        println!("Copying the config's inputs to {} …", self.login.user_host);
         let archived = self
             .nix_to_store(&["flake", "archive"])
             .arg(repo)
@@ -341,14 +330,15 @@ impl Target {
 
     /// Stream the unit's journal until it ends; fail unless it succeeded.
     fn follow(&self, rebooting: bool) -> Result<()> {
-        let host = &self.host;
+        let host = &self.login.user_host;
         let script = format!(
             "journalctl -fu {UNIT} -o cat -n all & j=$!; \
              while [ \"$(systemctl show -p ActiveState --value {UNIT})\" != inactive ] && [ \"$(systemctl show -p ActiveState --value {UNIT})\" != failed ]; do sleep 2; done; \
              sleep 1; kill $j; echo {RESULT_MARK}$(systemctl show -p Result --value {UNIT})"
         );
         let mut child = self
-            .ssh(true, &script)
+            .login
+            .ssh(&script)
             .stdout(Stdio::piped())
             .spawn()
             .context("follow the restore")?;
@@ -435,7 +425,7 @@ pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
         fs::File::open(k).with_context(|| format!("open {}", k.display()))?;
     }
     let target = Target::new(host, key.clone());
-    let host = target.host.as_str();
+    let host = target.login.user_host.as_str();
 
     // Stage it on the client: it has the credentials for a private repo. Without
     // a repo, take it out of the backup here (the admin key opens it).
@@ -526,10 +516,8 @@ pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
     let check = format!("{cmd} --check");
     println!("Checking on {host} …");
     if !target
-        .ssh(
-            true,
-            &format!("PATH=/run/current-system/sw/bin:$PATH {check}"),
-        )
+        .login
+        .ssh(&format!("PATH=/run/current-system/sw/bin:$PATH {check}"))
         .status()?
         .success()
     {
@@ -559,7 +547,7 @@ pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
     let start = format!(
         "systemctl reset-failed {UNIT} 2>/dev/null; systemd-run --unit={UNIT} -p LimitNOFILE=1048576 -p WorkingDirectory=/root -E HOME=/root -E PATH=/run/current-system/sw/bin {cmd} --yes --shred-key{reboot}"
     );
-    execute_command(&mut target.ssh(true, &start))?;
+    execute_command(&mut target.login.ssh(&start))?;
     println!("Restore runs on {host} as unit {UNIT}; it keeps going if this connection drops (ssh root@… journalctl -fu {UNIT}).");
     if paths.as_ref().is_some_and(|p| p.has_relay()) {
         println!("! The data comes through this computer: keep this terminal open until the data is copied (step 6).");
@@ -730,14 +718,17 @@ mod tests {
     #[test]
     fn ssh_options_carry_port_and_key() {
         let t = Target::new("root@box:2222", PathBuf::from("/k"));
-        let o = t.ssh_opts(true).join(" ");
+        let o = t.login.opts().join(" ");
         assert!(o.contains("-p 2222") && o.ends_with("-i /k"), "{o}");
         assert!(o.contains("UserKnownHostsFile=/dev/null"));
-        let o = Target::new("root@box", PathBuf::from("/k"))
-            .ssh_opts(false)
-            .join(" ");
+        let o = Login {
+            ephemeral: false,
+            ..Target::new("root@box", PathBuf::from("/k")).login
+        }
+        .opts()
+        .join(" ");
         assert!(!o.contains("-p ") && o.contains("accept-new"), "{o}");
-        assert_eq!(t.host, "root@box");
+        assert_eq!(t.login.user_host, "root@box");
     }
 
     #[test]

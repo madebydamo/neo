@@ -16,6 +16,33 @@ pub fn split_port(host: &str) -> (String, Option<String>) {
     (host.to_string(), None)
 }
 
+/// A public key line without its comment: `ssh-ed25519 AAAA…`.
+pub fn key_body(line: &str) -> String {
+    line.split_whitespace()
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// `SHA256:…` of a key file, public or private; the file `-` reads `stdin`.
+pub fn fingerprint(file: &Path, stdin: &[u8]) -> Option<String> {
+    let out = crate::utils::command::output_with_stdin(
+        Command::new("ssh-keygen")
+            .args(["-l", "-E", "sha256", "-f"])
+            .arg(file),
+        stdin,
+        "ssh-keygen",
+    )
+    .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .nth(1)
+        .map(str::to_string)
+}
+
 pub fn with_user(spec: &str, user: &str) -> String {
     if spec.contains('@') {
         spec.to_string()

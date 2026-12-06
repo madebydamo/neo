@@ -13,6 +13,7 @@ use crate::utils::fsutil::write_private;
 use crate::utils::secrets_store::{decrypt_with_key, IDENTITY_FILE};
 use crate::utils::secrets_yaml::{self, Backend, Node};
 use crate::utils::settings::{self, item_at, recorded_host_key};
+use crate::utils::ssh::key_body;
 
 pub(crate) mod local;
 pub(crate) mod remote;
@@ -221,9 +222,8 @@ pub(crate) fn restore_identity(
         bail!("{IDENTITY_FILE} does not hold ssh_host_ed25519_key(_pub)");
     };
     let recorded = recorded_host_key(doc);
-    let short = |k: &str| k.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
     if let Some(r) = recorded {
-        if short(r) != short(public) {
+        if key_body(r) != key_body(public) {
             bail!("escrowed host key does not match core.secrets.hostKey; refusing to restore a foreign identity");
         }
     }

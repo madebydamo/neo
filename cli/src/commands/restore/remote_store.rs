@@ -46,13 +46,10 @@ impl StorePaths {
 
     pub fn close(&mut self, target: &Target) {
         for sock in self.masters.drain(..) {
-            target.ssh_ok(
-                true,
-                &format!(
-                    "ssh -S {} -O exit neo-store 2>/dev/null",
-                    shell_quote(&sock)
-                ),
-            );
+            target.login.ok(&format!(
+                "ssh -S {} -O exit neo-store 2>/dev/null",
+                shell_quote(&sock)
+            ));
         }
         for c in &mut self.relays {
             let _ = c.kill();
@@ -104,13 +101,16 @@ pub(super) fn open(
         }
         pin_store_key(target, route)?;
         if via != StoreVia::Relay {
-            println!("Trying the direct way from {} to {login} …", target.host);
+            println!(
+                "Trying the direct way from {} to {login} …",
+                target.login.user_host
+            );
             match direct(target, i, route, login, clients, has_backup_key) {
                 Ok((r, socks)) => {
                     paths.masters.extend(socks);
                     paths.lines.push(format!(
                         "{}: direct; uses your SSH agent on {} to log in to {login}",
-                        route.url, target.host
+                        route.url, target.login.user_host
                     ));
                     out.push(r);
                     continue;
@@ -140,8 +140,11 @@ fn pin_store_key(target: &Target, route: &StoreRoute) -> Result<()> {
         "umask 077; mkdir -p {WORK_DIR}; touch {file}; grep -qxF {l} {file} || echo {l} >> {file}",
         l = shell_quote(&line)
     );
-    if !target.ssh_ok(true, &script) {
-        bail!("writing the store's host key on {} failed", target.host);
+    if !target.login.ok(&script) {
+        bail!(
+            "writing the store's host key on {} failed",
+            target.login.user_host
+        );
     }
     Ok(())
 }
@@ -235,10 +238,9 @@ fn direct(
             .context("open the master connection")?;
         if !out.status.success() {
             for s in &socks {
-                target.ssh_ok(
-                    true,
-                    &format!("ssh -S {} -O exit neo-store", shell_quote(s)),
-                );
+                target
+                    .login
+                    .ok(&format!("ssh -S {} -O exit neo-store", shell_quote(s)));
             }
             bail!(
                 "{} did not let the new machine in through {login}: {}",
@@ -246,7 +248,10 @@ fn direct(
                 reason(&String::from_utf8_lossy(&out.stderr))
             );
         }
-        println!("✓ {} reaches the store for {client} directly", target.host);
+        println!(
+            "✓ {} reaches the store for {client} directly",
+            target.login.user_host
+        );
         socks.push(sock);
     }
     Ok((
@@ -301,7 +306,7 @@ fn relay(
     let p = free_local_port()?;
     println!(
         "Opening the relay: {} → this computer → {login} → the store …",
-        target.host
+        target.login.user_host
     );
     let mut local = Command::new("ssh")
         .args([
@@ -323,7 +328,7 @@ fn relay(
     for attempt in 0..3 {
         let q = remote_port(attempt);
         let mut remote = target
-            .ssh_command(true)
+            .ssh_command()
             .args([
                 "-N",
                 "-o",
@@ -331,7 +336,7 @@ fn relay(
                 "-R",
                 &format!("127.0.0.1:{q}:127.0.0.1:{p}"),
             ])
-            .arg(&target.host)
+            .arg(&target.login.user_host)
             .stdin(Stdio::null())
             .spawn()
             .context("ssh -R to the new machine")?;
@@ -364,7 +369,7 @@ fn relay(
                 last_err = format!("port {q} on the new machine is taken, or the login failed");
                 break;
             }
-            if target.ssh_ok(true, &probe) {
+            if target.login.ok(&probe) {
                 println!("✓ The relay works (new machine port {q})");
                 return Ok((
                     StoreRoute {
