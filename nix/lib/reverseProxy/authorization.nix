@@ -8,27 +8,10 @@ in {
       # Location-block snippet. Leading "\n  " is required for the dashboard regex.
       authBlock = config: cfg: lib.optionalString (authOn config cfg) "\n    include /config/nginx/tinyauth-location.conf;";
 
-      authLocations = config: cfg: lib.optionalString (authOn config cfg) "\n  include /config/nginx/tinyauth-server.conf;";
+      authLocations = config: cfg: lib.optionalString (authOn config cfg) "\n  include /config/nginx/neo-tinyauth-server.conf;";
 
-      # Redirect target comes from Tinyauth (X-Tinyauth-Location), including 403.
-      tinyauthLocationConf = ''
-        ## Send a subrequest to tinyauth to verify if the user is authenticated and has permission to access the resource
-        auth_request /tinyauth;
-        auth_request_set $redirection_url $upstream_http_x_tinyauth_location;
-        error_page 401 403 =302 $redirection_url;
-
-        ## Translate the user information response headers from the auth subrequest into variables
-        auth_request_set $email $upstream_http_remote_email;
-        auth_request_set $groups $upstream_http_remote_groups;
-        auth_request_set $name $upstream_http_remote_name;
-        auth_request_set $user $upstream_http_remote_user;
-
-        ## Inject the user information into the request made to the actual upstream
-        proxy_set_header Remote-Email $email;
-        proxy_set_header Remote-Groups $groups;
-        proxy_set_header Remote-Name $name;
-        proxy_set_header Remote-User $user;
-      '';
+      # The location snippet is SWAG's stock tinyauth-location.conf (redirect
+      # from X-Tinyauth-Location, Remote-* headers); Neo does not write it.
 
       # Port stays neo's; the sample hardcodes 3000. No proxy.conf here:
       # that file's Host/Upgrade headers do not belong on the auth subrequest.

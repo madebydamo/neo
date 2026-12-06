@@ -61,6 +61,15 @@
         set_real_ip_from 127.0.0.1;
         real_ip_header proxy_protocol;
       '';
+
+      # Http-context includes, written as site-confs/00-neo-http.conf. The stock
+      # nginx.conf loads site-confs/*.conf inside http, so it stays unpatched.
+      swagHttpIncludesConf = ''
+        ## Neo-managed — http-context maps, geo and conf.d snippets.
+        include /config/nginx/conf.d/*.conf;
+        include /config/nginx/dbip.conf;
+        include /config/nginx/ingress-maps.conf;
+      '';
     };
   };
 }

@@ -43,7 +43,7 @@ in {
         web = "Internet";
       };
 
-      # HTTP-context maps + geo. Included from nginx.conf (see swag-patcher).
+      # HTTP-context maps + geo. Included via swagHttpIncludesConf (site-confs/00-neo-http.conf).
       # netbirdRanges: the NetBird network's address ranges (empty without
       # the client). They lie in private or Tailscale space, so they are
       # asked first.

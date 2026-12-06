@@ -1,32 +1,8 @@
-NGINX_CONF="$APPDATA/nginx/nginx.conf"
-echo "=== Patching nginx.conf ==="
-
-# SWAG copies nginx.conf from the image after the container is already
-# "started". Patching too early is a silent no-op (the setup unit then stays
-# done), so $lan-ip from dbip.conf never exists. Fail until the insertion
-# point is there; the setup unit tries again.
-if ! { [ -f "$NGINX_CONF" ] && grep -qE 'include[[:space:]]+/config/nginx/resolver\.conf;' "$NGINX_CONF"; }; then
-  echo "⚠ nginx.conf not ready yet (no resolver.conf include)" >&2
-  exit 1
-fi
-
-# add_include FILE REGEX LABEL: include /config/nginx/FILE after the resolver.conf include.
-add_include() {
-  if ! grep -qE "^[[:space:]]*include[[:space:]]+/config/nginx/$2;" "$NGINX_CONF"; then
-    sed -i "/include \/config\/nginx\/resolver\.conf;/a \    include /config/nginx/$1;" "$NGINX_CONF"
-    echo "→ Added $3 include"
-  else
-    echo "→ $3 include already present"
-  fi
-}
-add_include 'conf.d/*.conf' 'conf\.d/\*\.conf' conf.d
-add_include dbip.conf 'dbip\.conf' dbip.conf
-add_include ingress-maps.conf 'ingress-maps\.conf' ingress-maps.conf
-
 PROXY_CONF="$APPDATA/nginx/proxy.conf"
 echo "=== Patching proxy.conf ==="
 
-# SWAG writes it next to nginx.conf; fail until it is there (the unit retries).
+# SWAG copies the stock proxy.conf after the container is already "started";
+# fail until it is there (the unit retries).
 if [ ! -f "$PROXY_CONF" ]; then
   echo "⚠ proxy.conf not there yet" >&2
   exit 1

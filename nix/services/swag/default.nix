@@ -194,12 +194,14 @@
             content = lib.neo.realIpConf;
           }
           {
-            file = "nginx/tinyauth-location.conf";
-            content = lib.neo.tinyauthLocationConf;
+            # Neo's own name: SWAG's tinyauth-server.conf stays stock and unused.
+            file = "nginx/neo-tinyauth-server.conf";
+            content = lib.neo.mkTinyauthServerConf config;
           }
           {
-            file = "nginx/tinyauth-server.conf";
-            content = lib.neo.mkTinyauthServerConf config;
+            # Loaded in http context by the stock nginx.conf, so nginx.conf stays unpatched.
+            file = "nginx/site-confs/00-neo-http.conf";
+            content = lib.neo.swagHttpIncludesConf;
           }
         ];
       in
@@ -259,7 +261,7 @@
                 "rm -f ${appdataSwag}/nginx/proxy.conf || true"
                 "rm -f ${appdataSwag}/nginx/nginx.conf || true"
                 # SWAG copies these from its .sample only when missing, so a kept copy misses upstream changes: delete them.
-                "rm -f ${appdataSwag}/nginx/{ssl,authelia-location,authelia-server,authentik-location,authentik-server,ldap-location,ldap-server}.conf"
+                "rm -f ${appdataSwag}/nginx/{ssl,authelia-location,authelia-server,authentik-location,authentik-server,ldap-location,ldap-server,tinyauth-location,tinyauth-server}.conf"
                 (lib.neo.mkEnsureDirs config [
                   appdataSwag
                   "${appdataSwag}/nginx"
@@ -340,7 +342,7 @@
           systemd.services."swag-patcher" = lib.neo.mkSetupService {
             inherit pkgs;
             name = "swag-patcher";
-            description = "Patch SWAG nginx config (conf.d, dbip, iframe proxy)";
+            description = "Patch SWAG proxy.conf (iframe embedding) and reload nginx";
             containers = ["swag"];
             # preStart deletes nginx.conf: re-run when SWAG restarts.
             partOf = ["docker-swag.service"];

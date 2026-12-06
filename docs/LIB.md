@@ -166,8 +166,9 @@ systemd.services.docker-myapp.preStart = lib.neo.mkActivationScriptForFile confi
 | `authLocations` | `config: cfg:` | Server-level `/tinyauth` include, or `""` |
 | `getProxiedServices` | `config` | Enabled services with a non-null `subdomain` |
 | `serviceProxyConf` | `config: cfg:` | The vhost SWAG writes for a service: `proxyConf`, else the one `proxyTo` builds, else null; **internal** |
-| `tinyauthLocationConf`, `mkTinyauthServerConf config` | | Contents of `tinyauth-location.conf` / `tinyauth-server.conf`; **internal** |
+| `mkTinyauthServerConf config` | | Contents of `neo-tinyauth-server.conf` (the location snippet is SWAG's stock `tinyauth-location.conf`); **internal** |
 | `listenHttpsConf`, `httpsListenInclude`, `httpsProxyProtocolContainerPort` (8443), `errorPagesConf`, `realIpConf` | | Listener snippets behind `listen-https.conf`; **internal** |
+| `swagHttpIncludesConf` | | `site-confs/00-neo-http.conf`: http-context includes (`conf.d/*.conf`, `dbip.conf`, `ingress-maps.conf`), so SWAG's `nginx.conf` stays stock; **internal** |
 | `geoAccessInclude`, `geoAccessConf`, `mkDbipConf geo` | | Geo allow/deny snippets; **internal** |
 | `ingressVariants`, `ingressChoiceLabels`, `mkIngressMapsConf { services, netbirdRanges ? [], forceWebPort ? null }`, `ingressAccessConf` | | Per-service ingress maps; **internal** |
 

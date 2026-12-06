@@ -269,7 +269,7 @@
       listen=${./listen.nix}
       swag=${../../services/swag/default.nix}
       option=${./reverseProxy.nix}
-      patcher=${../../services/swag/swag-patcher.sh}
+      httpIncludes=${pkgs.writeText "swag-http-includes" (import ./listen.nix {inherit lib;}).libExtensions.listen.neo.swagHttpIncludesConf}
       ratholeOpt=${../../services/rathole/option.nix}
 
       if ! grep -q 'ingress-access.conf' "$listen"; then
@@ -292,8 +292,8 @@
         echo "FAIL rathole option.nix must declare isWeb" >&2
         exit 1
       fi
-      if ! grep -q 'ingress-maps.conf' "$patcher"; then
-        echo "FAIL swag-patcher must include ingress-maps.conf in nginx.conf" >&2
+      if ! grep -q 'ingress-maps.conf' "$httpIncludes"; then
+        echo "FAIL swagHttpIncludesConf must include ingress-maps.conf" >&2
         exit 1
       fi
       if ! grep -q 'ingress' "$option"; then

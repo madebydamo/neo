@@ -14,7 +14,6 @@
       services=${../.}
       lib=${../../lib}
       templates=${../../../templates}
-      patcher=${./swag-patcher.sh}
 
       hits="$(
         grep -RInE --include='*.nix' --include='*.conf' \
@@ -41,26 +40,24 @@
         exit 1
       fi
 
-      export APPDATA="$TMPDIR/swag"
-      export NEO_UID="$(id -u)"
-      export NEO_GID="$(id -g)"
-      export NEO_SUPPORT=false
-      export DASHBOARD_SUBDOMAIN=swag
-      mkdir -p "$APPDATA/nginx/proxy-confs" "$APPDATA/nginx/conf.d"
-      cat > "$APPDATA/nginx/nginx.conf" <<'EOF'
-      http {
-          include /config/nginx/resolver.conf;
-          server { listen 80; }
-      }
-      EOF
-      touch "$APPDATA/nginx/proxy.conf"
-      bash "$patcher"
-      grep -qE 'include[[:space:]]+/config/nginx/dbip\.conf;' "$APPDATA/nginx/nginx.conf"
-      grep -qE 'include[[:space:]]+/config/nginx/ingress-maps\.conf;' "$APPDATA/nginx/nginx.conf"
-      grep -qE 'include[[:space:]]+/config/nginx/conf\.d/\*\.conf;' "$APPDATA/nginx/nginx.conf"
-
       touch "$out"
     '';
+
+    # The stock nginx.conf stays unpatched: Neo's http-context includes load
+    # from site-confs/00-neo-http.conf, which preStart writes before SWAG starts.
+    checks.swag-http-includes = let
+      conf = (import ../../lib/reverseProxy/listen.nix {inherit lib;}).libExtensions.listen.neo.swagHttpIncludesConf;
+    in
+      assert lib.all (f: lib.hasInfix "include /config/nginx/${f};" conf) ["conf.d/*.conf" "dbip.conf" "ingress-maps.conf"];
+        pkgs.runCommand "swag-http-includes" {} ''
+          set -euo pipefail
+          grep -qF 'nginx/site-confs/00-neo-http.conf' ${./default.nix}
+          if grep -n 'NGINX_CONF\|sed -i.*nginx\.conf' ${./swag-patcher.sh}; then
+            echo "ERROR: swag-patcher must not edit nginx.conf; add http includes to swagHttpIncludesConf." >&2
+            exit 1
+          fi
+          touch "$out"
+        '';
 
     # Regression: a location that includes proxy.conf sets none of its headers again (nginx sends them twice: 400 from aiohttp).
     checks.swag-proxy-conf-duplicates = let
