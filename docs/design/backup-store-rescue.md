@@ -207,7 +207,7 @@ You need, in addition: Nix with flakes, your normal SSH login to this server fro
 and root SSH to the new machine with your admin key.
 
 ```
-nix run github:madebydamo/neo -- restore \
+nix run --refresh github:madebydamo/neo -- restore \
   --from-store <your login to this server> --client brugg \
   --host root@<new IP>
 ```
@@ -236,7 +236,7 @@ You need, in addition:
 - ○ Root SSH from your computer to the new machine with your admin key.
 
 ```
-nix run github:madebydamo/neo -- restore \
+nix run --refresh github:madebydamo/neo -- restore \
   --from-backup https://brugg@backup.example.com/backups \
   --host root@<new IP> --key ~/.ssh/id_ed25519
 ```

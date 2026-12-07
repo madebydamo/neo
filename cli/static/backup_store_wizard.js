@@ -101,7 +101,7 @@
     var repo = data.gitRemote || '<your config repo>';
     var parts = [];
     var installer = state.where === 'nixos';
-    parts.push((installer ? NIX : 'nix') + ' run ' + NEO_FLAKE + ' -- restore' + (zfs ? ' ' + shellArg(repo) : ''));
+    parts.push((installer ? NIX : 'nix') + ' run --refresh ' + NEO_FLAKE + ' -- restore' + (zfs ? ' ' + shellArg(repo) : ''));
     var source = r === 'ssh' ? storeArgs(state, data) : zfs ? [] : httpsArgs(state, data);
     if (source.length) parts.push(source.map(shellArg).join(' '));
     if (installer) {

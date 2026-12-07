@@ -256,7 +256,7 @@ fn wizard_data(
 fn command_ssh(c: &ClientReport) -> String {
     let repo = zfs_repo(c).map(|r| format!(" {r}")).unwrap_or_default();
     format!(
-        "nix run {NEO_FLAKE} -- restore{repo} \\\n  --from-store <your login to this server> --client {} \\\n  --host root@<new IP>",
+        "nix run --refresh {NEO_FLAKE} -- restore{repo} \\\n  --from-store <your login to this server> --client {} \\\n  --host root@<new IP>",
         c.name
     )
 }
@@ -573,14 +573,16 @@ fn restore_source(c: &ClientReport, url: &str) -> String {
 fn command_computer(c: &ClientReport, url: &str) -> String {
     let src = restore_source(c, url);
     format!(
-        "nix run {NEO_FLAKE} -- restore{src} \\\n  --host root@<new IP> --key ~/.ssh/id_ed25519"
+        "nix run --refresh {NEO_FLAKE} -- restore{src} \\\n  --host root@<new IP> --key ~/.ssh/id_ed25519"
     )
 }
 
 fn command_nixos(c: &ClientReport, url: &str) -> String {
     let nix = "nix --extra-experimental-features 'nix-command flakes'";
     let src = restore_source(c, url);
-    format!("{nix} run {NEO_FLAKE} -- restore{src} \\\n  --key /root/admin_key --shred-key")
+    format!(
+        "{nix} run --refresh {NEO_FLAKE} -- restore{src} \\\n  --key /root/admin_key --shred-key"
+    )
 }
 
 #[derive(FromForm)]

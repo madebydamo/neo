@@ -62,7 +62,7 @@ test('commands carry the answers', () => {
   const https = w.command(state({ host: '203.0.113.7' }), up, data);
   assert.equal(
     https,
-    'nix run github:madebydamo/neo -- restore \\\n  --from-backup https://meilen@backup.example.com/backup/meilen \\\n  --host root@203.0.113.7 --key ~/.ssh/id_ed25519',
+    'nix run --refresh github:madebydamo/neo -- restore \\\n  --from-backup https://meilen@backup.example.com/backup/meilen \\\n  --host root@203.0.113.7 --key ~/.ssh/id_ed25519',
   );
   const ssh = w.command(state({ host: 'root@x', login: 'homeserver@brugg', disk: '/dev/sdb', keyPath: '~/.ssh/admin key' }), down, data);
   assert.match(ssh, /--from-store homeserver@brugg --client meilen/);
