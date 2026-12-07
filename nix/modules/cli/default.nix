@@ -163,6 +163,7 @@ in {
     ...
   }: {
     packages.neo = packageWrapper pkgs cfgPackage config.packages.neo-web-css;
+    packages.default = config.packages.neo;
     # `nix flake check` (and so `just check`) runs the Rust tests and clippy.
     checks = let
       inherit (crate pkgs) craneLib checkArgs;
