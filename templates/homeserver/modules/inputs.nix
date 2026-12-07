@@ -54,7 +54,7 @@
 in {
   flake-file.inputs =
     {
-      nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+      nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
       neo.url = neoInput;
       neo.inputs.nixpkgs.follows = "nixpkgs";
     }

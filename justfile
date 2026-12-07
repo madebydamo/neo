@@ -102,7 +102,7 @@ launch: shutdown build
   # Host libs (e.g. alsa-lib) built against another glibc break QEMU.
   unset LD_LIBRARY_PATH
   export QEMU_NET_OPTS="hostfwd=tcp::2222-:22"
-  export QEMU_OPTS="-smp 4 -m 8G -monitor tcp:{{qemu_monitor}},server,nowait ${shares}"
+  export QEMU_OPTS="-monitor tcp:{{qemu_monitor}},server,nowait ${shares}"
   if [ -f ./build/result/bin/run-nixos-vm ]; then
     ./build/result/bin/run-nixos-vm &
   else

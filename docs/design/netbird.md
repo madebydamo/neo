@@ -44,9 +44,9 @@ Three things changed the plan:
 
 | Fact | Consequence for Neo |
 |------|---------------------|
-| Self-hosting is two images since v0.65: `netbirdio/netbird-server` (management, signal, relay, STUN and a built-in login in one process) and `netbirdio/dashboard` | Two containers. The older layout (four services, coturn, an external OIDC provider is required) is what the NixOS module in nixpkgs 26.05 builds: not used |
+| Self-hosting is two images since v0.65: `netbirdio/netbird-server` (management, signal, relay, STUN and a built-in login in one process) and `netbirdio/dashboard` | Two containers. The older layout (four services, coturn, an external OIDC provider is required) is what the NixOS module in nixpkgs 26.11 builds: not used |
 | One hostname on TCP 443 carries everything: REST, gRPC (HTTP/2), WebSocket (relay, signal). **UDP 3478 (STUN) must be reachable directly** | Fits behind SWAG with a hand-written vhost. STUN cannot go through rathole/streamproxy (§5.5) |
-| nixpkgs 26.05 (pinned) has the client 0.71.4 and its module `services.netbird`. No package for the combined server or the reverse proxy | Client native, server as containers |
+| nixpkgs 26.11 (pinned) has the client 0.82.0 and its module `services.netbird`. No package for the combined server or the reverse proxy | Client native, server as containers |
 | Each network gets a random /16 out of `100.64.0.0/10`, the range Tailscale uses too. **The range is a setting of the network** (dashboard, or `network_range` over the API), also outside that block. Changing it gives every device a new address at once, while connected (tested). Interface `wt0`, UDP 51820 | A client cannot choose it; whoever runs the network does (§4.2) |
 | Devices also get an IPv6 address (a random `fd…/64` per network) unless the network turns that off (`ipv6_enabled_groups`) | Over IPv6 SWAG does not see the device's address (§4.1) |
 | **DNS zones** live in the control plane (`/api/dns/zones`, dashboard: DNS → Zones): A, AAAA and CNAME records, wildcards, handed to every device of a group. Each client answers them from its own resolver | App names without a DNS server on the Neo side (§4.3) |
@@ -642,7 +642,7 @@ rathole.
 | Closing a server | Per service, or "Certificates only" behind the VPS. No server-wide setting |
 | Host of the network | A Neo on the VPS (§5.5) |
 | Identity in backups | Accepted, also for `files` backups. The notes still recommend `encrypted` |
-| Client version | 0.71.4 from nixpkgs 26.05. No gap with server 0.82.1 found |
+| Client version | 0.82.0 from nixpkgs 26.11 (0.71.4 on 26.05). No gap with server 0.82.1 found |
 
 Open: the points at the end of §10.
 

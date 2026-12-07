@@ -3,7 +3,7 @@
 # inputs, so these URLs only matter when the plugin is evaluated on its own.
 {...}: {
   flake-file.inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     neo.url = "github:madebydamo/neo";
     neo.inputs.nixpkgs.follows = "nixpkgs";
   };

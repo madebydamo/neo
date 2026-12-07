@@ -103,6 +103,10 @@
       after = ["nix-store-repair-missing.service"];
     };
     virtualisation.diskSize = diskSizeMB;
+    virtualisation.vmVariant.virtualisation = {
+      memorySize = 8192;
+      cores = 4;
+    };
 
     # Disko's vmWithDisko runner (lib/interactive-vm.nix) is a test helper:
     # it formats a qcow2 overlay under mktemp and deletes it when QEMU exits,
@@ -121,6 +125,8 @@
       disko.devices.disk.main.imageSize = "${toString diskSizeMB}M";
       # The image builder formats the pool inside its own QEMU. 1G OOMs on a 1TB vdev.
       disko.memSize = 2048;
+      virtualisation.memorySize = 8192;
+      virtualisation.cores = 4;
       system.build.vmWithDisko = lib.mkForce (
         pkgs.writeShellApplication {
           name = "disko-vm";

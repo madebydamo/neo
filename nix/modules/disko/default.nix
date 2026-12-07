@@ -13,7 +13,7 @@
     volumesRoot = config.neo.core.volumes.root;
     # Restore of the whole Neo data dataset runs in the systemd initrd
     # (see zfs-restore.sh). The system itself (root, /nix) is never snapshotted.
-    dataRestore = zfsOn && config.boot.initrd.systemd.enable;
+    dataRestore = zfsOn;
     dataDataset = "${cfg.poolName}/neo";
     additionalMountpoints = lib.attrValues cfg.additionalDisks;
     # The main pool's Neo data dataset is mounted in the initrd (see fileSystems).

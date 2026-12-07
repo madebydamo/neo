@@ -337,7 +337,7 @@ Recipients come from data that's already in settings:
 
 So "has SSH access" = "can decrypt", which was the original requirement. `.sops.yaml` is
 **generated** by neo from these lists and committed (sops needs it on disk). We track the latest
-sops (nixpkgs 26.05: 3.13.3), which takes `ssh-ed25519` public keys as age recipients directly
+sops (nixpkgs 26.11: 3.13.3), which takes `ssh-ed25519` public keys as age recipients directly
 and decrypts with `SOPS_AGE_SSH_PRIVATE_KEY_FILE` (default `~/.ssh/id_ed25519`). No `ssh-to-age`
 step and no extra key files. The Phase 3 VM test confirms both directions.
 
