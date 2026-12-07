@@ -41,12 +41,25 @@ pub fn root_command(program: &str, sudo: &str, non_interactive: bool) -> Command
 
 /// Ask on the terminal; anything but `yes` is an error.
 pub fn confirm(question: &str) -> Result<()> {
+    // SAFETY: isatty and tcflush only take a file descriptor.
+    unsafe {
+        if libc::isatty(libc::STDIN_FILENO) == 1 {
+            libc::tcflush(libc::STDIN_FILENO, libc::TCIFLUSH);
+        }
+    }
     print!("{question} Type yes to continue: ");
     std::io::stdout().flush()?;
     let mut line = String::new();
-    std::io::stdin().read_line(&mut line)?;
-    if line.trim() != "yes" {
-        bail!("aborted");
+    if std::io::stdin().read_line(&mut line)? == 0 {
+        bail!("aborted: no input to answer the question (pass --yes to skip it)");
+    }
+    check_yes(&line)
+}
+
+fn check_yes(line: &str) -> Result<()> {
+    let answer = line.trim();
+    if answer != "yes" {
+        bail!("aborted: the answer was {answer:?}, not \"yes\" (pass --yes to skip the question)");
     }
     Ok(())
 }
@@ -316,6 +329,13 @@ mod tests {
         let mut c = Command::new("sh");
         c.args(["-c", script]);
         c
+    }
+
+    #[test]
+    fn check_yes_shows_the_answer() {
+        assert!(check_yes("yes\r\n").is_ok());
+        let err = check_yes("\u{1b}[Ayes\n").unwrap_err().to_string();
+        assert!(err.contains(r#""\u{1b}[Ayes""#), "{err}");
     }
 
     #[test]
