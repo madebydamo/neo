@@ -1,6 +1,9 @@
 use anyhow::{bail, Context, Result};
 
-use crate::utils::generation::{list_system_generations, switch_system_generation, GenerationMode};
+use crate::utils::generation::{
+    generation_path, list_system_generations, release_safe_mode, switch_system_generation,
+    GenerationMode,
+};
 use crate::utils::ops::{OpStatus, OperationKind, OperationLog};
 
 pub fn generation_list(dry_run: bool, sudo_cmd: &str) -> Result<()> {
@@ -31,7 +34,13 @@ pub fn run_generation_op(
     dry_run: bool,
     sudo_cmd: &str,
 ) -> Result<()> {
+    let (mode, release_change) = release_safe_mode(mode, &generation_path(n));
     let mode_s = mode.as_str();
+    if let Some((old, new)) = &release_change {
+        println!(
+            "Generation {n} runs another NixOS release ({old} → {new}): setting it as the boot default instead of a live switch. It runs after the next restart of the server."
+        );
+    }
     if dry_run {
         println!("DRY-RUN: generation {mode_s} {n}");
         return Ok(());

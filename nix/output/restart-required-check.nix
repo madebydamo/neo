@@ -19,6 +19,7 @@
           echo -n "$3" > "$d/kernel-params"
           [ -n "$4" ] && echo "ExecStart=/bin/dockerd --config-file=$4" > "$d/etc/systemd/system/docker.service.d/overrides.conf"
           echo "{\"triggers\": $5}" > "$d/neo-restart.json"
+          echo "''${6:-26.05.20261101.9bb5222}" > "$d/nixos-version"
         }
 
         fails=0
@@ -53,6 +54,8 @@
         mksys h 6.18.63 "quiet" "" "$t1"
         # same kernel version, other initrd
         mksys i 6.18.63 "quiet" /cfgA "$t1"; echo other > other-initrd; ln -sfn "$PWD/other-initrd" i/initrd
+        mksys k 6.18.63 "quiet" /cfgA "$t1" 26.11.20261203.dd3cfca
+        mksys l 6.18.63 "quiet" /cfgA "$t1" 26.05.20261203.1111111
 
         expect "nothing changed"                1 ""           a a '{"core":1}' "$d --config-file=/cfgA"
         expect "boot default ahead (boot mode)" 0 "system,kernel" b a '{"core":1}' "$d --config-file=/cfgA" a
@@ -63,6 +66,9 @@
         expect "dockerd restarted correctly"    1 ""           e a '{"core":1}' "$d --config-file=/cfgB"
         expect "docker not running"             1 ""           e a '{"core":1}' ""
         expect "no docker on this machine"      1 ""           h a '{"core":1}' ""
+        expect "new NixOS release after a switch" 0 "release" k a '{"core":1}' "$d --config-file=/cfgA"
+        expect "new release as boot default"    0 "system,release" k a '{"core":1}' "$d --config-file=/cfgA" a
+        expect "point update, same release"     1 ""           l a '{"core":1}' "$d --config-file=/cfgA"
         expect "core trigger raised"            0 "trigger:core" f a '{"core":1}' "$d --config-file=/cfgA"
         expect "trigger level already started"  1 ""           f a '{"core":2}' "$d --config-file=/cfgA"
         expect "service switched on later"      1 ""           g a '{"core":1,"svc":3}' "$d --config-file=/cfgA"

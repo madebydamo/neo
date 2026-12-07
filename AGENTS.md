@@ -101,7 +101,7 @@ Design (storage inline → `secrets.yaml` → `secrets.sops.yaml`, `neo secrets 
 
 ### Restart-only changes
 
-A change that only a server restart applies raises its component's own trigger inside its `mkIf cfg.enabled`: `neo.core.restart.triggers.<service> = { level; reason; }` (core: `triggers.core` in `nix/modules/core/restart.nix`; plugins: `plugin.name "<svc>"`; `onEnable` when even switching it on needs one). Kernel and Docker settings need no trigger. The updater's restart logic runs from the *old* system, so a change to it takes effect one run late. Checks: `restart-required`, `restart-check`. Details: [docs/design/restart-required.md](docs/design/restart-required.md).
+A change that only a server restart applies raises its component's own trigger inside its `mkIf cfg.enabled`: `neo.core.restart.triggers.<service> = { level; reason; }` (core: `triggers.core` in `nix/modules/core/restart.nix`; plugins: `plugin.name "<svc>"`; `onEnable` when even switching it on needs one). Kernel, NixOS release and Docker settings need no trigger; a system of another NixOS release is never switched live, only installed as the boot default. The updater's restart logic runs from the *old* system, so a change to it takes effect one run late. Checks: `restart-required`, `restart-check`. Details: [docs/design/restart-required.md](docs/design/restart-required.md).
 
 ### Monitoring
 

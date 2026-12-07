@@ -53,7 +53,17 @@ if [ -e "$booted/kernel" ] && [ -e "$system/kernel" ]; then
   fi
 fi
 
-# 3. Docker runs with the settings of an older version.
+# 3. Another NixOS release than the one that booted (systemd, dbus, Docker).
+nixos_release() {
+  sed -nE '1s/^([0-9]+\.[0-9]+).*/\1/p' "$1/nixos-version" 2>/dev/null
+}
+old_release=$(nixos_release "$booted")
+new_release=$(nixos_release "$system")
+if [ -n "$old_release" ] && [ -n "$new_release" ] && [ "$old_release" != "$new_release" ]; then
+  add release "New NixOS release ($old_release → $new_release)."
+fi
+
+# 4. Docker runs with the settings of an older version.
 want=$(grep -hoE -- '--config-file=[^ ]+' \
   "$system"/etc/systemd/system/docker.service \
   "$system"/etc/systemd/system/docker.service.d/*.conf 2>/dev/null | tail -n 1)
@@ -75,7 +85,7 @@ if [ -n "$want" ]; then
   fi
 fi
 
-# 4. Restart triggers raised above the level they started with in this boot.
+# 5. Restart triggers raised above the level they started with in this boot.
 if [ -f "$system/neo-restart.json" ] && [ -f "$baseline" ]; then
   while IFS=$'\t' read -r id reason; do
     [ -n "$id" ] && add "trigger:$id" "$reason"

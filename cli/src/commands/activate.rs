@@ -5,7 +5,9 @@ use crate::utils::command::{
     format_command, get_current_branch, git_cmd, has_staged_changes, run_nix, run_write_flake,
 };
 use crate::utils::command::{status_code, TOPLEVEL_ATTR};
-use crate::utils::generation::{record_generation_in_commit, restart_required, GenerationMode};
+use crate::utils::generation::{
+    record_generation_in_commit, release_safe_mode, restart_required, GenerationMode,
+};
 use crate::utils::ops::OpStatus;
 use crate::utils::ops::{resolve_suffix, OperationKind, OperationLog};
 
@@ -38,6 +40,15 @@ pub fn activate(
         run_nix(config_path, nix_cmd, &["build", TOPLEVEL_ATTR])
     })?;
     op.write_state(OpStatus::InProgress, "toplevel-built", None, None);
+
+    let (mode, release_change) =
+        release_safe_mode(mode, &std::path::Path::new(config_path).join("result"));
+    let mode_s = mode.as_str();
+    if let Some((old, new)) = &release_change {
+        println!(
+            "New NixOS release ({old} → {new}): installing it as the boot default instead of a live switch. It runs after the next restart of the server."
+        );
+    }
 
     let branches = prepare_branches(config_path, &op, &suffix)?;
     let activation_branch = branches.activation.as_str();
@@ -102,6 +113,7 @@ pub fn activate(
         None,
         Some(activation_branch),
         Some(serde_json::json!({
+            "activation_mode": mode_s,
             "reboot_pending": reboot_pending,
             "restart_reasons": restart.reasons,
         })),

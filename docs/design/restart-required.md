@@ -11,11 +11,13 @@ view: [PLUGIN-DEVELOPMENT.md](../PLUGIN-DEVELOPMENT.md#changes-that-need-a-resta
 
 - the boot default is ahead of the running system;
 - new kernel, initrd or kernel boot options;
+- another NixOS release than the one that booted (systemd, dbus and Docker
+  come from the release);
 - dockerd still runs on an older `daemon.json` (a switch restarts Docker, but
   it can come back from the old unit);
 - a raised **restart trigger**.
 
-Kernel and Docker settings are detected by themselves and need no trigger.
+Kernel, NixOS release and Docker settings are detected by themselves and need no trigger.
 
 ## Restart triggers
 
@@ -27,6 +29,18 @@ Kernel and Docker settings are detected by themselves and need no trigger.
 - A trigger is due when its level is above the one it started with in this boot
   (`/run/neo/restart-baseline.json`). So disabled or newly enabled components
   never restart the server.
+
+## A new NixOS release
+
+A live switch to another NixOS release restarts systemd, dbus and Docker from
+under the running system. `neo activate` and `neo generation switch` therefore
+install a system of another release (found in its `nixos-version`) as the boot
+default instead, also when `--mode switch` was asked for
+(`release_safe_mode`, `cli/src/utils/generation/mod.rs`). The boot default is
+then ahead of the running system, so the updater restarts the server as for
+any other reason. The guard is in the CLI of the *running* system: a server
+whose Neo predates it still switches live to the first new release, and the
+`release` reason still restarts it right after.
 
 ## Who restarts
 

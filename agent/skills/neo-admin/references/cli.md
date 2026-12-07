@@ -48,6 +48,7 @@ A conflict fails at once: `Error: Blocked: Activation in progress (started 12:03
 Build this machine's config and apply it: `write-flake`, build the system, commit the config repo on the branch `activation_<S>`, then `nixos-rebuild switch` (or `boot`).
 
 - `--mode switch` (default) switches live. `--mode boot` only sets the boot default; the new system runs after the next restart. Env `NEO_ACTIVATION_MODE`.
+- A system of another NixOS release (e.g. 26.05 → 26.11) is never switched live: `neo activate` and `neo generation switch` set it as the boot default and say so. `neo-restart-required` then names `system` and `release`.
 - `--activation-suffix S` names the operation: log and state in `/tmp/neo-activations/activation_<S>.{log,json}`, branch `activation_<S>`. Default: the current time. Env `NEO_ACTIVATION_SUFFIX`.
 - Exit code 4 of `nixos-rebuild` (success with warnings) counts as success. On another failure the branch stays for inspection.
 - It prints the reasons when the new system needs a restart (`neo-restart-required`). It never restarts the server itself.
