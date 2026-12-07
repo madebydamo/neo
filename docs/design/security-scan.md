@@ -67,6 +67,9 @@ containers → image, URL, ingress, tinyauth) to a JSON file
    internet-facing service is only dismissed with high confidence.
 
 The report is saved after every review, so the page shows progress.
+The unit's start timeout grows with the cap: 2 h plus 3 min per review (4 h at
+the default 40), so a host with a higher `ai.maxReviews` is not cut off; a
+timeout loses no saved verdict.
 
 ## Triggers
 

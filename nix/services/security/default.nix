@@ -186,7 +186,7 @@
             ExecStart = "${neoPkg}/bin/neo security scan --request ${requestFile}";
             Nice = 10;
             IOSchedulingClass = "idle";
-            TimeoutStartSec = "4h";
+            TimeoutStartSec = "${toString (120 + 3 * cfg.ai.maxReviews)}min";
           };
         };
 
