@@ -3,6 +3,7 @@
 
 use anyhow::{bail, Context, Result};
 use std::fs;
+use std::path::Path;
 
 use crate::commands::web::nix::registry::{EXTRACT_LIB, EXTRACT_SECRET_PATHS};
 use crate::utils::command::{nix_command, output_checked};
@@ -21,11 +22,7 @@ pub fn secret_paths(config_path: &str, nix_cmd: &str) -> Result<Vec<Vec<String>>
     let extractor = dir.join(EXTRACT_SECRET_PATHS.file_name);
     fs::write(&extractor, EXTRACT_SECRET_PATHS.content)?;
     let repo = fs::canonicalize(config_path).with_context(|| format!("resolve {config_path}"))?;
-    let expr = format!(
-        "import {} {{ neoFlake = \"git+file://{}\"; }}",
-        extractor.display(),
-        repo.display()
-    );
+    let expr = secret_paths_expr(&extractor, &repo);
     let out = output_checked(
         nix_command(nix_cmd).args(["eval", "--json", "--impure", "--expr", &expr]),
         "nix eval of secret paths",
@@ -36,6 +33,14 @@ pub fn secret_paths(config_path: &str, nix_cmd: &str) -> Result<Vec<Vec<String>>
         bail!("no secret settings found in the config flake (evaluation problem?)");
     }
     Ok(raw.paths)
+}
+
+fn secret_paths_expr(extractor: &Path, repo: &Path) -> String {
+    format!(
+        "import {} {{ neoFlake = builtins.getFlake \"git+file://{}\"; }}",
+        extractor.display(),
+        repo.display()
+    )
 }
 
 pub fn split(config_path: &str, dry_run: bool, nix_cmd: &str) -> Result<()> {
@@ -114,4 +119,21 @@ pub fn rekey(config_path: &str, dry_run: bool) -> Result<()> {
     let n = Store::new(config_path).rekey()?;
     println!("Re-encrypted for {n} recipient(s)");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secret_paths_expr_passes_the_loaded_flake() {
+        let expr = secret_paths_expr(
+            Path::new("/tmp/x/extract_secret_paths.nix"),
+            Path::new("/var/neo/config"),
+        );
+        assert_eq!(
+            expr,
+            "import /tmp/x/extract_secret_paths.nix { neoFlake = builtins.getFlake \"git+file:///var/neo/config\"; }"
+        );
+    }
 }

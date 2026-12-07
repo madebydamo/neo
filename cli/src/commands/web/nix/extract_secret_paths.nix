@@ -30,7 +30,10 @@
     then sub path elem
     else [];
 
-  neoOptions = f.nixosConfigurations.${cfg}.options.neo or {};
+  neoOptions =
+    if cfg == null
+    then throw "no nixosConfigurations in the config flake"
+    else f.nixosConfigurations.${cfg}.options.neo;
 in {
   paths = walk [] neoOptions;
 }
