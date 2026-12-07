@@ -42,6 +42,17 @@ any other reason. The guard is in the CLI of the *running* system: a server
 whose Neo predates it still switches live to the first new release, and the
 `release` reason still restarts it right after.
 
+`neo activate` runs `nixos-rebuild --no-reexec`. Without it, the running
+`nixos-rebuild` re-executes the one of the new release, which brings that
+release's Nix. Run as root, a newer Nix waits for exclusive access to the Nix
+store (it upgrades the store database), and the daemon and the web UI's
+evaluation pool hold the store: the activation hangs after a successful build
+at `nix-instantiate --find-file nixos-system`. Neo built the system already,
+so the re-exec gains nothing. The fix is also in the CLI of the running
+system: a server whose Neo predates it needs one activation on its old
+release first (or `systemctl stop neo-web` and
+`sudo nixos-rebuild boot --no-reexec --flake .#neo` by hand).
+
 ## Who restarts
 
 - `neo activate` records the reasons and never restarts.

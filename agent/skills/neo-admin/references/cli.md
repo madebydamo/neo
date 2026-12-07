@@ -45,7 +45,7 @@ A conflict fails at once: `Error: Blocked: Activation in progress (started 12:03
 
 ### `neo activate [--mode switch|boot] [--activation-suffix S]`
 
-Build this machine's config and apply it: `write-flake`, build the system, commit the config repo on the branch `activation_<S>`, then `nixos-rebuild switch` (or `boot`).
+Build this machine's config and apply it: `write-flake`, build the system, commit the config repo on the branch `activation_<S>`, then `nixos-rebuild switch --no-reexec` (or `boot`). `--no-reexec` keeps the running release's Nix; the Nix of a newer release waits forever for exclusive store access while the daemon and `neo-web` hold the store.
 
 - `--mode switch` (default) switches live. `--mode boot` only sets the boot default; the new system runs after the next restart. Env `NEO_ACTIVATION_MODE`.
 - A system of another NixOS release (e.g. 26.05 → 26.11) is never switched live: `neo activate` and `neo generation switch` set it as the boot default and say so. `neo-restart-required` then names `system` and `release`.

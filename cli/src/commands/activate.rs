@@ -22,7 +22,7 @@ pub fn activate(
     let mode_s = mode.as_str();
     if dry_run {
         println!(
-            "DRY-RUN: activate mode={mode_s} (write-flake + toplevel build + git branch dance + pre-clean + nixos-rebuild {mode_s}; exit 0 or 4 treated as success (keep branch, 'Activated using...'); other non-zero keeps branch but errors)"
+            "DRY-RUN: activate mode={mode_s} (write-flake + toplevel build + git branch dance + pre-clean + nixos-rebuild {mode_s} --no-reexec; exit 0 or 4 treated as success (keep branch, 'Activated using...'); other non-zero keeps branch but errors)"
         );
         return Ok(());
     }
@@ -62,9 +62,13 @@ pub fn activate(
     );
     clear_stale_rebuild_unit(config_path, sudo_cmd);
     let mut rebuild = Command::new(sudo_cmd);
-    rebuild
-        .current_dir(config_path)
-        .args(["nixos-rebuild", mode_s, "--flake", ".#neo"]);
+    rebuild.current_dir(config_path).args([
+        "nixos-rebuild",
+        mode_s,
+        "--no-reexec",
+        "--flake",
+        ".#neo",
+    ]);
     let code = status_code(&mut rebuild)?;
 
     // Exit 4: the rebuild succeeded with warnings (common for user session reloads on switch).
