@@ -15,6 +15,7 @@ pub mod secrets_yaml;
 pub mod settings;
 pub mod ssh;
 pub mod stdio_tee;
+pub mod swag_stage;
 pub mod template;
 pub mod text;
 pub mod time;

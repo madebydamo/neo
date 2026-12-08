@@ -7,6 +7,7 @@ const ACTIVATION_STEPS: &[&str] = &[
     "Start",
     "Write flake",
     "Build",
+    "Certificates",
     "Save checkpoints",
     "Switch",
     "Finished",
@@ -50,10 +51,11 @@ impl OperationKind {
                 "triggered" | "starting" => 0,
                 "write-flake" | "write-flake-done" => 1,
                 "toplevel-build" | "toplevel-built" => 2,
+                "cert-staging" | "cert-staged" | "cert-failed" => 3,
                 "git-add" | "build-branch" | "build-commit" | "branches-created" | "amend-add"
-                | "amend-commit" | "activation-commit" | "branch-failed" => 3,
-                "pre-rebuild" | "rebuild-failed" => 4,
-                "completed" | "completed-with-warnings" | "complete" => 5,
+                | "amend-commit" | "activation-commit" | "branch-failed" => 4,
+                "pre-rebuild" | "rebuild-failed" => 5,
+                "completed" | "completed-with-warnings" | "complete" => 6,
                 _ => 0,
             },
             OperationKind::Update => match phase {

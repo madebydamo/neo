@@ -11,6 +11,7 @@ use crate::utils::generation::{
 };
 use crate::utils::ops::OpStatus;
 use crate::utils::ops::{resolve_suffix, OperationKind, OperationLog};
+use crate::utils::swag_stage::{self, CertStageError};
 
 const SYSTEM_PROFILE: &str = "/nix/var/nix/profiles/system";
 const REBUILD_UNIT: &str = "nixos-rebuild-switch-to-configuration";
@@ -22,11 +23,12 @@ pub fn activate(
     sudo_cmd: &str,
     activation_suffix: Option<&str>,
     mode: GenerationMode,
+    skip_cert_check: bool,
 ) -> Result<()> {
     let mode_s = mode.as_str();
     if dry_run {
         println!(
-            "DRY-RUN: activate mode={mode_s} (write-flake + single toplevel build + git activation branch + nix-env --set + switch-to-configuration {mode_s}; exit 0 or 4 treated as success)"
+            "DRY-RUN: activate mode={mode_s} skip_cert_check={skip_cert_check} (write-flake + single toplevel build + SWAG cert staging + git activation branch + nix-env --set + switch-to-configuration {mode_s}; exit 0 or 4 treated as success)"
         );
         return Ok(());
     }
@@ -52,6 +54,42 @@ pub fn activate(
         println!(
             "New NixOS release ({old} → {new}): installing it as the boot default instead of a live switch. It runs after the next restart of the server."
         );
+    }
+
+    if skip_cert_check {
+        println!("Skipping SWAG certificate pre-flight (--skip-cert-check / NEO_SKIP_CERT_CHECK).");
+        op.write_state(OpStatus::InProgress, "cert-staged", None, None);
+    } else {
+        op.write_state(OpStatus::InProgress, "cert-staging", None, None);
+        if let Err(e) = swag_stage::stage_for_toplevel(&toplevel) {
+            if let Some(cert_err) = e.downcast_ref::<CertStageError>() {
+                eprintln!("\n{cert_err}");
+                op.write_state_extra(
+                    OpStatus::Failed,
+                    "cert-failed",
+                    Some(&cert_err.summary),
+                    None,
+                    Some(serde_json::json!({
+                        "cert_error": cert_err,
+                        "can_skip_cert_check": true,
+                    })),
+                );
+            } else {
+                let msg = format!("SWAG certificate pre-flight failed: {e:#}");
+                eprintln!("\n{msg}");
+                op.write_state_extra(
+                    OpStatus::Failed,
+                    "cert-failed",
+                    Some(&msg),
+                    None,
+                    Some(serde_json::json!({
+                        "can_skip_cert_check": true,
+                    })),
+                );
+            }
+            return Err(e);
+        }
+        op.write_state(OpStatus::InProgress, "cert-staged", None, None);
     }
 
     let branch = prepare_activation_branch(config_path, &op, &suffix)?;

@@ -235,7 +235,7 @@ mod tests {
     fn state_message_steps() {
         let v = json!({"status": "success", "phase": "completed", "branch": "b"});
         let m = state_message(OperationKind::Activation, "activation_1", &v);
-        assert_eq!(m["step"], 5);
+        assert_eq!(m["step"], 6);
         assert_eq!(m["title"], "Activation");
         let v = json!({"status": "in_progress", "phase": "nix-store-verify-repair"});
         let m = state_message(OperationKind::Repair, "repair_1", &v);

@@ -107,8 +107,8 @@ enum Commands {
     /// Build the system and the test VM without switching, then commit
     /// the config repo.
     Build,
-    /// Build this machine's config and apply it: commit the config repo,
-    /// then nixos-rebuild switch (or boot with --mode boot).
+    /// Build this machine's config and apply it: pre-stage SWAG certificates
+    /// if needed, commit the config repo, then switch directly from the built closure.
     Activate {
         /// Name of the operation (activation_<SUFFIX>: its log, state file
         /// and git branch). Default: the current time.
@@ -122,6 +122,9 @@ enum Commands {
             default_value_t = GenerationMode::Switch
         )]
         mode: GenerationMode,
+        /// Skip pre-switch SWAG certificate staging (use only if DNS/port 80 is intentionally unavailable).
+        #[arg(long, env = "NEO_SKIP_CERT_CHECK", default_value_t = false)]
+        skip_cert_check: bool,
     },
     /// Refresh the template files, regenerate flake.nix, run nix flake
     /// update, then the migrations. Does not apply: run `activate` next.
@@ -439,6 +442,7 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Activate {
             activation_suffix,
             mode,
+            skip_cert_check,
         } => activate(
             &config_path,
             dry_run,
@@ -446,6 +450,7 @@ fn run(cli: Cli) -> Result<()> {
             sudo_cmd,
             activation_suffix.as_deref(),
             mode,
+            skip_cert_check,
         ),
         Commands::Nuke => nuke(&config_path, dry_run),
         Commands::Web => web(web_settings_path, nix_cmd, &config_path),
@@ -519,8 +524,7 @@ fn command_lock(command: &Commands) -> Option<(LockSpec, OpInfo, Option<Operatio
     };
     match command {
         Commands::Activate {
-            activation_suffix,
-            mode: _,
+            activation_suffix, ..
         } => with_op(
             system("activation", "Activation")?,
             web_op(OperationKind::Activation, activation_suffix.clone()),
