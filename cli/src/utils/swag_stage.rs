@@ -278,6 +278,21 @@ pub fn stage_for_toplevel(toplevel: &Path) -> Result<StageOutcome> {
         println!("  • {d}");
     }
 
+    // Fast public DNS pre-check (1.1.1.1 / 8.8.8.8): catches missing DNS records
+    // in <1s with exact domain errors instead of waiting minutes for ZeroSSL to
+    // time out, and avoids burning ACME rate limits on typos. Best-effort: if
+    // public resolvers are unreachable, we fall through to swag-staging.
+    let dns_issues = precheck_public_dns(&expected);
+    if !dns_issues.is_empty() {
+        let err = CertStageError {
+            summary: "Could not get HTTPS certificates because DNS is not configured for one or more domains — activation stopped, your server was not changed.".into(),
+            provider: spec.cert_provider_lower(),
+            domains: expected.clone(),
+            issues: dns_issues,
+        };
+        return Err(err.into());
+    }
+
     ensure_image_present(&docker, &spec.image)?;
 
     let live_running = container_running(&docker, "swag");
@@ -372,6 +387,139 @@ fn staging_timeout() -> Duration {
         .filter(|&n| n >= 10)
         .unwrap_or(DEFAULT_TIMEOUT_SECS);
     Duration::from_secs(secs)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PublicDnsOutcome {
+    HasAddress,
+    NxDomain,
+    NoAddress,
+    Inconclusive,
+}
+
+/// Parse full `dig` output (`+noall +comments +answer`) for an `A` or `AAAA` query.
+fn parse_dig_response(output: &str, rr_type: &str) -> PublicDnsOutcome {
+    let mut status: Option<&str> = None;
+    let mut has_address = false;
+    let mut in_answer = false;
+
+    for raw in output.lines() {
+        let line = raw.trim();
+        if let Some(idx) = line.find("status:") {
+            let rest = &line[idx + "status:".len()..];
+            let code = rest
+                .trim_start()
+                .split(|c: char| c == ',' || c.is_ascii_whitespace())
+                .next()
+                .unwrap_or("");
+            if !code.is_empty() {
+                status = Some(code);
+            }
+        }
+        if line.starts_with(";; ANSWER SECTION:") {
+            in_answer = true;
+            continue;
+        }
+        if line.starts_with(";;") {
+            in_answer = false;
+            continue;
+        }
+        if in_answer && !line.is_empty() {
+            // Standard dig answer columns: <name> <ttl> IN <type> <rdata>
+            let mut cols = line.split_whitespace();
+            let (_name, _ttl, _class, ty) = (cols.next(), cols.next(), cols.next(), cols.next());
+            if ty.is_some_and(|t| t.eq_ignore_ascii_case(rr_type)) {
+                has_address = true;
+            }
+        }
+    }
+
+    match status {
+        Some("NXDOMAIN") => PublicDnsOutcome::NxDomain,
+        Some("NOERROR") => {
+            if has_address {
+                PublicDnsOutcome::HasAddress
+            } else {
+                PublicDnsOutcome::NoAddress
+            }
+        }
+        _ => PublicDnsOutcome::Inconclusive,
+    }
+}
+
+fn dig_query(resolver: &str, domain: &str, rr_type: &str) -> PublicDnsOutcome {
+    let Ok(out) = Command::new("dig")
+        .args([
+            &format!("@{resolver}"),
+            "+time=2",
+            "+tries=1",
+            "+noall",
+            "+comments",
+            "+answer",
+            domain,
+            rr_type,
+        ])
+        .output()
+    else {
+        return PublicDnsOutcome::Inconclusive;
+    };
+    if !out.status.success() {
+        return PublicDnsOutcome::Inconclusive;
+    }
+    parse_dig_response(&String::from_utf8_lossy(&out.stdout), rr_type)
+}
+
+fn check_domain_public_dns(domain: &str) -> Option<CertIssue> {
+    if domain.starts_with("*.") {
+        return None;
+    }
+    for resolver in ["1.1.1.1", "8.8.8.8"] {
+        let a = dig_query(resolver, domain, "A");
+        if a == PublicDnsOutcome::HasAddress {
+            return None;
+        }
+        if a == PublicDnsOutcome::Inconclusive {
+            continue;
+        }
+        let aaaa = dig_query(resolver, domain, "AAAA");
+        if aaaa == PublicDnsOutcome::HasAddress {
+            return None;
+        }
+        if aaaa == PublicDnsOutcome::Inconclusive {
+            continue;
+        }
+        let detail = if a == PublicDnsOutcome::NxDomain && aaaa == PublicDnsOutcome::NxDomain {
+            format!(
+                "Public DNS ({resolver}) returned NXDOMAIN for {domain} — no DNS record exists."
+            )
+        } else {
+            format!("Public DNS ({resolver}) found no A or AAAA address records for {domain}.")
+        };
+        return Some(CertIssue {
+            domain: Some(domain.to_string()),
+            kind: CertIssueKind::Dns,
+            label: CertIssueKind::Dns.label().into(),
+            detail,
+            hint: format!(
+                "Add an A/AAAA (or CNAME) DNS record pointing {domain} to your server's public IP or your streamproxy edge."
+            ),
+        });
+    }
+    None
+}
+
+fn precheck_public_dns(domains: &[String]) -> Vec<CertIssue> {
+    // Check in parallel so even 20+ domains finish in ~0.3s.
+    std::thread::scope(|s| {
+        let handles: Vec<_> = domains
+            .iter()
+            .map(|d| s.spawn(move || check_domain_public_dns(d)))
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|h| h.join().ok().flatten())
+            .collect()
+    })
 }
 
 fn docker_daemon_ready(docker: &str) -> bool {
@@ -1441,5 +1589,30 @@ ERROR: Cert does not exist! Please see the validation error above.
         assert!(patched_custom.contains("include /config/nginx/acme-challenge.conf;"));
         assert!(patched_custom.contains("location / {\n    return 301"));
         assert!(patch_legacy_site_conf(&patched_custom).is_none());
+    }
+
+    #[test]
+    fn parse_dig_response_distinguishes_nxdomain_no_address_address_and_servfail() {
+        let ok = ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 1\n\
+                  ;; ANSWER SECTION:\n\
+                  neo.example.com. 300 IN A 203.0.113.5\n";
+        assert_eq!(parse_dig_response(ok, "A"), PublicDnsOutcome::HasAddress);
+
+        let cname_only = ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 2\n\
+                          ;; ANSWER SECTION:\n\
+                          a.example.com. 300 IN CNAME b.example.com.\n";
+        assert_eq!(
+            parse_dig_response(cname_only, "A"),
+            PublicDnsOutcome::NoAddress
+        );
+
+        let nx = ";; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 3\n";
+        assert_eq!(parse_dig_response(nx, "A"), PublicDnsOutcome::NxDomain);
+
+        let servfail = ";; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 4\n";
+        assert_eq!(
+            parse_dig_response(servfail, "A"),
+            PublicDnsOutcome::Inconclusive
+        );
     }
 }

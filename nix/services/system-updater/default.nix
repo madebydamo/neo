@@ -34,6 +34,7 @@
           pkgs.nixos-rebuild
           pkgs.nixos-install-tools
           pkgs.coreutils
+          pkgs.dnsutils
           pkgs.bash
           pkgs.jq
           pkgs.systemd
