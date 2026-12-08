@@ -93,8 +93,8 @@
             }
             // lib.neo.mkContainerDefinitions {
               # Read the release notes before an update; the dashboard belongs to the server version.
-              netbird-server = "netbirdio/netbird-server:0.82.1";
-              netbird-dashboard = "netbirdio/dashboard:v2.96.1";
+              netbird-server = "netbirdio/netbird-server:0.85.0";
+              netbird-dashboard = "netbirdio/dashboard:v2.101.0";
               extraUnits = ["netbird-server-setup"];
             }
             // lib.neo.mkAppdata "${config.neo.core.volumes.appdata}/netbird-server"
