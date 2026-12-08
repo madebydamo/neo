@@ -230,7 +230,7 @@
         });
       in
         mkIf cfg.enabled {
-          system.extraSystemBuilderCmds = mkIf (cfg.domain != null) ''
+          system.systemBuilderCommands = mkIf (cfg.domain != null) ''
             ln -s ${swagCertSpec} $out/neo-swag-spec.json
           '';
           neo.exposure.ports = {
