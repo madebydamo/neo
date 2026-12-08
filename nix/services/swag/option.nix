@@ -276,7 +276,7 @@
               systemdUnits = mkOption {
                 type = types.listOf types.str;
                 default =
-                  ["docker-swag" "swag-cert-reloader" "swag-patcher"]
+                  ["docker-swag" "swag-config" "swag-cert-reloader" "swag-patcher"]
                   ++ optionals config.neo.services.swag.crowdsec.enabled ["docker-crowdsec" "crowdsec-bouncer"];
                 internal = true;
                 description = "Systemd units of SWAG and, with CrowdSec, its engine and bouncer registration.";
@@ -309,6 +309,21 @@
         };
         default = {};
         description = "Swag service configuration";
+      };
+
+      options.neo.core.swag = {
+        configFiles = mkOption {
+          type = types.attrsOf (types.nullOr types.str);
+          default = {};
+          internal = true;
+          description = "Neo-managed files synced under SWAG's appdata by swag-config (relative path -> content; null removes).";
+        };
+        appNetworks = mkOption {
+          type = types.listOf types.str;
+          default = [];
+          internal = true;
+          description = "Per-service Docker networks (app-*) attached to SWAG live without restarting docker-swag.";
+        };
       };
     };
 }

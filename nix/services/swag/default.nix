@@ -14,7 +14,7 @@
         appNetworks = let
           used = lib.neo.docker.usedNetworks (removeAttrs config.virtualisation.oci-containers.containers ["swag"]);
         in
-          filter (n: elem n used) (map lib.neo.docker.serviceNetwork (attrNames appServices));
+          sort lessThan (filter (n: elem n used) (map lib.neo.docker.serviceNetwork (attrNames appServices)));
         subdomainClaims =
           mapAttrsToList (name: svc: {
             service = name;
@@ -79,141 +79,169 @@
             ''
             + optionalString (jail ? maxretry) "maxretry = ${toString jail.maxretry}\n")
           jailDefs)}'';
-        customProxyConfScripts = flatten (map (
+        customProxyConfFiles = listToAttrs (flatten (map (
           svc: let
             authEnabled = (svc.auth.enabled or false) && config.neo.services.tinyauth.enabled;
           in
             map (
               customDomain:
-                lib.neo.mkActivationScriptForFile config {
-                  filePath = "${appdataSwag}/nginx/site-confs/${customDomain}.conf";
-                  content = lib.neo.mkCustomDomainSiteConf {
-                    inherit domain customDomain;
-                    inherit (svc) subdomain;
-                    redirect = lib.neo.customDomainRedirects {inherit domain customDomain authEnabled;};
-                  };
-                }
+                nameValuePair "nginx/site-confs/${customDomain}.conf" (lib.neo.mkCustomDomainSiteConf {
+                  inherit domain customDomain;
+                  inherit (svc) subdomain;
+                  redirect = lib.neo.customDomainRedirects {inherit domain customDomain authEnabled;};
+                })
             ) (svc.customDomains or [])
-        ) (attrValues appServices));
+        ) (attrValues appServices)));
         withHiddenPaths = name: conf: let
           paths = config.neo.monitoring.apps.${name}.hidePaths or [];
         in
           if paths == []
           then conf
           else replaceStrings ["server {\n"] ["server {\n  # neo.monitoring.apps.${name}.hidePaths\n${lib.neo.monitoring.hidePathLocations paths}"] conf;
-        proxyConfScripts =
-          mapAttrsToList (
+        proxyConfFiles =
+          mapAttrs' (
             name: svc:
-              lib.neo.mkActivationScriptForFile config {
-                filePath = "${appdataSwag}/nginx/proxy-confs/${svc.subdomain}.subdomain.conf";
-                content = withHiddenPaths name (lib.neo.serviceProxyConf config svc);
-              }
+              nameValuePair "nginx/proxy-confs/${svc.subdomain}.subdomain.conf"
+              (withHiddenPaths name (lib.neo.serviceProxyConf config svc))
           )
           proxiedApps;
-        proxyPassConfScripts =
-          mapAttrsToList (
+        proxyPassConfFiles =
+          mapAttrs' (
             domain: upstream:
-              lib.neo.mkActivationScriptForFile config {
-                filePath = "${appdataSwag}/nginx/site-confs/${domain}.conf";
-                content = ''
-                  server {
-                    listen 80;
-                    listen [::]:80;
-                    server_name ${domain};
+              nameValuePair "nginx/site-confs/${domain}.conf" ''
+                server {
+                  listen 80;
+                  listen [::]:80;
+                  server_name ${domain};
 
-                    location ^~ /.well-known/acme-challenge/ {
-                      include /config/nginx/acme-challenge.conf;
-                    }
-
-                    location / {
-                      return 301 https://$server_name$request_uri;
-                    }
+                  location ^~ /.well-known/acme-challenge/ {
+                    include /config/nginx/acme-challenge.conf;
                   }
 
-                  server {
-                    include /config/nginx/listen-https.conf;
-                    http2 on;
-                    server_name ${domain};
-
-                    include /config/nginx/ssl.conf;
-                    client_max_body_size 0;
-                    include /config/nginx/geo-access.conf;
-                    location / {
-                      include /config/nginx/proxy.conf;
-                      include /config/nginx/resolver.conf;
-                      # Variable so nginx does not resolve the backend at start
-                      # (missing hostname → 502 this vhost, not a crash loop).
-                      set $neo_upstream "${upstream}";
-                      proxy_pass $neo_upstream;
-                      # proxy.conf sets Host, X-Real-IP and X-Forwarded-*.
-                      # Never repeat them: nginx sends a header twice, and
-                      # strict upstreams (aiohttp, Home Assistant 2026.11)
-                      # answer 400 "Duplicate 'Host' header".
-                    }
+                  location / {
+                    return 301 https://$server_name$request_uri;
                   }
-                '';
-              }
+                }
+
+                server {
+                  include /config/nginx/listen-https.conf;
+                  http2 on;
+                  server_name ${domain};
+
+                  include /config/nginx/ssl.conf;
+                  client_max_body_size 0;
+                  include /config/nginx/geo-access.conf;
+                  location / {
+                    include /config/nginx/proxy.conf;
+                    include /config/nginx/resolver.conf;
+                    # Variable so nginx does not resolve the backend at start
+                    # (missing hostname → 502 this vhost, not a crash loop).
+                    set $neo_upstream "${upstream}";
+                    proxy_pass $neo_upstream;
+                    # proxy.conf sets Host, X-Real-IP and X-Forwarded-*.
+                    # Never repeat them: nginx sends a header twice, and
+                    # strict upstreams (aiohttp, Home Assistant 2026.11)
+                    # answer 400 "Duplicate 'Host' header".
+                  }
+                }
+              ''
           )
           proxyPass;
-        edgeConfScripts = map (f:
-          lib.neo.mkActivationScriptForFile config {
-            filePath = "${appdataSwag}/${f.file}";
-            inherit (f) content;
-          }) [
-          {
-            file = "nginx/dbip.conf";
-            content = lib.neo.mkDbipConf cfg.geo;
-          }
-          {
-            file = "nginx/geo-access.conf";
-            content = lib.neo.geoAccessConf;
-          }
-          {
-            file = "fail2ban/jail.local";
-            content = jailLocal;
-          }
-          {
-            file = "nginx/listen-https.conf";
-            content = lib.neo.listenHttpsConf;
-          }
-          {
-            file = "nginx/error-pages.conf";
-            content = lib.neo.errorPagesConf;
-          }
-          {
-            file = "nginx/ingress-maps.conf";
-            content = lib.neo.mkIngressMapsConf {
-              services = appServices;
-              netbirdRanges = lib.neo.netbirdRanges config;
-              forceWebPort =
-                if (config.neo.services.rathole.enabled or false) && (config.neo.services.rathole.isWeb or false)
-                then ppContainerPort
-                else null;
-            };
-          }
-          {
-            file = "nginx/ingress-access.conf";
-            content = lib.neo.ingressAccessConf;
-          }
-          {
-            file = "nginx/conf.d/real-ip.conf";
-            content = lib.neo.realIpConf;
-          }
-          {
-            # Neo's own name: SWAG's tinyauth-server.conf stays stock and unused.
-            file = "nginx/neo-tinyauth-server.conf";
-            content = lib.neo.mkTinyauthServerConf config;
-          }
-          {
-            # Loaded in http context by the stock nginx.conf, so nginx.conf stays unpatched.
-            file = "nginx/site-confs/00-neo-http.conf";
-            content = lib.neo.swagHttpIncludesConf;
-          }
-          {
-            file = "nginx/acme-challenge.conf";
-            content = lib.neo.acmeChallengeConf;
-          }
+        domainsEnv = concatStringsSep "\n" [
+          "URL=${cfg.domain or ""}"
+          "SUBDOMAINS=${concatStringsSep "," subdomains}"
+          "EXTRA_DOMAINS=${concatStringsSep "," (proxyPassDomains ++ customDomains)}"
+          "ONLY_SUBDOMAINS=${boolToString cfg.onlySubdomains}"
+          "EMAIL=${cfg.email or ""}"
+          "CERTPROVIDER=${cfg.certProvider}"
+          ""
         ];
+        networksList =
+          if appNetworks == []
+          then ""
+          else "${concatStringsSep "\n" appNetworks}\n";
+        edgeConfFiles = {
+          "nginx/dbip.conf" = lib.neo.mkDbipConf cfg.geo;
+          "nginx/geo-access.conf" = lib.neo.geoAccessConf;
+          "fail2ban/jail.local" = jailLocal;
+          "nginx/listen-https.conf" = lib.neo.listenHttpsConf;
+          "nginx/error-pages.conf" = lib.neo.errorPagesConf;
+          "nginx/ingress-maps.conf" = lib.neo.mkIngressMapsConf {
+            services = appServices;
+            netbirdRanges = lib.neo.netbirdRanges config;
+            forceWebPort =
+              if (config.neo.services.rathole.enabled or false) && (config.neo.services.rathole.isWeb or false)
+              then ppContainerPort
+              else null;
+          };
+          "nginx/ingress-access.conf" = lib.neo.ingressAccessConf;
+          "nginx/conf.d/real-ip.conf" = lib.neo.realIpConf;
+          # Neo's own name: SWAG's tinyauth-server.conf stays stock and unused.
+          "nginx/neo-tinyauth-server.conf" = lib.neo.mkTinyauthServerConf config;
+          # Loaded in http context by the stock nginx.conf, so nginx.conf stays unpatched.
+          "nginx/site-confs/00-neo-http.conf" = lib.neo.swagHttpIncludesConf;
+          "nginx/acme-challenge.conf" = lib.neo.acmeChallengeConf;
+          "neo/swag-domains.env" = domainsEnv;
+          "neo/swag-networks.list" = networksList;
+        };
+        activeConfigFiles = filterAttrs (_: v: v != null) config.neo.core.swag.configFiles;
+        invalidConfigPaths = filter (p:
+          hasPrefix "/" p
+          || hasInfix ".." p
+          || !(any (prefix: hasPrefix prefix p) ["nginx/" "www/" "fail2ban/" "neo/"]))
+        (attrNames config.neo.core.swag.configFiles);
+        swagConfigTree = pkgs.linkFarm "neo-swag-config" (
+          mapAttrsToList (rel: content: {
+            name = rel;
+            path = pkgs.writeText "swag-${replaceStrings ["/"] ["-"] rel}" content;
+          })
+          activeConfigFiles
+        );
+        # Static helpers referenced by docker-swag.service (no changing config baked in).
+        swagReloadApp = pkgs.writeShellApplication {
+          name = "swag-reload";
+          runtimeInputs = [pkgs.docker];
+          runtimeEnv.CONTAINER_NAME = "swag";
+          text = builtins.readFile ./swag-reload.sh;
+        };
+        swagAttachNetworksApp = pkgs.writeShellApplication {
+          name = "swag-attach-networks";
+          runtimeInputs = [pkgs.docker pkgs.coreutils pkgs.gnugrep];
+          runtimeEnv = {
+            CONTAINER_NAME = "swag";
+            NETWORKS_FILE = "${appdataSwag}/neo/swag-networks.list";
+          };
+          text = builtins.readFile ./swag-attach-networks.sh;
+        };
+        swagConfigApp = pkgs.writeShellApplication {
+          name = "swag-config";
+          runtimeInputs = [
+            pkgs.coreutils
+            pkgs.diffutils
+            pkgs.docker
+            pkgs.findutils
+            pkgs.gawk
+            pkgs.gnugrep
+            pkgs.gnused
+            pkgs.systemd
+            pkgs.util-linux
+          ];
+          runtimeEnv = {
+            APPDATA = appdataSwag;
+            CONFIG_TREE = "${swagConfigTree}";
+            NEO_UID = toString config.neo.core.uid;
+            NEO_GID = toString config.neo.core.gid;
+            CONTAINER_NAME = "swag";
+            NETWORK_SCRIPT = config.neo.core.docker.networkScript;
+            RELOAD_SCRIPT = getExe swagReloadApp;
+            EXPECT_URL = toLower (cfg.domain or "");
+            EXPECT_SUBDOMAINS = toLower (concatStringsSep "," subdomains);
+            EXPECT_EXTRA_DOMAINS = toLower (concatStringsSep "," (proxyPassDomains ++ customDomains));
+            EXPECT_ONLY_SUBDOMAINS = boolToString cfg.onlySubdomains;
+            EXPECT_CERTPROVIDER = toLower cfg.certProvider;
+          };
+          text = builtins.readFile ./swag-config.sh;
+        };
         swagCertSpec = pkgs.writeText "neo-swag-spec.json" (builtins.toJSON {
           inherit domain subdomains;
           extraDomains = proxyPassDomains ++ customDomains;
@@ -230,6 +258,9 @@
         });
       in
         mkIf cfg.enabled {
+          neo.core.swag.appNetworks = appNetworks;
+          neo.core.swag.configFiles = proxyConfFiles // customProxyConfFiles // proxyPassConfFiles // edgeConfFiles;
+
           system.systemBuilderCommands = mkIf (cfg.domain != null) ''
             ln -s ${swagCertSpec} $out/neo-swag-spec.json
           '';
@@ -254,6 +285,10 @@
             })
             proxiedApps
             ++ [
+              {
+                assertion = invalidConfigPaths == [];
+                message = "neo.core.swag.configFiles: paths must be relative under nginx/, www/, fail2ban/ or neo/: ${concatStringsSep ", " invalidConfigPaths}";
+              }
               {
                 # SWAG waits forever without it: ZeroSSL registers the account by email.
                 assertion = cfg.certProvider != "zerossl" || (cfg.email or null) != null;
@@ -281,28 +316,43 @@
               }
             ];
 
+          systemd.services.swag-config = {
+            description = "Sync SWAG configuration, attach app networks, and reload nginx";
+            wantedBy = ["multi-user.target"];
+            after = ["docker.service" "neo-docker-network.service"];
+            wants = ["neo-docker-network.service"];
+            before = ["docker-swag.service"];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              ExecStart = getExe swagConfigApp;
+            };
+          };
+
           systemd.services.docker-swag = {
             # Keep SWAG serving until its own restart instead of stopping it for the whole switch.
             stopIfChanged = false;
-            preStart = lib.concatStringsSep "\n" ([
-                "rm -r ${appdataSwag}/nginx/proxy-confs || true"
-                "rm -r ${appdataSwag}/nginx/site-confs || true"
-                "rm -f ${appdataSwag}/nginx/proxy.conf || true"
-                "rm -f ${appdataSwag}/nginx/nginx.conf || true"
-                # SWAG copies these from its .sample only when missing, so a kept copy misses upstream changes: delete them.
-                "rm -f ${appdataSwag}/nginx/{ssl,authelia-location,authelia-server,authentik-location,authentik-server,ldap-location,ldap-server,tinyauth-location,tinyauth-server}.conf"
-                (lib.neo.mkEnsureDirs config [
-                  appdataSwag
-                  "${appdataSwag}/nginx"
-                  "${appdataSwag}/nginx/proxy-confs"
-                  "${appdataSwag}/nginx/conf.d"
-                  "${appdataSwag}/geoip2db"
-                ])
-              ]
-              ++ proxyConfScripts
-              ++ customProxyConfScripts
-              ++ proxyPassConfScripts
-              ++ edgeConfScripts);
+            after = ["swag-config.service"];
+            wants = ["swag-config.service"];
+            # Static startup-only prep: mutable configs live in swag-config.service so
+            # config/app changes reload nginx live instead of restarting the container.
+            preStart = lib.concatStringsSep "\n" [
+              "rm -f ${appdataSwag}/nginx/proxy.conf || true"
+              "rm -f ${appdataSwag}/nginx/nginx.conf || true"
+              # SWAG copies these from its .sample only when missing, so a kept copy misses upstream changes: delete them.
+              "rm -f ${appdataSwag}/nginx/{ssl,authelia-location,authelia-server,authentik-location,authentik-server,ldap-location,ldap-server,tinyauth-location,tinyauth-server}.conf"
+              (lib.neo.mkEnsureDirs config [
+                appdataSwag
+                "${appdataSwag}/geoip2db"
+                "${appdataSwag}/neo"
+              ])
+            ];
+            serviceConfig = {
+              ExecStartPost = [
+                (getExe swagAttachNetworksApp)
+              ];
+              ExecReload = getExe swagReloadApp;
+            };
           };
 
           virtualisation.oci-containers.containers.swag = {
@@ -310,13 +360,7 @@
             environment =
               lib.neo.linuxserverEnv config
               // {
-                URL = cfg.domain;
-                SUBDOMAINS = concatStringsSep "," subdomains;
                 VALIDATION = "http";
-                EMAIL = cfg.email;
-                CERTPROVIDER = cfg.certProvider;
-                ONLY_SUBDOMAINS = boolToString cfg.onlySubdomains;
-                EXTRA_DOMAINS = concatStringsSep "," (proxyPassDomains ++ customDomains);
                 SWAG_AUTORELOAD = "true";
                 SWAG_AUTORELOAD_WATCHLIST = "/config/etc/letsencrypt";
                 DOCKER_MODS = concatStringsSep "|" (
@@ -325,6 +369,7 @@
                 );
                 DISABLE_F2B = boolToString (autoBan.jails == []);
               };
+            environmentFiles = ["${appdataSwag}/neo/swag-domains.env"];
             volumes = [
               "${cfg.appdata}:/config"
             ];
@@ -338,14 +383,14 @@
               NET_ADMIN = true;
             };
             networks = [];
-            extraOptions =
-              [
-                "--network=${lib.neo.docker.sharedNetwork}"
-                "--network=${lib.neo.swagIpv6Network}"
-                "--network=${lib.neo.docker.hostNetwork}"
-                "--add-host=host.docker.internal:${lib.neo.docker.hostGateway}"
-              ]
-              ++ map (n: "--network=${n}") appNetworks;
+            # Per-service app-* networks are attached live by swag-config / ExecStartPost
+            # so enabling or disabling an app never restarts docker-swag.
+            extraOptions = [
+              "--network=${lib.neo.docker.sharedNetwork}"
+              "--network=${lib.neo.swagIpv6Network}"
+              "--network=${lib.neo.docker.hostNetwork}"
+              "--add-host=host.docker.internal:${lib.neo.docker.hostGateway}"
+            ];
           };
 
           systemd.services."swag-cert-reloader" = {

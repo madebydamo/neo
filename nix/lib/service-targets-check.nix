@@ -28,7 +28,7 @@
         }
         {
           service = "swag";
-          units = ["docker-swag" "swag-cert-reloader" "swag-patcher"];
+          units = ["docker-swag" "swag-config" "swag-cert-reloader" "swag-patcher"];
           timers = [];
         }
         {
@@ -80,6 +80,7 @@
       (expectEq "swag/container-and-reloader" fixture.targets.neo-swag.wants [
         "docker-swag.service"
         "swag-cert-reloader.service"
+        "swag-config.service"
       ])
       (expectEq "tailscale/no-dnsmasq" (fixture.partOf ? dnsmasq) false)
       (expectEq "tailscale/daemon" fixture.partOf.tailscaled ["neo-tailscale.target"])

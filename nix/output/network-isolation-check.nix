@@ -86,13 +86,17 @@
         lib.optional (lib.length services > 1)
         "network ${net} mixes services: ${lib.concatStringsSep ", " (map (c: "${c} (${owner.${c} or "?"})") m)}")
     networks
-    # SWAG reaches every proxied service that runs containers.
+    # SWAG reaches every proxied service that runs containers (via dynamic appNetworks
+    # attached live by swag-config / ExecStartPost, never baked into docker-swag's unit).
     ++ lib.concatMap (s: let
       net = docker.serviceNetwork s;
+      swagNets = (docker.containerNetworks containers.swag) ++ (cfg.neo.core.swag.appNetworks or []);
     in
-      lib.optional (lib.elem net networks && !(lib.elem net (docker.containerNetworks containers.swag)))
+      lib.optional (lib.elem net networks && !(lib.elem net swagNets))
       "SWAG is not on ${net}, the network of proxied service ${s}")
-    (lib.attrNames (neoLib.neo.getProxiedServices cfg));
+    (lib.attrNames (neoLib.neo.getProxiedServices cfg))
+    ++ map (net: "SWAG lists dynamic network ${net} on containers.swag (would restart docker-swag when apps change)")
+    (lib.filter (lib.hasPrefix "app-") (docker.containerNetworks containers.swag));
 
   hostProblems =
     lib.optional (members docker.hostNetwork != hostMembers)

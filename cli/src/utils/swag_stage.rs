@@ -14,9 +14,9 @@
 //! `localHttpPort:80` directly.
 //!
 //! On success, the staged `etc/letsencrypt`, `keys` and `.donoteditthisfile.conf`
-//! are promoted into SWAG's appdata so the subsequent switch restarts `docker-swag`
-//! with valid certificates already in place. On failure, activation aborts before
-//! touching git branches, the system profile, or any running service.
+//! are promoted into SWAG's appdata so the subsequent switch only runs `swag-config`
+//! to reload nginx live with the new certificate and vhosts (zero downtime). On failure,
+//! activation aborts before touching git branches, the system profile, or any running service.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;

@@ -94,8 +94,8 @@ in {
         sha256 = derived "SHA256" (builtins.hashString "sha256");
         base64 = derived "BASE64" toBase64;
 
-        # SWAG's preStart rewrites proxy-confs/ from the store on every start, but leaves
-        # nginx/neo-secrets/ alone, so secret lines go into a snippet there. A change restarts SWAG.
+        # swag-config syncs managed nginx files from the store, but leaves
+        # nginx/neo-secrets/ alone, so secret lines go into a snippet there. A change reloads nginx.
         swagSnippet = config: name: lines: let
           file = "neo-secrets/${name}.conf";
         in {
@@ -107,7 +107,7 @@ in {
             copies = ["${config.neo.core.volumes.appdata}/swag/nginx/${file}"];
             # Only with SWAG on: the plugin-instances check (SWAG off) would
             # count docker-swag as a unit every copy shares.
-            restartUnits = lib.optional (config.neo.services.swag.enabled or false) "docker-swag.service";
+            reloadUnits = lib.optional (config.neo.services.swag.enabled or false) "docker-swag.service";
           };
           include = "include /config/nginx/${file};";
         };

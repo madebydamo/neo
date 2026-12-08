@@ -89,9 +89,12 @@ out. `neo-docker-network` therefore picks every subnet itself, the first /24 of
 
 Container units are `PartOf=docker.service` (they only `Requires` it, which
 stopped every app on a Docker restart and left it stopped), and each one
-checks its own networks in `preStart` and runs the network script (under a
-lock shared with the unit) when one is missing, instead of failing with
-"network … not found" until systemd gives up.
+checks its own networks in `preStart` and runs the static `neo-docker-network`
+script (which reads `/etc/neo/docker-networks.env`, under a lock shared with
+the unit) when one is missing, instead of failing with "network … not found"
+until systemd gives up. Reading declarations from `/etc/neo/docker-networks.env`
+keeps the script path invariant so adding or removing one service never
+restarts unrelated containers.
 
 ### Service networks
 
@@ -120,11 +123,15 @@ network per container with allow lists (a bridge has no per-pair rules).
 
 ### SWAG
 
-SWAG joins its networks with `docker run --network=…`: `internal`, `swag-ipv6`,
-`neo-host`, and `app-<service>` of every enabled proxied service that has
-containers there. That list changes exactly when a site is added or removed,
-which already changes SWAG's `SUBDOMAINS` / `EXTRA_DOMAINS` and restarts it, so
-it adds no restarts. Restarting an app does not touch SWAG.
+`docker-swag` keeps only its static base networks on `docker run`: `internal`,
+`swag-ipv6`, and `neo-host`. Per-service `app-<service>` networks
+(`neo.core.swag.appNetworks`) are written to `appdata/swag/neo/swag-networks.list`
+and attached/detached live via `docker network connect`/`disconnect` by
+`swag-config.service` (and attached on container boot by `docker-swag`'s static
+`ExecStartPost`). Combined with `swag-domains.env` and pre-switch certificate
+staging, adding, removing, or changing a proxied site reloads nginx live with
+zero downtime instead of restarting `docker-swag`. Restarting an app does not
+touch SWAG.
 
 ### Links
 

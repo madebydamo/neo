@@ -24,6 +24,7 @@
         - Geo lists: `services.swag.geo` (empty = unrestricted); `ipWhitelist` / `ipBlacklist` (IP/CIDR) beat country/continent rules
         - Real client IPs: only on the PROXY-protocol path; old access.log lines stay private-proxy IPs until new traffic
         - Pre-switch cert staging: `neo activate` reads `<toplevel>/neo-swag-spec.json`; when domains or `certProvider` changed, it starts `swag-staging` without copying live certs, temporarily points `nginx/acme-challenge.conf` at `swag-staging:80` (keeping live 443 up), promotes the staged cert on success, or aborts before switching on DNS/ACME failure (`--skip-cert-check` bypasses)
+        - Zero-downtime live reloads: `swag-config.service` atomically syncs Neo-managed nginx/fail2ban/404 files (`neo.core.swag.configFiles`), updates `neo/swag-domains.env` and `neo/swag-networks.list`, attaches/detaches `app-*` Docker networks live, and gracefully reloads nginx (`systemctl reload docker-swag` also reloads nginx live). `docker-swag` only restarts on image, port, volume, `DOCKER_MODS`/CrowdSec, or un-staged cert changes.
 
         ## CrowdSec (`services.swag.crowdsec`, off by default)
         - Container `crowdsec` (local API http://crowdsec:8080, on SWAG's network `app-swag`) reads SWAG's nginx logs; state in `appdata/swag/crowdsec-engine`
@@ -40,7 +41,7 @@
 
         ## Pitfalls
         - PROXY-protocol port is not for browsers; LAN must use 443
-        - PreStart regenerates proxy-confs / dbip / listen-https
+        - `swag-config.service` regenerates proxy-confs / site-confs / dbip / listen-https / ingress-maps / jail.local and reloads nginx live (without touching `etc/letsencrypt`, `keys`, or `nginx/neo-secrets/`)
         - Do not mix swag-dbip with swag-maxmind
         - Never put a Docker/DNS hostname directly in proxy_pass: nginx
           resolves that at start; NXDOMAIN is `[emerg]` and takes every vhost

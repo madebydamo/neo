@@ -192,7 +192,7 @@ Rules for ZFS:
 | App down, 502 or blank | `systemctl list-dependencies neo-<svc>.target`; `systemctl status docker-<c>`; `journalctl -u docker-<c> -b -n 100 --no-pager`; `docker logs --tail 100 <c>` |
 | Is the app itself up? | `docker exec swag curl -sS -m 10 -o /dev/null -w '%{http_code}\n' http://<c>:<port>/` (SWAG reaches every proxied app) |
 | Proxy or login wrong | From your computer: `curl -sk -m 20 -D - -o /dev/null https://<sub>.<domain>/` (302 to `tinyauth.<domain>` = proxy and login work). Vhost: `docker exec swag cat /config/nginx/proxy-confs/<sub>.subdomain.conf`. Errors: `docker logs swag 2>&1 \| grep -iE 'emerg\|error' \| tail` |
-| Every site down | SWAG: `systemctl status docker-swag`, `docker logs --tail 50 swag`. An `emerg` in one vhost stops nginx for all |
+| Every site down | SWAG: `systemctl status docker-swag swag-config`, `docker logs --tail 50 swag`. An `emerg` in one vhost stops nginx for all |
 | Two apps cannot talk | By design each service has its own network: `docker exec <c> getent hosts <other> \|\| echo isolated`. A link is declared in Nix (`mkLink`), not added by hand |
 | Activation failed | The log in `/tmp/neo-activations/`; `systemctl --failed`; the config repo stays on the `activation_<suffix>` branch for inspection |
 | Nightly update failed | `jq . /var/neo/DATA/AppData/updater/system/last.json`, the `.log` next to it, `journalctl -u neo-auto-update -b --no-pager` |

@@ -17,19 +17,13 @@
         [ppContainerPort]
         (builtins.readFile ./not-found/default.conf);
       pages = ./not-found/p;
+      indexHtml = replaceStrings ["__NEO_HOME__"] [neoHome] (builtins.readFile (pages + "/index.html"));
     in {
       config = mkIf cfg.enabled {
-        systemd.services.docker-swag.preStart = mkAfter ''
-          ${lib.neo.mkActivationScriptForFile config {
-            filePath = "${cfg.appdata}/nginx/site-confs/default.conf";
-            content = defaultConf;
-          }}
-          rm -rf ${cfg.appdata}/www/neo-404
-          mkdir -p ${cfg.appdata}/www/neo-404
-          cp -a --no-preserve=mode,ownership ${pages} ${cfg.appdata}/www/neo-404/p
-          find ${cfg.appdata}/www/neo-404 -type f -name '*.html' -exec sed -i 's|__NEO_HOME__|${neoHome}|g' {} +
-          chown -R ${toString config.neo.core.uid}:${toString config.neo.core.gid} ${cfg.appdata}/www/neo-404
-        '';
+        neo.core.swag.configFiles = {
+          "nginx/site-confs/default.conf" = defaultConf;
+          "www/neo-404/p/index.html" = indexHtml;
+        };
       };
     };
 }

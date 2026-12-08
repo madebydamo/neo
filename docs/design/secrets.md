@@ -510,7 +510,7 @@ Every secret option in this repo works encrypted. Secrets used inside other valu
 derived placeholders the renderer computes: `lib.neo.secrets.base64` (dufs Basic header),
 `lib.neo.secrets.sha256` (docmost SSO/MCP keys), `lib.neo.secrets.jsonString` (Hermes auto-login).
 SWAG lines with secrets are rendered snippets (`lib.neo.secrets.swagSnippet`, included from
-`nginx/neo-secrets/`, which SWAG's preStart leaves alone). Hermes' custom provider key goes to the
+`nginx/neo-secrets/`, which `swag-config` leaves alone; changes reload `docker-swag` live). Hermes' custom provider key goes to the
 env as `NEO_HERMES_LLM_API_KEY`, named by `model.key_env` in config.yaml (upstream resolves it).
 
 Plugins: `docs/LIB.md` → Secrets documents `mkSecretOption` and `neo.core.secrets`. Plugin

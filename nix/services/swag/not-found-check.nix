@@ -7,6 +7,7 @@
       pages=${./not-found/p}
       patcher=${./swag-patcher.sh}
       swag=${./default.nix}
+      swagConfig=${./swag-config.sh}
       listen=${../../lib/reverseProxy/listen.nix}
       ingress=${../../lib/reverseProxy/ingress.nix}
       geo=${../../lib/reverseProxy/geo.nix}
@@ -57,7 +58,7 @@
       check "impl-copies-pages" grep -qF 'www/neo-404' "$impl"
       check "impl-bakes-home" grep -qF '__NEO_HOME__' "$impl"
       check "impl-writes-default-conf" grep -qF 'site-confs/default.conf' "$impl"
-      check "swag-still-wipes-site-confs" grep -qF 'rm -r ''${appdataSwag}/nginx/site-confs' "$swag"
+      check "swag-cleans-stale-site-confs" grep -qF 'rm -f "$APPDATA/nginx/site-confs/$rel"' "$swagConfig"
       absent "patcher-does-not-clobber-default" grep -qF 'site-confs/default.conf' "$patcher"
 
       html="$pages/index.html"
