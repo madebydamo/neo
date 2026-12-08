@@ -254,6 +254,7 @@
           ingestion_rate_mb = 16;
           ingestion_burst_size_mb = 32;
         };
+        ingester.max_chunk_age = "24h";
         compactor = {
           working_directory = "/loki/compactor";
           retention_enabled = true;
