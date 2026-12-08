@@ -105,7 +105,15 @@
       security.sudo.extraRules = lib.neo.mkSudoExtraRules {
         users = ["homeserver"];
         commands = [
-          # neo activate → sudo nixos-rebuild switch|boot
+          # neo activate → sudo nix-env --set + sudo systemd-run switch-to-configuration
+          {
+            package = pkgs.nix;
+            name = "nix-env";
+          }
+          {
+            command = "/nix/var/nix/profiles/system/bin/switch-to-configuration";
+          }
+          # Kept for manual / legacy nixos-rebuild invocations
           {
             package = pkgs.nixos-rebuild;
             name = "nixos-rebuild";

@@ -1,15 +1,19 @@
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::utils::command::{
-    format_command, get_current_branch, git_cmd, has_staged_changes, run_nix, run_write_flake,
+    env_or, execute_command, format_command, get_current_branch, git_cmd, has_staged_changes,
+    root_command, run_nix, run_write_flake, status_code, TOPLEVEL_ATTR,
 };
-use crate::utils::command::{status_code, TOPLEVEL_ATTR};
 use crate::utils::generation::{
     record_generation_in_commit, release_safe_mode, restart_required, GenerationMode,
 };
 use crate::utils::ops::OpStatus;
 use crate::utils::ops::{resolve_suffix, OperationKind, OperationLog};
+
+const SYSTEM_PROFILE: &str = "/nix/var/nix/profiles/system";
+const REBUILD_UNIT: &str = "nixos-rebuild-switch-to-configuration";
 
 pub fn activate(
     config_path: &str,
@@ -22,7 +26,7 @@ pub fn activate(
     let mode_s = mode.as_str();
     if dry_run {
         println!(
-            "DRY-RUN: activate mode={mode_s} (write-flake + toplevel build + git branch dance + pre-clean + nixos-rebuild {mode_s} --no-reexec; exit 0 or 4 treated as success (keep branch, 'Activated using...'); other non-zero keeps branch but errors)"
+            "DRY-RUN: activate mode={mode_s} (write-flake + single toplevel build + git activation branch + nix-env --set + switch-to-configuration {mode_s}; exit 0 or 4 treated as success)"
         );
         return Ok(());
     }
@@ -39,10 +43,10 @@ pub fn activate(
     op.step("toplevel-build", || {
         run_nix(config_path, nix_cmd, &["build", TOPLEVEL_ATTR])
     })?;
+    let toplevel = resolve_built_toplevel(config_path)?;
     op.write_state(OpStatus::InProgress, "toplevel-built", None, None);
 
-    let (mode, release_change) =
-        release_safe_mode(mode, &std::path::Path::new(config_path).join("result"));
+    let (mode, release_change) = release_safe_mode(mode, &toplevel);
     let mode_s = mode.as_str();
     if let Some((old, new)) = &release_change {
         println!(
@@ -50,9 +54,9 @@ pub fn activate(
         );
     }
 
-    let branches = prepare_branches(config_path, &op, &suffix)?;
-    let activation_branch = branches.activation.as_str();
-    let has_changes = branches.has_changes;
+    let branch = prepare_activation_branch(config_path, &op, &suffix)?;
+    let activation_branch = branch.name.as_str();
+    let has_changes = branch.has_changes;
 
     op.write_state(
         OpStatus::InProgress,
@@ -61,22 +65,33 @@ pub fn activate(
         Some(activation_branch),
     );
     clear_stale_rebuild_unit(config_path, sudo_cmd);
-    let mut rebuild = Command::new(sudo_cmd);
-    rebuild.current_dir(config_path).args([
-        "nixos-rebuild",
-        mode_s,
-        "--no-reexec",
-        "--flake",
-        ".#neo",
-    ]);
-    let code = status_code(&mut rebuild)?;
 
-    // Exit 4: the rebuild succeeded with warnings (common for user session reloads on switch).
+    let mut set_profile = set_profile_command(&toplevel, sudo_cmd);
+    set_profile.current_dir(config_path);
+    if let Err(e) = execute_command(&mut set_profile) {
+        op.write_state(
+            OpStatus::Failed,
+            "rebuild-failed",
+            Some(&format!("{e:#}")),
+            Some(activation_branch),
+        );
+        return Err(e);
+    }
+
+    let mut switch_cmd = switch_to_configuration_command(
+        &toplevel,
+        mode,
+        sudo_cmd,
+        Path::new("/run/systemd/system").is_dir(),
+    );
+    switch_cmd.current_dir(config_path);
+    let code = status_code(&mut switch_cmd)?;
+
+    // Exit 4: the switch succeeded with warnings (common for user session reloads on switch).
     let warnings = code == 4;
-    branches.drop_build_branch(config_path);
     if code != 0 && !warnings {
         println!(
-            "nixos-rebuild failed (non-zero exit {}). Keeping {} branch+checkout (check 'systemctl --failed' and logs).",
+            "switch-to-configuration failed (non-zero exit {}). Keeping {} branch+checkout (check 'systemctl --failed' and logs).",
             code, activation_branch
         );
         op.write_state(
@@ -85,18 +100,21 @@ pub fn activate(
             Some(&format!("exit code {}", code)),
             None,
         );
-        anyhow::bail!("Command failed: {} (exit {code})", format_command(&rebuild));
+        anyhow::bail!(
+            "Command failed: {} (exit {code})",
+            format_command(&switch_cmd)
+        );
     }
     if warnings {
         match mode {
             GenerationMode::Switch => {
                 println!(
-                    "warning: nixos-rebuild exited 4 (success with warnings). The switch succeeded and the new generation is active. This is common for user session reloads (dbus-broker), non-critical service restarts, etc. Treating as success for activation tracking."
+                    "warning: switch-to-configuration exited 4 (success with warnings). The switch succeeded and the new generation is active. This is common for user session reloads (dbus-broker), non-critical service restarts, etc. Treating as success for activation tracking."
                 );
             }
             GenerationMode::Boot => {
                 println!(
-                    "warning: nixos-rebuild exited 4 (success with warnings). Boot default was set; reboot to run the new generation. Treating as success for activation tracking."
+                    "warning: switch-to-configuration exited 4 (success with warnings). Boot default was set; reboot to run the new generation. Treating as success for activation tracking."
                 );
             }
         }
@@ -156,41 +174,88 @@ pub fn activate(
     Ok(())
 }
 
-struct Branches {
-    activation: String,
-    /// Only carries the commit over to the activation branch.
-    build: String,
+fn resolve_built_toplevel(config_path: &str) -> Result<PathBuf> {
+    let result_link = Path::new(config_path).join("result");
+    let toplevel = std::fs::canonicalize(&result_link)
+        .with_context(|| format!("resolve built system toplevel ({})", result_link.display()))?;
+    let stc = toplevel.join("bin/switch-to-configuration");
+    if !stc.exists() {
+        bail!(
+            "built system toplevel is missing bin/switch-to-configuration ({})",
+            toplevel.display()
+        );
+    }
+    Ok(toplevel)
+}
+
+fn set_profile_command(toplevel: &Path, sudo_cmd: &str) -> Command {
+    let mut cmd = root_command("nix-env", sudo_cmd, false);
+    cmd.args(["-p", SYSTEM_PROFILE, "--set"]).arg(toplevel);
+    cmd
+}
+
+/// Activate an already-built system closure directly (matching `nixos-rebuild-ng`'s
+/// `systemd-run` unit name and env vars, without re-evaluating the flake).
+fn switch_to_configuration_command(
+    toplevel: &Path,
+    mode: GenerationMode,
+    sudo_cmd: &str,
+    use_systemd_run: bool,
+) -> Command {
+    let stc = toplevel.join("bin/switch-to-configuration");
+    if !use_systemd_run {
+        let profile_stc = format!("{SYSTEM_PROFILE}/bin/switch-to-configuration");
+        let mut cmd = root_command(&profile_stc, sudo_cmd, false);
+        cmd.arg(mode.as_str());
+        return cmd;
+    }
+
+    let mut cmd = root_command("systemd-run", sudo_cmd, false);
+    if let Ok(locale) = std::env::var("LOCALE_ARCHIVE") {
+        if !locale.is_empty() {
+            cmd.args(["-E", &format!("LOCALE_ARCHIVE={locale}")]);
+        }
+    }
+    let install_bootloader = env_or("NIXOS_INSTALL_BOOTLOADER", "0");
+    cmd.args([
+        "-E",
+        &format!("NIXOS_INSTALL_BOOTLOADER={install_bootloader}"),
+    ]);
+    if let Ok(no_check) = std::env::var("NIXOS_NO_CHECK") {
+        if !no_check.is_empty() {
+            cmd.args(["-E", &format!("NIXOS_NO_CHECK={no_check}")]);
+        }
+    }
+    cmd.args([
+        "--collect",
+        "--no-ask-password",
+        "--pipe",
+        "--quiet",
+        "--service-type=exec",
+        &format!("--unit={REBUILD_UNIT}"),
+        "--wait",
+    ]);
+    cmd.arg(stc).arg(mode.as_str());
+    cmd
+}
+
+struct ActivationBranch {
+    name: String,
     has_changes: bool,
 }
 
-impl Branches {
-    fn drop_build_branch(&self, config_path: &str) {
-        if self.has_changes {
-            let _ = git_cmd(config_path, &["branch", "-D", &self.build]);
-        }
-    }
-}
-
-/// Commit the working tree (when it changed) and check out the activation branch.
-fn prepare_branches(config_path: &str, op: &OperationLog, suffix: &str) -> Result<Branches> {
+/// Commit the working tree (when it changed) directly on the new activation branch.
+fn prepare_activation_branch(
+    config_path: &str,
+    op: &OperationLog,
+    suffix: &str,
+) -> Result<ActivationBranch> {
     let orig_branch = get_current_branch(config_path).unwrap_or_else(|_| "master".to_string());
     op.step("git-add", || git_cmd(config_path, &["add", "."]))?;
-    let branches = Branches {
-        activation: format!("activation_{suffix}"),
-        build: format!("build_{suffix}"),
-        has_changes: has_staged_changes(config_path)?,
-    };
-    if branches.has_changes {
-        op.step("build-branch", || {
-            git_cmd(config_path, &["switch", "-C", &branches.build])
-        })?;
-        op.step("build-commit", || {
-            git_cmd(config_path, &["commit", "-m", &format!("Build: {suffix}")])
-        })?;
-    }
+    let name = format!("activation_{suffix}");
+    let has_changes = has_staged_changes(config_path)?;
 
-    if let Err(e) = git_cmd(config_path, &["switch", "-C", &branches.activation]) {
-        branches.drop_build_branch(config_path);
+    if let Err(e) = git_cmd(config_path, &["switch", "-C", &name]) {
         let _ = git_cmd(config_path, &["switch", &orig_branch]);
         op.write_state(
             OpStatus::Failed,
@@ -200,43 +265,25 @@ fn prepare_branches(config_path: &str, op: &OperationLog, suffix: &str) -> Resul
         );
         return Err(e);
     }
-    op.write_state(
-        OpStatus::InProgress,
-        "branches-created",
-        None,
-        Some(&branches.activation),
-    );
+    op.write_state(OpStatus::InProgress, "branches-created", None, Some(&name));
 
-    if branches.has_changes {
-        op.step("amend-add", || git_cmd(config_path, &["add", "."]))?;
-        op.step("amend-commit", || {
+    if has_changes {
+        op.step("activation-commit", || {
             git_cmd(
                 config_path,
-                &[
-                    "commit",
-                    "--amend",
-                    "-m",
-                    &format!("Activation: {}", branches.activation),
-                ],
+                &["commit", "-m", &format!("Activation: {name}")],
             )
         })?;
     }
-    Ok(branches)
+    Ok(ActivationBranch { name, has_changes })
 }
 
-/// Best-effort clear of a leftover nixos-rebuild transient unit; stdio silenced so "Unit … not loaded" stays out of the activation log.
+/// Best-effort clear of a leftover switch transient unit; stdio silenced so "Unit … not loaded" stays out of the activation log.
 fn clear_stale_rebuild_unit(config_path: &str, sudo_cmd: &str) {
-    let rebuild_unit = "nixos-rebuild-switch-to-configuration.service";
-    let unit_loaded = Command::new(sudo_cmd)
+    let rebuild_unit = format!("{REBUILD_UNIT}.service");
+    let unit_loaded = root_command("systemctl", sudo_cmd, false)
         .current_dir(config_path)
-        .args([
-            "systemctl",
-            "show",
-            "-p",
-            "LoadState",
-            "--value",
-            rebuild_unit,
-        ])
+        .args(["show", "-p", "LoadState", "--value", &rebuild_unit])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .output()
@@ -245,9 +292,9 @@ fn clear_stale_rebuild_unit(config_path: &str, sudo_cmd: &str) {
         .is_some_and(|s| s.trim() == "loaded");
     if unit_loaded {
         for action in ["reset-failed", "stop"] {
-            let _ = Command::new(sudo_cmd)
+            let _ = root_command("systemctl", sudo_cmd, false)
                 .current_dir(config_path)
-                .args(["systemctl", action, rebuild_unit])
+                .args([action, &rebuild_unit])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status();
@@ -277,5 +324,75 @@ fn record_gen_after_activate(
         Err(e) => {
             eprintln!("warning: could not record generation in commit: {e:#}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::utils::command::argv;
+    use crate::utils::fsutil::TempDir;
+
+    #[test]
+    fn set_profile_sets_system_profile_to_built_toplevel() {
+        let cmd = set_profile_command(Path::new("/nix/store/abc-nixos-system"), "sudo");
+        let args = argv(&cmd);
+        assert!(args.ends_with(&[
+            "nix-env".to_string(),
+            "-p".to_string(),
+            SYSTEM_PROFILE.to_string(),
+            "--set".to_string(),
+            "/nix/store/abc-nixos-system".to_string(),
+        ]));
+    }
+
+    #[test]
+    fn switch_command_uses_systemd_run_with_monitoring_unit_name() {
+        let cmd = switch_to_configuration_command(
+            Path::new("/nix/store/abc-nixos-system"),
+            GenerationMode::Switch,
+            "sudo",
+            true,
+        );
+        let args = argv(&cmd);
+        assert!(args.contains(&"systemd-run".to_string()));
+        assert!(args.contains(&format!("--unit={REBUILD_UNIT}")));
+        assert!(args.contains(&"--wait".to_string()));
+        assert!(args.contains(&"--pipe".to_string()));
+        assert!(args.ends_with(&[
+            "/nix/store/abc-nixos-system/bin/switch-to-configuration".to_string(),
+            "switch".to_string(),
+        ]));
+    }
+
+    #[test]
+    fn switch_command_falls_back_without_systemd() {
+        let cmd = switch_to_configuration_command(
+            Path::new("/nix/store/abc-nixos-system"),
+            GenerationMode::Boot,
+            "sudo",
+            false,
+        );
+        let args = argv(&cmd);
+        assert!(!args.contains(&"systemd-run".to_string()));
+        assert!(args.ends_with(&[
+            format!("{SYSTEM_PROFILE}/bin/switch-to-configuration"),
+            "boot".to_string(),
+        ]));
+    }
+
+    #[test]
+    fn resolve_built_toplevel_checks_switch_to_configuration() {
+        let dir = TempDir::new("neo-activate-toplevel").unwrap();
+        let target = dir.path().join("sys");
+        std::fs::create_dir_all(target.join("bin")).unwrap();
+        std::os::unix::fs::symlink(&target, dir.path().join("result")).unwrap();
+
+        let err = resolve_built_toplevel(&dir.path().to_string_lossy()).unwrap_err();
+        assert!(err.to_string().contains("switch-to-configuration"), "{err}");
+
+        std::fs::write(target.join("bin/switch-to-configuration"), "#!/bin/sh\n").unwrap();
+        let got = resolve_built_toplevel(&dir.path().to_string_lossy()).unwrap();
+        assert_eq!(got, std::fs::canonicalize(&target).unwrap());
     }
 }

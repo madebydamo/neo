@@ -51,7 +51,7 @@ impl OperationKind {
                 "write-flake" | "write-flake-done" => 1,
                 "toplevel-build" | "toplevel-built" => 2,
                 "git-add" | "build-branch" | "build-commit" | "branches-created" | "amend-add"
-                | "amend-commit" | "branch-failed" => 3,
+                | "amend-commit" | "activation-commit" | "branch-failed" => 3,
                 "pre-rebuild" | "rebuild-failed" => 4,
                 "completed" | "completed-with-warnings" | "complete" => 5,
                 _ => 0,
