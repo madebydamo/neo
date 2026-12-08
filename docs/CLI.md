@@ -58,7 +58,7 @@ SSH to a finished host as **`homeserver@…`** for `neo`. **`admin@…`** uses t
 |---------|------|
 | `neo init` | Create the config repo at `configPath` from the template (with `repoUrl` as its `origin` remote), write hardware config and settings, commit |
 | `neo web` | Start the web UI (also how laptop-side Path B config editing works) |
-| `neo activate` | Build and apply **this** machine's config. `--mode switch` (default) switches live; `--mode boot` (or `NEO_ACTIVATION_MODE=boot`) only sets the boot default. A system of another NixOS release is always only set as the boot default |
+| `neo activate` | Build and apply **this** machine's config in a single Nix evaluation (activates the built closure directly). When SWAG certificate parameters changed, pre-stages the new certificate on port 80 while keeping live HTTPS up and aborts without switching on DNS/ACME failure (`--skip-cert-check` / `NEO_SKIP_CERT_CHECK` skips pre-flight). `--mode switch` (default) switches live; `--mode boot` (or `NEO_ACTIVATION_MODE=boot`) only sets the boot default. A system of another NixOS release is always only set as the boot default |
 | `neo build` | Build the system and the test VM without switching; commit changes |
 | `neo update` | Refresh the template files (see below), regenerate `flake.nix`, run `nix flake update`, then migrations. Follow with `activate` |
 | `neo update-inputs` | Regenerate `flake.nix` from settings (plugins, inputs) without updating the lock file |

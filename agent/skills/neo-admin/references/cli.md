@@ -43,14 +43,15 @@ A conflict fails at once: `Error: Blocked: Activation in progress (started 12:03
 
 ## Apply and update
 
-### `neo activate [--mode switch|boot] [--activation-suffix S]`
+### `neo activate [--mode switch|boot] [--activation-suffix S] [--skip-cert-check]`
 
-Build this machine's config and apply it: `write-flake`, build the system, commit the config repo on the branch `activation_<S>`, then `nixos-rebuild switch --no-reexec` (or `boot`). `--no-reexec` keeps the running release's Nix; the Nix of a newer release waits forever for exclusive store access while the daemon and `neo-web` hold the store.
+Build this machine's config once and apply the built closure directly: `write-flake`, build the system toplevel, pre-stage SWAG certificates when domains or the certificate provider changed, commit the config repo on the branch `activation_<S>`, then `nix-env -p /nix/var/nix/profiles/system --set <toplevel>` and `systemd-run --unit=nixos-rebuild-switch-to-configuration --wait <toplevel>/bin/switch-to-configuration <mode>`. Because it does not invoke `nixos-rebuild --flake`, the flake is evaluated only once and a newer release's Nix is never re-executed against the live store.
 
 - `--mode switch` (default) switches live. `--mode boot` only sets the boot default; the new system runs after the next restart. Env `NEO_ACTIVATION_MODE`.
 - A system of another NixOS release (e.g. 26.05 → 26.11) is never switched live: `neo activate` and `neo generation switch` set it as the boot default and say so. `neo-restart-required` then names `system` and `release`.
+- Certificate pre-flight: when SWAG is enabled and domains, `onlySubdomains` or `certProvider` changed (or the live certificate is missing/expired), `neo activate` starts a temporary `swag-staging` container without copying live certs (so the live cert is never revoked), forwards only port 80 `/.well-known/acme-challenge/` from live SWAG to `swag-staging:80` while HTTPS stays up, promotes the new cert on success, and aborts before committing or switching on DNS/firewall/rate-limit failure. Pass `--skip-cert-check` (`NEO_SKIP_CERT_CHECK=true`) to bypass it.
 - `--activation-suffix S` names the operation: log and state in `/tmp/neo-activations/activation_<S>.{log,json}`, branch `activation_<S>`. Default: the current time. Env `NEO_ACTIVATION_SUFFIX`.
-- Exit code 4 of `nixos-rebuild` (success with warnings) counts as success. On another failure the branch stays for inspection.
+- Exit code 4 of `switch-to-configuration` (success with warnings) counts as success. On another failure the branch stays for inspection.
 - It prints the reasons when the new system needs a restart (`neo-restart-required`). It never restarts the server itself.
 - `neo --dry-run activate` prints the plan only.
 
