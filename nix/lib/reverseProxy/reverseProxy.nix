@@ -70,7 +70,13 @@ in {
             listen [::]:80;
             server_name ${customDomain};
 
-            return 301 https://$server_name$request_uri;
+            location ^~ /.well-known/acme-challenge/ {
+              include /config/nginx/acme-challenge.conf;
+            }
+
+            location / {
+              return 301 https://$server_name$request_uri;
+            }
           }
 
           server {

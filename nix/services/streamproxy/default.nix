@@ -215,6 +215,18 @@
                     listen 80 default_server;
                     server_name _;
 
+                    ${optionalString swagEnabled ''
+                  # Forward ACME HTTP-01 for domains not claimed by a tunnel (e.g. a brand-new
+                  # local customDomain being validated during pre-switch certificate staging).
+                  location ^~ /.well-known/acme-challenge/ {
+                    proxy_pass http://${localIp}:${toString swagHttp};
+                    proxy_set_header Host $host;
+                    proxy_set_header X-Real-IP $remote_addr;
+                    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                    proxy_set_header X-Forwarded-Proto $scheme;
+                  }
+                ''}
+
                     location = / {
                       return 301 https://github.com/madebydamo/neo;
                     }

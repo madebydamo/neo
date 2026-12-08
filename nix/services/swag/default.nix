@@ -121,7 +121,13 @@
                     listen [::]:80;
                     server_name ${domain};
 
-                    return 301 https://$server_name$request_uri;
+                    location ^~ /.well-known/acme-challenge/ {
+                      include /config/nginx/acme-challenge.conf;
+                    }
+
+                    location / {
+                      return 301 https://$server_name$request_uri;
+                    }
                   }
 
                   server {
@@ -203,9 +209,30 @@
             file = "nginx/site-confs/00-neo-http.conf";
             content = lib.neo.swagHttpIncludesConf;
           }
+          {
+            file = "nginx/acme-challenge.conf";
+            content = lib.neo.acmeChallengeConf;
+          }
         ];
+        swagCertSpec = pkgs.writeText "neo-swag-spec.json" (builtins.toJSON {
+          inherit domain subdomains;
+          extraDomains = proxyPassDomains ++ customDomains;
+          onlySubdomains = cfg.onlySubdomains;
+          certProvider = cfg.certProvider;
+          email = cfg.email;
+          image = cfg.containers.swag;
+          appdata = cfg.appdata;
+          localHttpPort = cfg.localHttpPort;
+          sharedNetwork = lib.neo.docker.sharedNetwork;
+          uid = config.neo.core.uid;
+          gid = config.neo.core.gid;
+          timeZone = config.neo.core.timeZone;
+        });
       in
         mkIf cfg.enabled {
+          system.extraSystemBuilderCmds = mkIf (cfg.domain != null) ''
+            ln -s ${swagCertSpec} $out/neo-swag-spec.json
+          '';
           neo.exposure.ports = {
             swag-http = {
               port = cfg.localHttpPort;
@@ -255,6 +282,8 @@
             ];
 
           systemd.services.docker-swag = {
+            # Keep SWAG serving until its own restart instead of stopping it for the whole switch.
+            stopIfChanged = false;
             preStart = lib.concatStringsSep "\n" ([
                 "rm -r ${appdataSwag}/nginx/proxy-confs || true"
                 "rm -r ${appdataSwag}/nginx/site-confs || true"

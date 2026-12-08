@@ -123,5 +123,18 @@
       grep -qF -- '--ipv6 --ipv4=false' ${../../modules/core/docker-network.sh}
       touch "$out"
     '';
+
+    # Regression: pre-switch certificate staging relies on neo-swag-spec.json in
+    # the toplevel and on every HTTP vhost including nginx/acme-challenge.conf.
+    checks.swag-cert-staging-wiring = pkgs.runCommand "swag-cert-staging-wiring" {} ''
+      set -euo pipefail
+      grep -qF 'neo-swag-spec.json' ${./default.nix}
+      grep -qF 'stopIfChanged = false;' ${./default.nix}
+      grep -qF 'nginx/acme-challenge.conf' ${./default.nix}
+      grep -qF 'include /config/nginx/acme-challenge.conf;' ${./not-found/default.conf}
+      grep -qF 'include /config/nginx/acme-challenge.conf;' ${../../lib/reverseProxy/reverseProxy.nix}
+      grep -qF 'include /config/nginx/acme-challenge.conf;' ${./default.nix}
+      touch "$out"
+    '';
   };
 }

@@ -48,12 +48,13 @@
       [
         "listen 80;"
         "listen [::]:80;"
+        "include /config/nginx/acme-challenge.conf;"
         "include /config/nginx/listen-https.conf;"
         "http2 on;"
         "include /config/nginx/ssl.conf;"
         "include /config/nginx/geo-access.conf;"
       ]
-      ["listen 8080;" "" "listen 8081;" "" "" ""]
+      ["listen 8080;" "" ''return 200 "acme-ok";'' "listen 8081;" "" "" ""]
       c;
     nginxConf = pkgs.writeText "custom-domain-nginx.conf" ''
       daemon on;
@@ -93,6 +94,11 @@
       got=$(${pkgs.curl}/bin/curl -s -o /dev/null -w '%{http_code}' -H 'Host: kpi.dev.example.com' 'http://127.0.0.1:8080/x')
       if [ "$got" != "301" ]; then
         echo "FAIL port 80 of custom domain: got '$got'" >&2
+        fail=1
+      fi
+      got=$(${pkgs.curl}/bin/curl -s -H 'Host: kpi.dev.example.com' 'http://127.0.0.1:8080/.well-known/acme-challenge/tok')
+      if [ "$got" != "acme-ok" ]; then
+        echo "FAIL port 80 acme-challenge of custom domain: got '$got'" >&2
         fail=1
       fi
       kill "$(cat /tmp/nginx/nginx.pid)"

@@ -70,6 +70,16 @@
         include /config/nginx/dbip.conf;
         include /config/nginx/ingress-maps.conf;
       '';
+
+      # Default ACME HTTP-01 challenge handler. During pre-switch certificate
+      # staging, neo activate temporarily points this include at swag-staging:80
+      # and reloads SWAG so port 443 stays uninterrupted while certbot validates.
+      acmeChallengeConf = ''
+        ## Neo-managed — ACME HTTP-01 challenge handler.
+        default_type "text/plain";
+        root /config/www;
+        allow all;
+      '';
     };
   };
 }
