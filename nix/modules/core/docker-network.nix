@@ -32,21 +32,32 @@
     in "${name}|${lib.boolToString net.internal}|${field net.subnet}|${field net.gateway}|${field net.bridgeName}")
     (lib.sort (a: b: (ipv4Networks.${a}.subnet != null) && (ipv4Networks.${b}.subnet == null)) (lib.attrNames ipv4Networks));
 
+    envFile = "neo/docker-networks.env";
+    envText = ''
+      NEO_NETWORKS=${lib.escapeShellArg (lib.concatStringsSep "\n" networkLines)}
+      NEO_IPV6_NETWORK=${lib.escapeShellArg ipv6Net}
+      NEO_SHARED_NETWORK=${lib.escapeShellArg docker.sharedNetwork}
+      NEO_DECLARED=${lib.escapeShellArg (lib.concatStringsSep " " (lib.attrNames cfg.networks))}
+      NEO_LEGACY=${lib.escapeShellArg (lib.concatStringsSep "\n" legacyNetworks)}
+    '';
+
+    # Static wrapper: reads /etc/neo/docker-networks.env at runtime so
+    # container preStart units do not change hash when another service adds a network.
     script = lib.getExe (pkgs.writeShellApplication {
       name = "neo-docker-network";
       runtimeInputs = [config.virtualisation.docker.package pkgs.coreutils pkgs.gawk pkgs.gnugrep pkgs.iproute2];
-      runtimeEnv = {
-        NEO_NETWORKS = lib.concatStringsSep "\n" networkLines;
-        NEO_IPV6_NETWORK = ipv6Net;
-        NEO_SHARED_NETWORK = docker.sharedNetwork;
-        NEO_DECLARED = lib.concatStringsSep " " (lib.attrNames cfg.networks);
-        NEO_LEGACY = lib.concatStringsSep "\n" legacyNetworks;
-      };
       text = builtins.readFile ./docker-network.sh;
     });
   in {
     options.neo.core = {
       docker = {
+        networkScript = lib.mkOption {
+          type = lib.types.str;
+          readOnly = true;
+          default = script;
+          internal = true;
+          description = "Path to the static neo-docker-network script (run under /run/neo-docker-network.lock).";
+        };
         networks = lib.mkOption {
           type = lib.types.attrsOf (lib.types.submodule {
             options = {
@@ -168,15 +179,18 @@
         members)
       cfg.links);
 
+      environment.etc.${envFile}.text = envText;
+
       systemd.services = lib.mkMerge [
         {
           neo-docker-network = {
             description = "Docker networks for the apps";
             after = ["docker.service"];
             requires = ["docker.service"];
-            # Runs again when Docker restarts.
+            # Runs again when Docker restarts or the declared network list changes.
             partOf = ["docker.service"];
             wantedBy = ["multi-user.target"];
+            restartTriggers = [config.environment.etc.${envFile}.source];
             serviceConfig = {
               Type = "oneshot";
               RemainAfterExit = true;

@@ -1,13 +1,19 @@
 # neo-docker-network: create the Docker networks the containers name and
 # remove managed ones no one declares any more (docker-network.nix).
 #
-# Env (set by docker-network.nix):
+# Reads network declarations from /etc/neo/docker-networks.env (override with
+# NEO_DOCKER_NETWORKS_ENV) so the script itself stays static and referencing it
+# from container preStart does not restart every container when another service
+# is enabled or disabled:
 #   NEO_NETWORKS        lines "name|internal|subnet|gateway|bridge" (IPv4,
 #                       fixed subnets first; empty field = any)
 #   NEO_IPV6_NETWORK    SWAG's IPv6-only network
 #   NEO_SHARED_NETWORK  `internal`: never removed
 #   NEO_DECLARED        every declared network, space separated
 #   NEO_LEGACY          lines: networks from before labels, removed like managed ones
+
+# shellcheck disable=SC1090
+source "${NEO_DOCKER_NETWORKS_ENV:-/etc/neo/docker-networks.env}"
 
 exists() { docker network inspect "$1" >/dev/null 2>&1; }
 
