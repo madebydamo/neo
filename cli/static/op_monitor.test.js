@@ -40,6 +40,54 @@ test('outcome: activation success offers reload; update does not', () => {
   assert.equal(m.outcome({ status: 'in_progress' }), null);
 });
 
+test('outcome and renderOutcomeHtml show structured cert_error and skip-cert action', () => {
+  const state = {
+    kind: 'activation',
+    status: 'failed',
+    error: 'Could not get HTTPS certificates',
+    can_skip_cert_check: true,
+    cert_error: {
+      summary: 'DNS is not configured for one or more domains.',
+      provider: 'zerossl',
+      domains: ['photos.example.com'],
+      issues: [
+        {
+          domain: 'photos.example.com',
+          kind: 'dns',
+          label: 'DNS',
+          detail: 'NXDOMAIN looking up A for photos.example.com',
+          hint: 'Add an A/AAAA DNS record pointing photos.example.com to your server.',
+        },
+        {
+          domain: 'cloud.example.com',
+          kind: 'connection',
+          label: 'Port 80 / Firewall',
+          detail: 'Timeout during connect <script>',
+          hint: 'Forward TCP port 80.',
+        },
+      ],
+    },
+  };
+  const out = m.outcome(state);
+  assert.equal(out.tone, 'error');
+  assert.equal(out.canSkipCertCheck, true);
+  assert.ok(out.certError);
+
+  const html = m.renderOutcomeHtml(out);
+  assert.match(html, /Certificate check failed/);
+  assert.match(html, /photos\.example\.com/);
+  assert.match(html, /badge-warning[^>]*>DNS</);
+  assert.match(html, /badge-error[^>]*>Port 80 \/ Firewall</);
+  assert.match(html, /Add an A\/AAAA DNS record/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /data-act="skip-cert"/);
+  assert.match(html, /Activate anyway/);
+  assert.match(html, /data-act="close"/);
+
+  const noSkip = m.renderOutcomeHtml({ tone: 'error', text: 'failed', certError: null, canSkipCertCheck: false });
+  assert.doesNotMatch(noSkip, /data-act="skip-cert"/);
+});
+
 test('humanPhase', () => {
   assert.equal(m.humanPhase('toplevel-build'), 'toplevel build');
 });

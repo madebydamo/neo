@@ -180,7 +180,7 @@ pub async fn proposal_apply(
     // Saved from here on: a restart during activation must not leave it
     // `Saving` (it would come back as interrupted).
     proposals::set_status(id, Status::Saved, "Saved. Applying…");
-    let (p, extra) = match apply_settings().await {
+    let (p, extra) = match apply_settings(None).await {
         Ok(out) => (
             proposals::set_status(
                 id,

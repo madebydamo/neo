@@ -9,7 +9,7 @@ use crate::commands::web::diff::{render_changes, RenderOptions};
 use crate::commands::web::git::{collect_changes, lock_updates, settings_semantic, DiffRange};
 use crate::commands::web::locks::{system_lock_attr, try_lock, Blocked, LockMode};
 use crate::commands::web::settings::discard_pending_changes;
-use crate::commands::web::trigger::{trigger_activation, trigger_update};
+use crate::commands::web::trigger::{trigger_activation_with_options, trigger_update};
 use crate::commands::web::types::AppConfig;
 use crate::commands::web::util::{alert_html, proc, AlertKind};
 use crate::utils::locks::{LockSpec, OpInfo};
@@ -97,9 +97,12 @@ pub async fn revert_settings(config: &State<Arc<AppConfig>>) -> Result<RawHtml<S
     }))
 }
 
-#[post("/changes/apply")]
-pub async fn apply_settings() -> Result<RawHtml<String>, Blocked> {
-    proc::blocking(trigger_activation).await.map_err(Blocked)?
+#[post("/changes/apply?<skip_cert_check>")]
+pub async fn apply_settings(skip_cert_check: Option<bool>) -> Result<RawHtml<String>, Blocked> {
+    let skip = skip_cert_check.unwrap_or(false);
+    proc::blocking(move || trigger_activation_with_options(skip))
+        .await
+        .map_err(Blocked)?
 }
 
 #[post("/flake/update")]

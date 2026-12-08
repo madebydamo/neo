@@ -84,7 +84,12 @@
       return { tone: 'success', text: 'Done.' };
     }
     if (state.status === 'failed') {
-      return { tone: 'error', text: state.error || 'The operation failed — see the output above.' };
+      return {
+        tone: 'error',
+        text: state.error || 'The operation failed — see the output above.',
+        certError: state.cert_error || null,
+        canSkipCertCheck: !!state.can_skip_cert_check,
+      };
     }
     if (state.status === 'missing') {
       return { tone: 'muted', text: 'This operation is no longer on record (it may have been cleaned up).' };
@@ -92,6 +97,64 @@
     return null;
   }
 
+  function certBadgeClass(kind) {
+    if (kind === 'dns' || kind === 'rate_limit' || kind === 'timeout') return 'badge-warning';
+    return 'badge-error';
+  }
+
+  function renderCertErrorHtml(certError) {
+    if (!certError || typeof certError !== 'object') return '';
+    var issues = Array.isArray(certError.issues) ? certError.issues : [];
+    var rows = issues.map(function (issue) {
+      var badge = '<span class="badge badge-xs ' + certBadgeClass(issue.kind) + ' shrink-0">' +
+        esc(issue.label || issue.kind || 'Error') + '</span>';
+      var dom = issue.domain
+        ? '<span class="font-mono font-semibold text-xs break-all">' + esc(issue.domain) + '</span>'
+        : '';
+      var hint = issue.hint
+        ? '<div class="text-xs opacity-90 mt-1">' + esc(issue.hint) + '</div>'
+        : '';
+      var detail = issue.detail
+        ? '<details class="mt-1 text-xs opacity-70"><summary class="cursor-pointer select-none">Technical detail</summary>' +
+          '<div class="font-mono mt-1 break-words whitespace-pre-wrap">' + esc(issue.detail) + '</div></details>'
+        : '';
+      return '<li class="rounded-md bg-base-100/70 border border-base-300/60 px-2.5 py-2">' +
+        '<div class="flex items-center gap-2 flex-wrap">' + badge + dom + '</div>' +
+        hint + detail +
+        '</li>';
+    }).join('');
+    return (
+      '<div class="flex flex-col gap-2 w-full min-w-0">' +
+      '  <div class="font-semibold">Certificate check failed — activation stopped</div>' +
+      '  <div class="text-xs opacity-80">Your running apps and settings were not changed. Fix the issue below and activate again.</div>' +
+      (certError.summary ? '  <div class="text-xs">' + esc(certError.summary) + '</div>' : '') +
+      (rows ? '  <ul class="flex flex-col gap-1.5 list-none p-0 m-0">' + rows + '</ul>' : '') +
+      '</div>'
+    );
+  }
+
+  function renderOutcomeHtml(out) {
+    var tone = out.tone === 'success' ? 'alert-success' : out.tone === 'error' ? 'alert-error' : '';
+    var actions = out.reload
+      ? '<button type="button" class="btn btn-sm btn-success" data-act="reload">Reload</button>'
+      : (out.canSkipCertCheck
+          ? '<button type="button" class="btn btn-sm btn-warning btn-outline" data-act="skip-cert">Activate anyway</button>'
+          : '') +
+        '<button type="button" class="btn btn-sm" data-act="close">Close</button>';
+    if (out.certError) {
+      return (
+        '<div role="status" class="alert alert-soft ' + tone + ' text-sm py-3 px-3.5 flex flex-col items-stretch gap-3 w-full">' +
+        renderCertErrorHtml(out.certError) +
+        '<div class="flex flex-wrap justify-end gap-2 w-full">' + actions + '</div>' +
+        '</div>'
+      );
+    }
+    return (
+      '<div role="status" class="alert alert-soft ' + tone + ' text-sm py-2.5 px-3 flex flex-wrap items-center gap-3 w-full">' +
+      '<span class="min-w-0 flex-1 whitespace-pre-wrap break-words">' + esc(out.text) + '</span>' +
+      '<span class="flex gap-2 shrink-0 sm:ml-auto">' + actions + '</span></div>'
+    );
+  }
   var ICON_CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path fill-rule="evenodd" d="M16.7 5.3a1 1 0 010 1.4l-7.5 7.5a1 1 0 01-1.4 0l-3.5-3.5a1 1 0 111.4-1.4l2.8 2.8 6.8-6.8a1 1 0 011.4 0z" clip-rule="evenodd"/></svg>';
   var ICON_X = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path d="M6.3 5.2a.75.75 0 10-1.1 1.1L8.9 10l-3.7 3.7a.75.75 0 101.1 1.1L10 11.1l3.7 3.7a.75.75 0 101.1-1.1L11.1 10l3.7-3.7a.75.75 0 00-1.1-1.1L10 8.9 6.3 5.2z"/></svg>';
   var ICON_DOWN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5" aria-hidden="true"><path fill-rule="evenodd" d="M10 3a.75.75 0 01.75.75v10.5l3.97-3.97a.75.75 0 111.06 1.06l-5.25 5.25a.75.75 0 01-1.06 0l-5.25-5.25a.75.75 0 111.06-1.06l3.97 3.97V3.75A.75.75 0 0110 3z" clip-rule="evenodd"/></svg>';
@@ -315,20 +378,31 @@
       return;
     }
     this.outcomeEl.classList.remove('hidden');
-    var tone = out.tone === 'success' ? 'alert-success' : out.tone === 'error' ? 'alert-error' : '';
-    this.outcomeEl.innerHTML =
-      '<div role="status" class="alert alert-soft ' + tone + ' text-sm py-2.5 px-3 flex flex-wrap items-center gap-3 w-full">' +
-      '<span class="min-w-0 flex-1 whitespace-pre-wrap break-words">' + esc(out.text) + '</span>' +
-      '<span class="flex gap-2 shrink-0 sm:ml-auto">' +
-      (out.reload
-        ? '<button type="button" class="btn btn-sm btn-success" data-act="reload">Reload</button>'
-        : '<button type="button" class="btn btn-sm" data-act="close">Close</button>') +
-      '</span></div>';
+    this.outcomeEl.innerHTML = renderOutcomeHtml(out);
     var self = this;
     var reload = this.outcomeEl.querySelector('[data-act="reload"]');
     if (reload) reload.addEventListener('click', function () {
       forgetResume(self.win);
       self.win.location.reload();
+    });
+    var skipCert = this.outcomeEl.querySelector('[data-act="skip-cert"]');
+    if (skipCert) skipCert.addEventListener('click', function () {
+      var msg =
+        'Activate without verifying HTTPS certificates?\n\n' +
+        'Your server will switch even though certificates could not be issued. ' +
+        'Apps whose domains failed validation may show HTTPS errors or be unreachable until DNS / port 80 is fixed.';
+      NeoUtil.confirm(msg, { okLabel: 'Activate anyway', danger: true }).then(function (ok) {
+        if (!ok) return;
+        forgetResume(self.win);
+        var url = '/changes/apply?skip_cert_check=true';
+        if (typeof self.win.htmx !== 'undefined' && self.win.htmx.ajax) {
+          self.win.htmx.ajax('POST', url, { target: '#changes-body', swap: 'innerHTML' });
+        } else {
+          self.win.fetch(url, { method: 'POST' })
+            .then(function (r) { return r.text(); })
+            .then(function (html) { openChanges('Activation', html); });
+        }
+      });
     });
     var close = this.outcomeEl.querySelector('[data-act="close"]');
     if (close) close.addEventListener('click', function () {
@@ -531,6 +605,8 @@
     statusView: statusView,
     stepStates: stepStates,
     outcome: outcome,
+    renderCertErrorHtml: renderCertErrorHtml,
+    renderOutcomeHtml: renderOutcomeHtml,
     humanPhase: humanPhase,
     logPane: logPane,
     autostart: autostart,

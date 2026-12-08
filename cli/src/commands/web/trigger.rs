@@ -94,17 +94,24 @@ fn refuse_if_running<const N: usize>(
     })
 }
 
-fn trigger_oneshot(kind: OperationKind, subcommand: &str, env_var: &str) -> RawHtml<String> {
+fn trigger_oneshot(
+    kind: OperationKind,
+    subcommand: &str,
+    env_var: &str,
+    extra_env: &[(&str, &str)],
+) -> RawHtml<String> {
     let ts = get_timestamp();
     let op = OperationLog::new(kind, &ts);
     op.init_for_web_trigger(&ts);
     let suffix = op.suffix();
+    let mut env_pairs = vec![(env_var, suffix)];
+    env_pairs.extend_from_slice(extra_env);
     fail_if_not_started(
         &op,
         homeserver_oneshot_command(
             &format!("{subcommand}@{suffix}"),
             &[subcommand],
-            &[(env_var, suffix)],
+            &env_pairs,
             &format!("Neo one-shot {subcommand} {suffix}"),
         ),
     );
@@ -112,6 +119,10 @@ fn trigger_oneshot(kind: OperationKind, subcommand: &str, env_var: &str) -> RawH
 }
 
 pub fn trigger_activation() -> Result<RawHtml<String>, Blocked> {
+    trigger_activation_with_options(false)
+}
+
+pub fn trigger_activation_with_options(skip_cert_check: bool) -> Result<RawHtml<String>, Blocked> {
     gc_old_ops();
     probe_system_change("activation", "Activation")?;
     if let Some(refused) = refuse_if_running(
@@ -129,10 +140,16 @@ pub fn trigger_activation() -> Result<RawHtml<String>, Blocked> {
     ) {
         return Ok(refused);
     }
+    let extra: &[(&str, &str)] = if skip_cert_check {
+        &[("NEO_SKIP_CERT_CHECK", "true")]
+    } else {
+        &[]
+    };
     Ok(trigger_oneshot(
         OperationKind::Activation,
         "activate",
         "NEO_ACTIVATION_SUFFIX",
+        extra,
     ))
 }
 
@@ -159,6 +176,7 @@ pub fn trigger_update() -> Result<RawHtml<String>, Blocked> {
         OperationKind::Update,
         "update",
         "NEO_UPDATE_SUFFIX",
+        &[],
     ))
 }
 

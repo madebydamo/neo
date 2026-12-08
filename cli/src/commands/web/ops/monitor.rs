@@ -70,6 +70,11 @@ fn state_message(kind: OperationKind, id: &str, v: &Value) -> Value {
         "branch": str_field(v, "branch"),
         "generation": v.get("generation").cloned().unwrap_or(Value::Null),
         "mode": str_field(v, "mode"),
+        "cert_error": v.get("cert_error").cloned().unwrap_or(Value::Null),
+        "can_skip_cert_check": v
+            .get("can_skip_cert_check")
+            .and_then(|b| b.as_bool())
+            .unwrap_or(false),
         "kind": kind.prefix(),
         "steps": steps,
         "step": step,
@@ -240,5 +245,17 @@ mod tests {
         let v = json!({"status": "in_progress", "phase": "nix-store-verify-repair"});
         let m = state_message(OperationKind::Repair, "repair_1", &v);
         assert_eq!(m["steps"].as_array().unwrap().len(), 0);
+
+        let v = json!({
+            "status": "failed",
+            "phase": "cert-failed",
+            "error": "DNS failed",
+            "can_skip_cert_check": true,
+            "cert_error": { "summary": "DNS failed", "issues": [] }
+        });
+        let m = state_message(OperationKind::Activation, "activation_2", &v);
+        assert_eq!(m["step"], 3);
+        assert_eq!(m["can_skip_cert_check"], true);
+        assert_eq!(m["cert_error"]["summary"], "DNS failed");
     }
 }
