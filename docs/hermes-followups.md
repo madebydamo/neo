@@ -66,10 +66,6 @@ First-class on the upstream NixOS module (`mcpServers.*`, stdio or HTTP, optiona
 
 Agent can `apt` / `pip` / `npm` inside a persistent Ubuntu container. Neo currently runs native with a large `extraPackages` set instead. Tradeoff: mutable layer vs reproducibility. Recreating the container (image / volume / options change) drops the writable layer.
 
-### Official `backend.mode = "dashboard"`
-
-The hermes-agent NixOS module can run `hermes dashboard` next to the gateway. Neo has a hand-rolled `hermes-dashboard` unit (non-loopback + internal basic auth + SWAG auto-login). Could collapse onto `backend.*` if the bind/auth behaviour matches.
-
 ### `toolsets` / compression / `max_turns`
 
 `toolsets` is hardcoded to `["all"]`. Compression (`enabled`, `threshold`, `summary_model`) and `max_turns` / `agent.max_turns` are commonly customized in the NixOS module examples.

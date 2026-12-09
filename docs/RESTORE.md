@@ -267,7 +267,7 @@ Progress: `zfs get logicalused zroot/neo` (plain `du` shows the zstd-compressed 
 ```bash
 ssh homeserver@OLD 'sudo systemctl stop neo-auto-update.timer neo-docker-updater.timer
   U=$(systemctl list-units --no-legend --plain "docker-*.service" | awk "{print \$1}")
-  sudo systemd-run --unit=neo-move-stop /run/current-system/sw/bin/systemctl stop hermes-agent.service hermes-dashboard.service neo-web.service $U'
+  sudo systemd-run --unit=neo-move-stop /run/current-system/sw/bin/systemctl stop hermes-agent.service neo-web.service $U'
 # back on (if the move has to wait): sudo systemd-run --unit=neo-move-start /run/current-system/sw/bin/systemctl start multi-user.target timers.target
 ```
 
@@ -353,11 +353,11 @@ ssh-keygen -R NEW
 ssh homeserver@NEW 'hostname; findmnt / /var/neo; systemctl is-system-running'
 ```
 
-The new machine starts every service on the copied data, including Hermes with the same Telegram token: stop it right away (`sudo systemctl stop hermes-agent hermes-dashboard`), or two bots poll at once (a cron job sent one message in those seconds).
+The new machine starts every service on the copied data, including Hermes with the same Telegram token: stop it right away (`sudo systemctl stop hermes-agent`), or two bots poll at once (a cron job sent one message in those seconds).
 
 **Cutover.**
 
-1. On the new machine stop everything, so the final copy doesn't land under running services: `sudo systemctl stop neo-auto-update.timer neo-docker-updater.timer`, then `sudo systemd-run --unit=neo-move-stop systemctl stop hermes-agent.service hermes-dashboard.service neo-web.service <every docker-*.service>`.
+1. On the new machine stop everything, so the final copy doesn't land under running services: `sudo systemctl stop neo-auto-update.timer neo-docker-updater.timer`, then `sudo systemd-run --unit=neo-move-stop systemctl stop hermes-agent.service neo-web.service <every docker-*.service>`.
 2. Stop the old machine the same way ([step 6](#6-copy-varneodata)).
 3. Final delta into the running system. `homeserver` can't read DATA, but may run `systemd-run` as root; the tunnel to the old machine's rsync daemon uses your forwarded agent for these few minutes:
 

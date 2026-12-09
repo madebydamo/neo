@@ -56,6 +56,8 @@
         api_key = "";
       });
 
+    publicUrl = lib.neo.publicUrl config cfg;
+
     hermesSettings =
       {
         telegram = {
@@ -72,6 +74,15 @@
         };
         dashboard = {
           theme = "default";
+        };
+        webapp = {
+          enabled = true;
+          host = "0.0.0.0";
+          port = cfg.dashboardPort;
+          public_url =
+            if publicUrl != null
+            then publicUrl
+            else "";
         };
       }
       // lib.optionalAttrs neoToolsOn {
@@ -197,14 +208,6 @@
       };
     hermesEnvFile = config.neo.core.secrets.templates."hermes.env".path;
 
-    unsandboxed = {
-      ReadWritePaths = ["/"];
-      NoNewPrivileges = lib.mkForce false;
-      ProtectHome = lib.mkForce false;
-      ProtectSystem = lib.mkForce false;
-      PrivateTmp = lib.mkForce false;
-    };
-
     neoWebSecret = on: content:
       lib.mkIf on {
         inherit content;
@@ -288,7 +291,6 @@
       # restart; see hermes-agent below) since it may be driving the switch.
       neo.core.secrets.templates."hermes.env" = {
         env = hermesSecretEnv;
-        restartUnits = ["hermes-dashboard.service"];
         reloadUnits = ["hermes-agent.service"];
       };
 
@@ -331,7 +333,7 @@
 
       services.hermes-agent = {
         enable = true;
-        # Every user (gateway, dashboard, supervise) reads this package.
+        # Every user (gateway, supervise, herdr) reads this package.
         package = hermesPackage;
         stateDir = cfg.stateDir;
         workingDirectory = "${cfg.stateDir}/workspace";
@@ -386,18 +388,21 @@
         config.services.hermes-agent.environmentFiles
       ];
 
-      systemd.services.hermes-agent.serviceConfig =
-        unsandboxed
-        // {
-          ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
-          RestrictNamespaces = lib.mkForce false;
-          LockPersonality = lib.mkForce false;
-          MemoryDenyWriteExecute = lib.mkForce false;
-          UMask = "0007";
+      systemd.services.hermes-agent.serviceConfig = {
+        ReadWritePaths = ["/"];
+        NoNewPrivileges = lib.mkForce false;
+        ProtectHome = lib.mkForce false;
+        ProtectSystem = lib.mkForce false;
+        PrivateTmp = lib.mkForce false;
+        ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
+        RestrictNamespaces = lib.mkForce false;
+        LockPersonality = lib.mkForce false;
+        MemoryDenyWriteExecute = lib.mkForce false;
+        UMask = "0007";
 
-          CapabilityBoundingSet = ["CAP_SETUID" "CAP_SETGID" "CAP_AUDIT_WRITE" "CAP_DAC_OVERRIDE" "CAP_SYS_ADMIN"];
-          AmbientCapabilities = ["CAP_SETUID" "CAP_SETGID" "CAP_SYS_ADMIN"];
-        };
+        CapabilityBoundingSet = ["CAP_SETUID" "CAP_SETGID" "CAP_AUDIT_WRITE" "CAP_DAC_OVERRIDE" "CAP_SYS_ADMIN"];
+        AmbientCapabilities = ["CAP_SETUID" "CAP_SETGID" "CAP_SYS_ADMIN"];
+      };
 
       system.activationScripts.hermes-workspace = lib.stringAfter ["users" "groups" "hermes-reown"] (lib.neo.mkEnsureDirs config [
         {
@@ -419,33 +424,6 @@
       };
 
       environment.variables.HERMES_HOME = "${cfg.stateDir}/.hermes";
-
-      # Web dashboard — non-loopback bind requires Hermes basic_auth (tinyauth is edge auth via SWAG)
-      systemd.services.hermes-dashboard = {
-        description = "Hermes Agent Web Dashboard";
-        wantedBy = ["multi-user.target"];
-        after = ["hermes-agent.service" "network-online.target"];
-        wants = ["network-online.target"];
-        requires = ["hermes-agent.service"];
-
-        serviceConfig =
-          unsandboxed
-          // {
-            User = "hermes";
-            Group = "hermes";
-            WorkingDirectory = cfg.stateDir;
-            ExecStart = let
-              pkg = config.services.hermes-agent.package;
-            in "${pkg}/bin/hermes dashboard --host 0.0.0.0 --port ${toString cfg.dashboardPort} --no-open";
-            Restart = "always";
-            RestartSec = 5;
-            EnvironmentFile = hermesEnvFile;
-          };
-
-        environment = hermesEnv;
-        # Match the gateway unit: dashboard PTYs/skills inherit this PATH too.
-        path = agentCliTools;
-      };
     };
   };
 }

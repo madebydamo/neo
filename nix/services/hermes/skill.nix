@@ -23,7 +23,7 @@
         - Workspace (terminal cwd): `<stateDir>/workspace` — generated **AGENTS.md**
         - SOUL.md identity: `HERMES_HOME/SOUL.md` (seeded once by Neo unless forceSoul)
         - Managed skills: `HERMES_HOME/skills/<name>` and `HERMES_HOME/neo-external-skills` (`skills.external_dirs`) symlink the same store path (rebuild-stable)
-        - Gateway is local API; dashboard is SWAG + tinyauth + internal basic-auth auto-login
+        - Gateway serves the local API and the Webapp (SWAG + tinyauth + internal basic-auth auto-login)
 
         ## CLI & tooling
         ```bash
@@ -66,7 +66,7 @@
         - Dashboard cannot switch models under Nix managed mode — use Neo `llm.*` options or OAuth CLI
 
         ## Verification
-        - Both units active; dashboard reachable behind tinyauth; chat responds
+        - `hermes-agent` active; Webapp reachable behind tinyauth; chat responds
       '';
     };
   };

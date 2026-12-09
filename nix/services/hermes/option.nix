@@ -33,7 +33,7 @@
                 type = types.port;
                 internal = true;
                 default = 9119;
-                description = "Port for the Hermes web dashboard UI (uses tinyauth via SWAG)";
+                description = "Port for the Hermes web UI (served by the gateway behind tinyauth via SWAG)";
               };
 
               # API_SERVER_KEY is the gateway token; Hermes needs 16+ characters.
@@ -310,7 +310,6 @@
             }
             // lib.neo.mkReverseProxyOptions {subdomain = "hermes";}
             // lib.neo.mkSystemdUnits [
-              "hermes-dashboard"
               "hermes-agent"
             ]
             // lib.neo.mkAppdata config.neo.services.hermes.stateDir
