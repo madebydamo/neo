@@ -295,7 +295,12 @@
       # Machine git identity (neo.core.git): SSH key, tokens, user.name/email.
       neo.core.git.users = ["hermes"];
 
+      users.groups.hermes = {
+        gid = config.neo.core.gid + 2;
+      };
+
       users.users.hermes = {
+        uid = config.neo.core.uid + 2;
         extraGroups = ["wheel" "docker"];
         # Hermes runs as system units only; linger would spawn user@hermes, whose
         # dead bus makes switch-to-configuration exit 4. false (not null) also
@@ -394,14 +399,14 @@
           AmbientCapabilities = ["CAP_SETUID" "CAP_SETGID" "CAP_SYS_ADMIN"];
         };
 
-      system.activationScripts.hermes-workspace = lib.neo.mkEnsureDirs config [
+      system.activationScripts.hermes-workspace = lib.stringAfter ["users" "groups" "hermes-reown"] (lib.neo.mkEnsureDirs config [
         {
           dirPath = "${cfg.stateDir}/workspace";
           user = "hermes";
           group = "hermes";
           mode = "2770";
         }
-      ];
+      ]);
 
       # SWAG serves this at /login so Hermes form-auth is invisible behind tinyauth.
       # It holds the dashboard password: rendered at activation, readable by SWAG only.

@@ -402,7 +402,7 @@ Fixed since the move:
 
 - **Disko boot.** `neo.disko` was UEFI-only and relied on the firmware finding `\EFI\BOOT\BOOTX64.EFI` by itself: on firmware that never tries that path it did not boot, and on legacy-BIOS machines it could not boot at all, so those needed a hand-written `EF02` + ext4 layout. The layout now has a 1 MB `EF02` partition, GRUB goes into the MBR as well, and the boot loader install keeps a NixOS firmware entry and `startup.nsh` (`nix/modules/disko/boot-install.sh`). `just test-disko-boot` boots the layout under OVMF and SeaBIOS.
 - **Manual restore.** `neo restore` does Disko, the data and the install, also from a client (`--host`).
-- **Hermes uid.** Its activation re-owns its appdata when the uid changed (`hermes-reown`).
+- **Hermes uid.** Hermes uses a fixed uid/gid (`core.uid + 2` / `core.gid + 2`), and its activation re-owns any files under its appdata still carrying an older uid/gid (`hermes-reown`).
 - **Backup key.** The backup logs in with the escrowed host key by default, so it survives a restore.
 
 Open:

@@ -1,17 +1,20 @@
-# hermes has no fixed uid: a reinstall (neo restore) may allocate other ids
-# than the ones the restored appdata belongs to. Re-own what still carries the
-# old ids (the state dir's owner) before anything writes there.
+# hermes has a fixed uid/gid (core.uid + 2 / core.gid + 2), so fresh installs
+# and restores agree. Backups from before that carry an older dynamically
+# allocated id, and NixOS's users activation already chowns $STATE_DIR itself
+# (createHome = true) before this script runs, so check the tree inside it
+# rather than the top directory alone.
+#
+# Leave root-owned files (uid/gid 0) and $STATE_DIR/neo (group homeserver,
+# owned by hermes-webhook-secret right after) untouched.
 d=$STATE_DIR
 if [ -d "$d" ] && u=$(id -u hermes 2>/dev/null); then
   g=$(id -g hermes)
-  ou=$(stat -c %u "$d")
-  og=$(stat -c %g "$d")
-  if [ "$ou" != 0 ] && [ "$ou" != "$u" ]; then
-    echo "hermes: re-owning $d from uid $ou to $u"
-    find "$d" -xdev -user "$ou" -exec chown -h "$u" {} +
+  if [ -n "$(find "$d" -xdev -path "$d/neo" -prune -o ! -user "$u" ! -user 0 -print -quit)" ]; then
+    echo "hermes: re-owning files under $d to uid $u"
+    find "$d" -xdev -path "$d/neo" -prune -o ! -user "$u" ! -user 0 -exec chown -h "$u" {} +
   fi
-  if [ "$og" != 0 ] && [ "$og" != "$g" ]; then
-    echo "hermes: re-owning $d from gid $og to $g"
-    find "$d" -xdev -group "$og" -exec chgrp -h "$g" {} +
+  if [ -n "$(find "$d" -xdev -path "$d/neo" -prune -o ! -group "$g" ! -group 0 -print -quit)" ]; then
+    echo "hermes: re-owning files under $d to gid $g"
+    find "$d" -xdev -path "$d/neo" -prune -o ! -group "$g" ! -group 0 -exec chgrp -h "$g" {} +
   fi
 fi
