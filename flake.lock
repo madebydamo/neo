@@ -83,7 +83,6 @@
         "nixpkgs": [
           "nixpkgs"
         ],
-        "npm-lockfile-fix": "npm-lockfile-fix",
         "pyproject-build-systems": "pyproject-build-systems",
         "pyproject-nix": [
           "pyproject-nix"
@@ -91,17 +90,16 @@
         "uv2nix": "uv2nix"
       },
       "locked": {
-        "lastModified": 1793934288,
-        "narHash": "sha256-FSa0awbKEI8QNv4Ka06/+xn8ioZhMMk+mO4ika95bnk=",
+        "lastModified": 1796788131,
+        "narHash": "sha256-uhlbZYIEsRdUk4rF5Bi5Vp+NxoeFRfeehJ3wSkWsSVY=",
         "owner": "NousResearch",
         "repo": "hermes-agent",
-        "rev": "44ec783afd1193afb7576d9c01d7fe9d18c87339",
+        "rev": "84447581ed38b4d56e388ec1ce6783aac09ab88c",
         "type": "github"
       },
       "original": {
         "owner": "NousResearch",
         "repo": "hermes-agent",
-        "rev": "44ec783afd1193afb7576d9c01d7fe9d18c87339",
         "type": "github"
       }
     },
@@ -174,27 +172,6 @@
         "owner": "NixOS",
         "ref": "nixos-26.11",
         "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
-    "npm-lockfile-fix": {
-      "inputs": {
-        "nixpkgs": [
-          "hermes-agent",
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1775903712,
-        "narHash": "sha256-2GV79U6iVH4gKAPWYrxUReB0S41ty/Y3dBLquU8AlaA=",
-        "owner": "jeslie0",
-        "repo": "npm-lockfile-fix",
-        "rev": "c6093acb0c0548e0f9b8b3d82918823721930fe8",
-        "type": "github"
-      },
-      "original": {
-        "owner": "jeslie0",
-        "repo": "npm-lockfile-fix",
         "type": "github"
       }
     },

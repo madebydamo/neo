@@ -16,7 +16,7 @@
     # carrying a fix for patchelf 0.19.2 (NixOS/patchelf#674). That patch does
     # not apply to the patchelf 0.15 nixpkgs ships, which has no such bug, so
     # use the stock one there. Turns itself off on patchelf 0.19+; drop it
-    # once NousResearch/hermes-agent#152542 is in the pinned revision.
+    # once NousResearch/hermes-agent#152542 is merged upstream.
     upstreamPackage = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default;
     hermesPackage =
       if lib.versionOlder pkgs.patchelf.version "0.19"
