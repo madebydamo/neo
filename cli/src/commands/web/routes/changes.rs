@@ -2,14 +2,20 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rocket::response::content::RawHtml;
-use rocket::{get, post, State};
+use rocket::serde::json::Json;
+use rocket::{get, post, Responder, State};
 
+use crate::commands::update::flake_input_name_ok;
 use crate::commands::web::action_bar::action_bar_dynamic_element;
+use crate::commands::web::diff::flake_lock::{locked_inputs, LockedInput};
 use crate::commands::web::diff::{render_changes, RenderOptions};
 use crate::commands::web::git::{collect_changes, lock_updates, settings_semantic, DiffRange};
 use crate::commands::web::locks::{system_lock_attr, try_lock, Blocked, LockMode};
 use crate::commands::web::settings::discard_pending_changes;
-use crate::commands::web::trigger::{trigger_activation_with_options, trigger_update};
+use crate::commands::web::trigger::{
+    trigger_activation_with_options, trigger_update, trigger_update_with_options,
+    UpdateTriggerOptions,
+};
 use crate::commands::web::types::AppConfig;
 use crate::commands::web::util::{alert_html, proc, AlertKind};
 use crate::utils::locks::{LockSpec, OpInfo};
@@ -105,7 +111,124 @@ pub async fn apply_settings(skip_cert_check: Option<bool>) -> Result<RawHtml<Str
         .map_err(Blocked)?
 }
 
-#[post("/flake/update")]
+#[derive(serde::Serialize)]
+pub struct FlakeInputsResponse {
+    pub inputs: Vec<LockedInput>,
+}
+
+/// Current direct root inputs from `flake.lock` for the web Update dialog.
+#[get("/flake/inputs")]
+pub async fn flake_inputs(config: &State<Arc<AppConfig>>) -> Json<FlakeInputsResponse> {
+    let lock_path = config.config_dir().join("flake.lock");
+    let inputs = proc::blocking(move || {
+        std::fs::read_to_string(&lock_path)
+            .map(|raw| locked_inputs(&raw))
+            .unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default();
+    Json(FlakeInputsResponse { inputs })
+}
+
+#[derive(serde::Deserialize)]
+pub struct FlakeUpdateRequest {
+    #[serde(default)]
+    pub inputs: Vec<String>,
+    /// True when updating all inputs (all checked, or no lockfile yet).
+    #[serde(default)]
+    pub all_inputs: bool,
+    #[serde(default)]
+    pub activate: bool,
+}
+
+#[derive(Responder)]
+pub enum FlakeUpdateResponse {
+    Ok(RawHtml<String>),
+    Blocked(Blocked),
+    #[response(status = 400)]
+    BadRequest(String),
+}
+
+fn parse_update_request(req: FlakeUpdateRequest) -> Result<UpdateTriggerOptions, String> {
+    if req.all_inputs {
+        return Ok(UpdateTriggerOptions {
+            inputs: Vec::new(),
+            activate: req.activate,
+        });
+    }
+    if req.inputs.is_empty() {
+        return Err("Select at least one flake input to update.".to_string());
+    }
+    let mut inputs = Vec::with_capacity(req.inputs.len());
+    for raw in req.inputs {
+        let name = raw.trim();
+        if !flake_input_name_ok(name) {
+            return Err(format!("Invalid flake input name: {raw}"));
+        }
+        if !inputs.iter().any(|existing| existing == name) {
+            inputs.push(name.to_string());
+        }
+    }
+    Ok(UpdateTriggerOptions {
+        inputs,
+        activate: req.activate,
+    })
+}
+
+#[post("/flake/update", format = "json", data = "<req>")]
+pub async fn flake_update_json(req: Json<FlakeUpdateRequest>) -> FlakeUpdateResponse {
+    let opts = match parse_update_request(req.into_inner()) {
+        Ok(opts) => opts,
+        Err(msg) => return FlakeUpdateResponse::BadRequest(msg),
+    };
+    match proc::blocking(move || trigger_update_with_options(&opts)).await {
+        Ok(Ok(html)) => FlakeUpdateResponse::Ok(html),
+        Ok(Err(blocked)) => FlakeUpdateResponse::Blocked(blocked),
+        Err(msg) => FlakeUpdateResponse::Blocked(Blocked(msg)),
+    }
+}
+
+#[post("/flake/update", rank = 2)]
 pub async fn flake_update() -> Result<RawHtml<String>, Blocked> {
     proc::blocking(trigger_update).await.map_err(Blocked)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_update_request_handles_all_subset_and_invalid() {
+        let all = parse_update_request(FlakeUpdateRequest {
+            inputs: vec!["neo".into()],
+            all_inputs: true,
+            activate: true,
+        })
+        .unwrap();
+        assert!(all.inputs.is_empty());
+        assert!(all.activate);
+
+        let sub = parse_update_request(FlakeUpdateRequest {
+            inputs: vec!["neo".into(), "plugin-a".into(), "neo".into()],
+            all_inputs: false,
+            activate: false,
+        })
+        .unwrap();
+        assert_eq!(sub.inputs, vec!["neo", "plugin-a"]);
+        assert!(!sub.activate);
+
+        assert!(parse_update_request(FlakeUpdateRequest {
+            inputs: vec![],
+            all_inputs: false,
+            activate: false,
+        })
+        .is_err());
+
+        assert!(parse_update_request(FlakeUpdateRequest {
+            inputs: vec!["--flag".into()],
+            all_inputs: false,
+            activate: false,
+        })
+        .is_err());
+    }
 }

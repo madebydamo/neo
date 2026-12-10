@@ -20,6 +20,60 @@ pub struct InputUpdate {
     pub new: Option<LockedRev>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LockedInput {
+    /// Flake input name as passed to `nix flake update <id>`.
+    pub id: String,
+    /// Display label (`neo`, `nixpkgs`, plugin id/repo name, …).
+    pub label: String,
+    /// True when this input is a plugin (`plugin-<id>` or legacy `plugin<N>`).
+    pub is_plugin: bool,
+    /// Short git rev or narHash, when locked.
+    pub rev: Option<String>,
+    /// `lastModified` as `YYYY-MM-DD`, when locked.
+    pub date: Option<String>,
+}
+
+fn input_sort_key(input: &LockedInput) -> (u8, &str, &str) {
+    let rank = if input.id == "neo" {
+        0
+    } else if input.id == "nixpkgs" {
+        1
+    } else if input.is_plugin {
+        2
+    } else {
+        3
+    };
+    (rank, input.label.as_str(), input.id.as_str())
+}
+
+/// Current direct root inputs from `flake.lock` (`follows` entries are omitted).
+pub fn locked_inputs(raw: &str) -> Vec<LockedInput> {
+    let Ok(doc) = serde_json::from_str::<Value>(raw) else {
+        return Vec::new();
+    };
+    let mut out: Vec<LockedInput> = root_inputs(&doc)
+        .into_iter()
+        .filter_map(|id| {
+            // Skip root-level `follows` arrays — only direct locked inputs can be updated.
+            let node = input_node(&doc, &id)?;
+            let plugin = plugin_input_label(&doc, &id);
+            let is_plugin = plugin.is_some();
+            let label = plugin.unwrap_or_else(|| id.clone());
+            let rev_info = node.get("locked").map(locked_rev);
+            Some(LockedInput {
+                id,
+                label,
+                is_plugin,
+                rev: rev_info.as_ref().map(|r| r.rev.clone()),
+                date: rev_info.and_then(|r| r.date),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| input_sort_key(a).cmp(&input_sort_key(b)));
+    out
+}
+
 fn root_inputs(doc: &Value) -> Vec<String> {
     doc.get("root")
         .and_then(Value::as_str)
@@ -212,5 +266,46 @@ mod tests {
             )
         };
         assert_eq!(names(&lock("a"), &lock("b")), vec!["portrait-dev"]);
+    }
+
+    #[test]
+    fn locked_inputs_lists_direct_inputs_in_priority_order() {
+        let raw = r#"{"root":"root","version":7,"nodes":{
+  "root":{"inputs":{
+    "flake-parts":"flake-parts",
+    "flake-file":"flake-file",
+    "nixpkgs":"nixpkgs",
+    "neo":"neo",
+    "plugin-zeta":"plugin-zeta",
+    "plugin-alpha":"plugin-alpha",
+    "alias":["neo","nixpkgs"]
+  }},
+  "flake-parts":{"locked":{"rev":"1111111aaaa"}},
+  "flake-file":{"locked":{"rev":"2222222bbbb"}},
+  "nixpkgs":{"locked":{"rev":"3333333cccc","lastModified":1761436800}},
+  "neo":{"locked":{"rev":"4444444dddd"}},
+  "plugin-zeta":{"locked":{"rev":"5555555eeee"}},
+  "plugin-alpha":{"locked":{"narHash":"sha256-abcdefg123"}}
+}}"#;
+        let got = locked_inputs(raw);
+        let ids: Vec<&str> = got.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec![
+                "neo",
+                "nixpkgs",
+                "plugin-alpha",
+                "plugin-zeta",
+                "flake-file",
+                "flake-parts",
+            ]
+        );
+        assert!(!got[0].is_plugin);
+        assert_eq!(got[1].rev.as_deref(), Some("3333333"));
+        assert_eq!(got[1].date.as_deref(), Some("2025-10-26"));
+        assert!(got[2].is_plugin);
+        assert_eq!(got[2].label, "alpha");
+        assert_eq!(got[2].rev.as_deref(), Some("abcdefg"));
+        assert!(locked_inputs("not json").is_empty());
     }
 }

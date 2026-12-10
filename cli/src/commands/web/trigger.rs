@@ -5,7 +5,7 @@ use std::process::Command;
 use rocket::response::content::RawHtml;
 
 use super::locks::{probe_system_change, Blocked};
-use super::ops::monitor::monitor_fragment;
+use super::ops::monitor::{monitor_fragment, monitor_fragment_titled};
 use super::ops::store::{gc_old_ops, running_ops};
 use super::util::{alert_html, neo_bin, AlertKind};
 use crate::utils::bins;
@@ -153,9 +153,40 @@ pub fn trigger_activation_with_options(skip_cert_check: bool) -> Result<RawHtml<
     ))
 }
 
+#[derive(Debug, Default, Clone)]
+pub struct UpdateTriggerOptions {
+    /// Specific flake inputs to update; empty means update all inputs.
+    pub inputs: Vec<String>,
+    /// Also build and activate the updated configuration in the same run.
+    pub activate: bool,
+}
+
+fn update_oneshot_args(opts: &UpdateTriggerOptions) -> Vec<String> {
+    let mut args = vec!["update".to_string()];
+    for input in &opts.inputs {
+        args.push("--input".to_string());
+        args.push(input.clone());
+    }
+    if opts.activate {
+        args.push("--activate".to_string());
+    }
+    args
+}
+
 pub fn trigger_update() -> Result<RawHtml<String>, Blocked> {
+    trigger_update_with_options(&UpdateTriggerOptions::default())
+}
+
+pub fn trigger_update_with_options(
+    opts: &UpdateTriggerOptions,
+) -> Result<RawHtml<String>, Blocked> {
     gc_old_ops();
-    probe_system_change("update", "Update")?;
+    let label = if opts.activate {
+        "Update & Activate"
+    } else {
+        "Update"
+    };
+    probe_system_change("update", label)?;
     if let Some(refused) = refuse_if_running(
         AlertKind::Info,
         [
@@ -172,12 +203,27 @@ pub fn trigger_update() -> Result<RawHtml<String>, Blocked> {
     ) {
         return Ok(refused);
     }
-    Ok(trigger_oneshot(
-        OperationKind::Update,
-        "update",
-        "NEO_UPDATE_SUFFIX",
-        &[],
-    ))
+    let ts = get_timestamp();
+    let op = if opts.activate {
+        OperationLog::new(OperationKind::Update, &ts)
+            .with_extra(serde_json::json!({ "activate": true }))
+    } else {
+        OperationLog::new(OperationKind::Update, &ts)
+    };
+    op.init_for_web_trigger(&ts);
+    let suffix = op.suffix();
+    let arg_strings = update_oneshot_args(opts);
+    let args: Vec<&str> = arg_strings.iter().map(String::as_str).collect();
+    fail_if_not_started(
+        &op,
+        homeserver_oneshot_command(
+            &format!("update@{suffix}"),
+            &args,
+            &[("NEO_UPDATE_SUFFIX", suffix)],
+            &format!("Neo one-shot update {suffix}"),
+        ),
+    );
+    Ok(RawHtml(monitor_fragment_titled(op.id(), Some(label), None)))
 }
 
 /// Must not run in the neo-web process: `switch-to-configuration` stops `neo-web.service`.
@@ -282,5 +328,34 @@ mod tests {
         .map(String::from)
         .into();
         assert_eq!(argv(&cmd), want);
+    }
+
+    #[test]
+    fn update_oneshot_args_cover_all_selective_and_activate() {
+        assert_eq!(
+            update_oneshot_args(&UpdateTriggerOptions::default()),
+            vec!["update"]
+        );
+        assert_eq!(
+            update_oneshot_args(&UpdateTriggerOptions {
+                inputs: vec!["neo".into(), "plugin-foo".into()],
+                activate: false,
+            }),
+            vec!["update", "--input", "neo", "--input", "plugin-foo"]
+        );
+        assert_eq!(
+            update_oneshot_args(&UpdateTriggerOptions {
+                inputs: vec![],
+                activate: true,
+            }),
+            vec!["update", "--activate"]
+        );
+        assert_eq!(
+            update_oneshot_args(&UpdateTriggerOptions {
+                inputs: vec!["plugin-foo".into()],
+                activate: true,
+            }),
+            vec!["update", "--input", "plugin-foo", "--activate"]
+        );
     }
 }

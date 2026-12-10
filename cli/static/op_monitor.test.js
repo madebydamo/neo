@@ -31,11 +31,15 @@ test('statusView tones', () => {
   assert.equal(m.statusView('').label, 'Connecting');
 });
 
-test('outcome: activation success offers reload; update does not', () => {
+test('outcome: activation success offers reload; update-only does not; update+activate does', () => {
   const a = m.outcome({ kind: 'activation', status: 'success', branch: 'act-1' });
   assert.equal(a.reload, true);
   assert.match(a.text, /act-1/);
   assert.ok(!m.outcome({ kind: 'update', status: 'success' }).reload);
+  const ua = m.outcome({ kind: 'update', activate: true, status: 'success', branch: 'activation_1' });
+  assert.equal(ua.reload, true);
+  assert.match(ua.text, /Updated and activated/);
+  assert.match(ua.text, /activation_1/);
   assert.equal(m.outcome({ kind: 'update', status: 'failed', error: 'boom' }).text, 'boom');
   assert.equal(m.outcome({ status: 'in_progress' }), null);
 });

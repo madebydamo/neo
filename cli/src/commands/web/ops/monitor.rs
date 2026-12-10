@@ -24,16 +24,21 @@ const INITIAL_TAIL: u64 = 512 * 1024;
 
 /// `note`: a notice above the progress.
 pub fn monitor_fragment(id: &str, note: Option<&str>) -> String {
+    monitor_fragment_titled(id, None, note)
+}
+
+pub fn monitor_fragment_titled(id: &str, title: Option<&str>, note: Option<&str>) -> String {
     let Some(kind) = OperationKind::from_id(id).filter(|_| op_id_ok(id)) else {
         return alert_html(AlertKind::Error, &format!("invalid operation id: {id}"));
     };
+    let title = title.unwrap_or_else(|| kind.title());
     let note_attr = note
         .map(|n| format!(r#" data-op-note="{}""#, escape_attr(n)))
         .unwrap_or_default();
     format!(
         r#"<div class="neo-op" data-op-monitor="{id}" data-op-title="{title}" data-op-subtitle="{sub}"{note_attr}><div class="flex items-center justify-center gap-2 py-10 text-sm text-base-content/50"><span class="loading loading-spinner loading-sm"></span>Connecting…</div></div>"#,
         id = escape_attr(id),
-        title = escape_attr(kind.title()),
+        title = escape_attr(title),
         sub = escape_attr(id_timestamp(id)),
     )
 }
@@ -53,23 +58,26 @@ pub fn read_state_message(id: &str) -> Option<(String, Value)> {
 fn state_message(kind: OperationKind, id: &str, v: &Value) -> Value {
     let status = str_field(v, "status");
     let phase = str_field(v, "phase");
-    let steps = kind.steps();
+    let activate = kind == OperationKind::Update
+        && v.get("activate").and_then(|b| b.as_bool()).unwrap_or(false);
+    let steps = kind.steps_for(activate);
     let last = steps.len().saturating_sub(1);
     let step = if status == OpStatus::Success.as_str() {
         last
     } else {
-        kind.step_index(phase).min(last)
+        kind.step_index_for(phase, activate).min(last)
     };
     json!({
         "t": "state",
         "id": id,
-        "title": kind.title(),
+        "title": kind.title_for(activate),
         "status": status,
         "phase": phase,
         "error": str_field(v, "error"),
         "branch": str_field(v, "branch"),
         "generation": v.get("generation").cloned().unwrap_or(Value::Null),
         "mode": str_field(v, "mode"),
+        "activate": activate,
         "cert_error": v.get("cert_error").cloned().unwrap_or(Value::Null),
         "can_skip_cert_check": v
             .get("can_skip_cert_check")
@@ -257,5 +265,15 @@ mod tests {
         assert_eq!(m["step"], 3);
         assert_eq!(m["can_skip_cert_check"], true);
         assert_eq!(m["cert_error"]["summary"], "DNS failed");
+        let v = json!({
+            "status": "in_progress",
+            "phase": "toplevel-build",
+            "activate": true
+        });
+        let m = state_message(OperationKind::Update, "update_1", &v);
+        assert_eq!(m["title"], "Update & Activate");
+        assert_eq!(m["activate"], true);
+        assert_eq!(m["step"], 5);
+        assert_eq!(m["steps"].as_array().unwrap().len(), 10);
     }
 }

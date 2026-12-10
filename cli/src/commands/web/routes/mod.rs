@@ -63,6 +63,8 @@ pub fn routes() -> Vec<rocket::Route> {
         changes::changes_summary,
         changes::revert_settings,
         changes::apply_settings,
+        changes::flake_inputs,
+        changes::flake_update_json,
         changes::flake_update,
         branches::versioning_tree,
         branches::versioning_services,

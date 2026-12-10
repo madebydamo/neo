@@ -78,7 +78,16 @@
           reload: true,
         };
       }
-      if (kind === 'update') return { tone: 'success', text: 'Inputs updated. Review the changes and activate to apply them.' };
+      if (kind === 'update') {
+        if (state.activate) {
+          return {
+            tone: 'success',
+            text: 'Updated and activated' + (state.branch ? ' as ' + state.branch : '') + '. Reload to use the new configuration.',
+            reload: true,
+          };
+        }
+        return { tone: 'success', text: 'Inputs updated. Review the changes and activate to apply them.' };
+      }
       if (kind === 'repair') return { tone: 'success', text: 'Store repaired. Reload to re-evaluate the configuration.', reload: true };
       if (kind === 'genswitch') return { tone: 'success', text: 'Generation ' + (state.generation || '') + ' ' + (state.mode === 'boot' ? 'set as boot default.' : 'is active.'), reload: true };
       return { tone: 'success', text: 'Done.' };
@@ -415,7 +424,10 @@
     switch (msg.t) {
       case 'state':
         this.state = msg;
-        if (msg.title) this.title = msg.title;
+        if (msg.title && msg.title !== this.title) {
+          this.title = msg.title;
+          this.setTitle();
+        }
         if (msg.status === 'in_progress') rememberResume(this.win, this.id, this.el);
         this.renderState();
         break;

@@ -79,11 +79,10 @@
             <div class="w-px h-6 bg-base-300 mx-0.5 hidden sm:block" aria-hidden="true"></div>
             {{#if assistant}}{{> partials/agent_launch}}{{/if}}
             <button type="button"
-                    hx-post="/flake/update" data-neo-lock="system" hx-target="#changes-body" hx-swap="innerHTML"
-                    hx-confirm="Update the flake inputs and refresh the template?"
-                    hx-on::after-request="NeoOpMonitor.changesAfterRequest(event, 'Update')"
+                    data-neo-update-open
+                    data-neo-lock="system"
                     class="btn btn-sm btn-ghost gap-1.5 px-2 lg:px-3"
-                    title="Update flake inputs and refresh the template">
+                    title="Choose flake inputs to update">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4" aria-hidden="true"><path d="M12 4v10M7.5 9.5L12 14l4.5-4.5"/><path d="M5 17v1.5A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5V17"/></svg>
               <span class="hidden lg:inline">Update</span>
             </button>
@@ -182,6 +181,37 @@
       <form method="dialog" class="modal-backdrop"><button>close</button></form>
     </dialog>
 
+    <dialog id="update-dialog" class="modal modal-bottom sm:modal-middle">
+      <div class="modal-box max-w-md">
+        <div class="flex items-start justify-between gap-2 mb-1">
+          <h3 class="font-semibold text-lg">Update flake inputs</h3>
+          <form method="dialog">
+            <button type="submit" class="btn btn-sm btn-ghost btn-square -mr-2 -mt-1" aria-label="Close">
+              {{> partials/icon_close}}
+            </button>
+          </form>
+        </div>
+        <p class="text-sm text-base-content/70 mb-4">Choose which flake inputs to update from upstream.</p>
+        <form id="update-dialog-form" class="space-y-4">
+          <div id="update-dialog-body"></div>
+          <div class="rounded-box bg-base-200/70 border border-base-300 px-3 py-2.5">
+            <label class="flex items-start gap-2.5 cursor-pointer select-none">
+              <input id="update-dialog-activate" type="checkbox" class="checkbox checkbox-sm checkbox-primary mt-0.5" />
+              <span class="min-w-0">
+                <span class="block text-sm font-medium leading-snug">Activate after updating</span>
+                <span class="block text-xs text-base-content/60 mt-0.5">Build and switch to the updated configuration in one step. This can take several minutes.</span>
+              </span>
+            </label>
+          </div>
+          <div class="modal-action mt-2">
+            <button type="button" class="btn btn-sm btn-ghost" data-neo-update-cancel>Cancel</button>
+            <button type="submit" id="update-dialog-submit" data-neo-lock="system" class="btn btn-sm btn-primary">Update</button>
+          </div>
+        </form>
+      </div>
+      <form method="dialog" class="modal-backdrop"><button>close</button></form>
+    </dialog>
+
     <script src="/static/service_status.js"></script>
     <script src="/static/resources_panel.js"></script>
     <script src="/static/locks.js"></script>
@@ -191,6 +221,7 @@
     <script src="/static/configuration_core.js"></script>
     <script src="/static/configuration.js"></script>
     <script src="/static/config_dialogs.js"></script>
+    <script src="/static/update_dialog.js"></script>
     <script src="/static/unit_watch.js"></script>
     <script src="/static/plugin_pills.js"></script>
     <script src="/static/nav_progress.js"></script>

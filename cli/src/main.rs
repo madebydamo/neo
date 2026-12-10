@@ -127,12 +127,18 @@ enum Commands {
         skip_cert_check: bool,
     },
     /// Refresh the template files, regenerate flake.nix, run nix flake
-    /// update, then the migrations. Does not apply: run `activate` next.
+    /// update, then the migrations. Does not apply unless --activate is set.
     Update {
         /// Name of the operation (update_<SUFFIX>: its log and state file).
         /// Default: the current time.
         #[arg(long, env = "NEO_UPDATE_SUFFIX")]
         update_suffix: Option<String>,
+        /// Only update these flake inputs (repeat for several). Default: all inputs.
+        #[arg(long = "input", value_name = "INPUT")]
+        inputs: Vec<String>,
+        /// Also build and activate the updated configuration in the same run.
+        #[arg(long, default_value_t = false)]
+        activate: bool,
     },
     /// Delete everything in configPath except dotfiles (.git, …), so the
     /// next `init` writes every template file again. Destructive.
@@ -429,13 +435,22 @@ fn run(cli: Cli) -> Result<()> {
         Commands::PasteSettings => paste_settings(&config_path, &settings_path, &doc, dry_run),
         Commands::Init => init(&config_path, &doc, &profile, dry_run, nix_cmd),
         Commands::UpdateInputs => update_inputs(&config_path, dry_run, nix_cmd),
-        Commands::Update { update_suffix } => update(
+        Commands::Update {
+            update_suffix,
+            inputs,
+            activate,
+        } => update(
             &config_path,
             &doc,
             &profile,
             dry_run,
             nix_cmd,
-            update_suffix.as_deref(),
+            sudo_cmd,
+            &commands::update::UpdateOptions {
+                update_suffix: update_suffix.as_deref(),
+                inputs: &inputs,
+                activate,
+            },
         ),
         Commands::Migrate => migrate(&config_path, &settings_path, dry_run),
         Commands::Build => build(&config_path, &doc, dry_run, nix_cmd),
@@ -529,8 +544,19 @@ fn command_lock(command: &Commands) -> Option<(LockSpec, OpInfo, Option<Operatio
             system("activation", "Activation")?,
             web_op(OperationKind::Activation, activation_suffix.clone()),
         ),
-        Commands::Update { update_suffix } => with_op(
-            system("update", "Update")?,
+        Commands::Update {
+            update_suffix,
+            activate,
+            ..
+        } => with_op(
+            system(
+                "update",
+                if *activate {
+                    "Update & Activate"
+                } else {
+                    "Update"
+                },
+            )?,
             web_op(OperationKind::Update, update_suffix.clone()),
         ),
         Commands::Generation {

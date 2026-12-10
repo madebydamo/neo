@@ -58,7 +58,7 @@ fn mark_op_aborted(id: &str, last_phase: &str) {
         .and_then(|v| v.get("branch").and_then(|x| x.as_str()));
     let mut extra = serde_json::Map::new();
     if let Some(v) = existing.as_ref() {
-        for key in ["generation", "mode"] {
+        for key in ["generation", "mode", "activate"] {
             if let Some(val) = v.get(key) {
                 extra.insert(key.to_string(), val.clone());
             }

@@ -16,6 +16,16 @@ use crate::utils::swag_stage::{self, CertStageError};
 const SYSTEM_PROFILE: &str = "/nix/var/nix/profiles/system";
 const REBUILD_UNIT: &str = "nixos-rebuild-switch-to-configuration";
 
+pub(crate) struct ActivateSteps<'a> {
+    pub config_path: &'a str,
+    pub nix_cmd: &'a str,
+    pub sudo_cmd: &'a str,
+    pub suffix: &'a str,
+    pub mode: GenerationMode,
+    pub skip_cert_check: bool,
+    pub write_flake_phase: &'a str,
+}
+
 pub fn activate(
     config_path: &str,
     dry_run: bool,
@@ -39,8 +49,35 @@ pub fn activate(
     op.write_state(OpStatus::InProgress, "starting", None, None);
     let _tee = op.capture_stdio();
 
-    op.step("write-flake", || run_write_flake(config_path, nix_cmd))?;
-    op.write_state(OpStatus::InProgress, "write-flake-done", None, None);
+    run_activate_steps(
+        &ActivateSteps {
+            config_path,
+            nix_cmd,
+            sudo_cmd,
+            suffix: &suffix,
+            mode,
+            skip_cert_check,
+            write_flake_phase: "write-flake",
+        },
+        &op,
+    )
+}
+
+pub(crate) fn run_activate_steps(steps: &ActivateSteps<'_>, op: &OperationLog) -> Result<()> {
+    let ActivateSteps {
+        config_path,
+        nix_cmd,
+        sudo_cmd,
+        suffix,
+        mode,
+        skip_cert_check,
+        write_flake_phase,
+    } = *steps;
+
+    op.step(write_flake_phase, || run_write_flake(config_path, nix_cmd))?;
+    if write_flake_phase == "write-flake" {
+        op.write_state(OpStatus::InProgress, "write-flake-done", None, None);
+    }
 
     op.step("toplevel-build", || {
         run_nix(config_path, nix_cmd, &["build", TOPLEVEL_ATTR])
@@ -92,7 +129,7 @@ pub fn activate(
         op.write_state(OpStatus::InProgress, "cert-staged", None, None);
     }
 
-    let branch = prepare_activation_branch(config_path, &op, &suffix)?;
+    let branch = prepare_activation_branch(config_path, op, suffix)?;
     let activation_branch = branch.name.as_str();
     let has_changes = branch.has_changes;
 

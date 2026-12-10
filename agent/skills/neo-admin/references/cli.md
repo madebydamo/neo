@@ -55,9 +55,9 @@ Build this machine's config once and apply the built closure directly: `write-fl
 - It prints the reasons when the new system needs a restart (`neo-restart-required`). It never restarts the server itself.
 - `neo --dry-run activate` prints the plan only.
 
-### `neo update [--update-suffix S]`
+### `neo update [--input NAME]... [--activate] [--update-suffix S]`
 
-Refresh the template files in the config repo, regenerate `flake.nix`, run `nix flake update`, then `neo migrate` from the new Neo. It does not apply: run `neo activate` next. Log `/tmp/neo-activations/update_<S>.log`.
+Refresh the template files in the config repo, regenerate `flake.nix`, run `nix flake update`, then `neo migrate` from the new Neo. By default it updates all inputs and does not apply (run `neo activate` next). Pass `--input NAME` (repeatable) to update only specific inputs (skips the template refresh unless `neo` is included); pass `--activate` to build and switch in the same run. Log `/tmp/neo-activations/update_<S>.log`.
 
 Template files: a file you did not change is replaced (or removed); a file you changed is merged three-way; on a conflict your version stays and the template's lands next to it as `<file>.neo-new`. Other files (your own `modules/*.nix`) are left alone.
 

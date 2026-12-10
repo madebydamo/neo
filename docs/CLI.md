@@ -64,7 +64,7 @@ SSH to a finished host as **`homeserver@…`** for `neo`. **`admin@…`** uses t
 | `neo web` | Start the web UI (also how laptop-side Path B config editing works) |
 | `neo activate` | Build and apply **this** machine's config in a single Nix evaluation (activates the built closure directly). When SWAG certificate parameters changed, pre-stages the new certificate on port 80 while keeping live HTTPS up and aborts without switching on DNS/ACME failure (`--skip-cert-check` / `NEO_SKIP_CERT_CHECK` skips pre-flight). `--mode switch` (default) switches live; `--mode boot` (or `NEO_ACTIVATION_MODE=boot`) only sets the boot default. A system of another NixOS release is always only set as the boot default |
 | `neo build` | Build the system and the test VM without switching; commit changes |
-| `neo update` | Refresh the template files (see below), regenerate `flake.nix`, run `nix flake update`, then migrations. Follow with `activate` |
+| `neo update` | Refresh the template files (see below), regenerate `flake.nix`, run `nix flake update`, then migrations. Updates all inputs by default; pass `--input <name>` (repeatable) to update only specific inputs (skips the template refresh unless `neo` is included) and `--activate` to build and switch in the same run |
 | `neo update-inputs` | Regenerate `flake.nix` from settings (plugins, inputs) without updating the lock file |
 | `neo generation list` | List system generations; the running one is marked `(current)` |
 | `neo generation switch N` | Switch the running system to generation N |
