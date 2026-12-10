@@ -4,7 +4,7 @@
 pub mod answers;
 mod edge;
 mod finish;
-mod probe;
+pub(crate) mod probe;
 pub(crate) mod prompt;
 
 use anyhow::{bail, Context, Result};
@@ -379,6 +379,7 @@ pub fn bootstrap(
         store_routes: None,
         host: Some(install_host.clone()),
         disk: None,
+        additional_disk: Vec::new(),
         disko: None,
         key: Some(key.clone()),
         data: DataSource::None,

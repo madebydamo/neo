@@ -57,9 +57,14 @@ pub struct Disk {
     pub model: String,
     /// The stable name to install onto: a /dev/disk/by-id link, else /dev/<name>.
     pub path: String,
+    pub links: Vec<String>,
 }
 
 impl Disk {
+    pub fn matches(&self, dev: &str) -> bool {
+        self.path == dev || self.links.iter().any(|l| l == dev)
+    }
+
     pub fn describe(&self) -> String {
         let model = if self.model.is_empty() {
             String::new()
@@ -109,9 +114,20 @@ pub fn probe(login: &Login) -> Result<Probe> {
             login.user_host
         );
     }
-    let script = PROBE_SCRIPT.replace("@INSTALLER_TEST@", INSTALLER_TEST);
-    let out = login.output(&format!("sh -c {}", shell_quote(&script)))?;
+    let out = login.output(&format!("sh -c {}", shell_quote(&probe_script())))?;
     Ok(parse_probe(&out))
+}
+
+pub fn probe_local() -> Result<Probe> {
+    let out = crate::utils::command::stdout_checked(
+        Command::new("sh").arg("-c").arg(probe_script()),
+        "probe the disks",
+    )?;
+    Ok(parse_probe(&out))
+}
+
+fn probe_script() -> String {
+    PROBE_SCRIPT.replace("@INSTALLER_TEST@", INSTALLER_TEST)
 }
 
 /// `KEY="value" …` pairs of `lsblk -P`.
@@ -178,6 +194,7 @@ pub fn parse_probe(out: &str) -> Probe {
                 size,
                 model: get("MODEL").trim().to_string(),
                 path: format!("/dev/{name}"),
+                links: vec![format!("/dev/{name}")],
                 name,
             });
         } else if let Some(cidr) = line.strip_prefix("IP ") {
@@ -189,13 +206,15 @@ pub fn parse_probe(out: &str) -> Probe {
     }
     for d in &mut p.disks {
         let dev = format!("/dev/{}", d.name);
-        if let Some(id) = best_id(
+        let own = || {
             ids.iter()
                 .filter(|(target, _)| *target == dev)
-                .map(|(_, l)| l.as_str()),
-        ) {
+                .map(|(_, l)| l.as_str())
+        };
+        if let Some(id) = best_id(own()) {
             d.path = id.to_string();
         }
+        d.links.extend(own().map(str::to_string));
     }
     p
 }
@@ -256,6 +275,8 @@ mod tests {
             ]
         );
         assert_eq!(p.disks[0].model, "Samsung SSD 870");
+        assert!(p.disks[0].matches("/dev/disk/by-id/wwn-0x5000"));
+        assert!(p.disks[0].matches("/dev/sda") && !p.disks[0].matches("/dev/vda"));
         assert_eq!(p.disks[0].size, 500107862016);
         let public: Vec<String> = p.public_addresses().iter().map(|i| i.to_string()).collect();
         // 203.0.113.0/24 is a documentation range, so only the IPv6 one is public.

@@ -277,6 +277,18 @@ Two modes, one code path:
   systemd unit (it survives a dropped connection); its journal is streamed back. The `neo` that runs
   there is the revision pinned in the repo's `flake.lock`, so restore and the config match.
 
+**Disks.** The Disko layout names devices (`disko.mainDisk`, `disko.additionalDisks` keyed by
+device), and a new machine has other ones. Before the kexec, the client reads the target's disks
+with bootstrap's probe (`bootstrap/probe.rs`: `lsblk` plus every `/dev/disk/by-id` link, so a
+configured `/dev/sdb` or any by-id name matches). `restore/disks.rs` maps each configured disk,
+an additional one by its mount point: one on the target stays; one that is not, or that another
+role already took, is asked for (an additional disk may be left out). Without a terminal or with
+`--yes` it fails with the target's disks instead of guessing, so nothing is erased by a default.
+`--disk` and `--additional-disk MOUNT=DISK|none` set the mapping beforehand. The client forwards
+the whole mapping as these flags; the local mode resolves again (all present, so nothing is
+asked) and writes it into the staged settings, committed with the other `restore:` changes. A
+data-only additional disk left out keeps its files under the same path on the main disk.
+
 Why not one nixos-anywhere run with `--flake`: it evaluates and builds on the client, which fails
 for `git+file:` plugins, needs the private-plugin tokens on the client, and has no step between
 Disko and the install to put the data back before the first boot.

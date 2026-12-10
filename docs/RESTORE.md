@@ -29,6 +29,14 @@ nix run github:madebydamo/neo#neo -- restore git@github.com:you/homeserver-confi
 | 7. `neo restore` | the same, as the unit `neo-restore` on the target |
 | 8. boot entry | Neo's boot loader install adds it; `neo restore` checks it |
 
+**Disks.** Before anything changes, `neo restore` reads the target's disks (`lsblk`, `/dev/disk/by-id`) and compares them with `disko.mainDisk` and `disko.additionalDisks`. A disk that is on the target stays. For each disk that is not there, it asks which disk of the target takes its place; an additional disk can also be left out, then its files stay on the main disk. The answers go into the restored config (`restore:` commit). To answer beforehand, or with `--yes`:
+
+```bash
+  --disk /dev/disk/by-id/nvme-… \
+  --additional-disk /var/neo/DATA/Media=/dev/disk/by-id/ata-… \
+  --additional-disk /var/neo/DATA/Backup=none
+```
+
 No config repo left? With an encrypted (or plain files) backup, the repo is inside it, and your admin key opens it:
 
 ```bash

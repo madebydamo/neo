@@ -11,10 +11,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use super::disks;
 use super::local::{default_origin, stage_repo, WORK_DIR};
 use super::remote_store::{self, ROUTES_FILE};
 use super::store;
 use super::{DataSource, RestoreArgs, DEFAULT_TARGET};
+use crate::commands::bootstrap::probe::probe;
+use crate::commands::bootstrap::prompt::Prompt;
 use crate::utils::backup::config_repo::{commit_uncommitted, remote_url};
 use crate::utils::backup::store_ssh::StoreRoute;
 use crate::utils::backup::{self, default_key, Access, Source};
@@ -23,6 +26,7 @@ use crate::utils::command::{
     confirm, nix_command, output_with_stdin, shell_quote, shell_words, stdout_checked,
 };
 use crate::utils::fsutil::TempDir;
+use crate::utils::settings;
 use crate::utils::ssh::{self, Login};
 
 const UNIT: &str = "neo-restore";
@@ -59,6 +63,7 @@ impl RestoreArgs {
             from_backup,
             store_routes,
             disk,
+            additional_disk,
             disko,
             data,
             data_from,
@@ -84,6 +89,9 @@ impl RestoreArgs {
             }
         };
         opt("--disk", disk.clone());
+        for o in additional_disk {
+            opt("--additional-disk", Some(o.to_string()));
+        }
         opt("--disko", disko.clone());
         opt(
             "--data-from",
@@ -220,6 +228,37 @@ impl Target {
                 self.login.user_host
             );
         }
+        Ok(())
+    }
+
+    fn map_disks(&self, args: &RestoreArgs, fwd: &mut RestoreArgs, repo: &Path) -> Result<()> {
+        let doc =
+            settings::load(&repo.join(settings::FILE)).context("the repository's settings.toml")?;
+        if args.disko.is_none() && !settings::disko_enabled(&doc) {
+            return Ok(());
+        }
+        let login = if self.login.ok(INSTALLER_TEST) {
+            self.login.clone()
+        } else {
+            Login {
+                ephemeral: false,
+                ..self.login.clone()
+            }
+        };
+        let disks = probe(&login)?.disks;
+        let prompt = Prompt { auto: false };
+        let layout = disks::resolve(
+            &doc,
+            args.disk.as_deref(),
+            &args.additional_disk,
+            &disks,
+            (!args.yes).then_some(&prompt),
+            &self.login.user_host,
+        )?;
+        println!("Disks on {}:", self.login.user_host);
+        layout.print(&disks);
+        fwd.disk = Some(layout.main.clone());
+        fwd.additional_disk = layout.overrides();
         Ok(())
     }
 
@@ -479,6 +518,7 @@ pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
         (None, Some(r)) => default_origin(r),
     };
     let store_clients = clients_per_store(&local, &stores.routes);
+    target.map_disks(args, &mut fwd, &local)?;
 
     target.ensure_installer(args.yes)?;
     target.copy_repo_and_key(tmp.path())?;
@@ -614,6 +654,7 @@ mod tests {
             store_routes: Some("/tmp/routes.json".into()),
             host: Some("root@box".into()),
             disk: Some("/dev/disk/by-id/a b".into()),
+            additional_disk: vec!["/var/neo/DATA/Media=/dev/sdb".parse().unwrap()],
             disko: Some("ext4".into()),
             key: Some("/home/me/.ssh/admin".into()),
             data: DataSource::None,
@@ -648,6 +689,7 @@ mod tests {
         // The logins work from here only; the target gets the routes.
         assert!(got.from_store.is_empty() && got.client.is_none());
         assert_eq!(got.disk, args.disk);
+        assert_eq!(got.additional_disk, args.additional_disk);
         assert_eq!(got.disko, args.disko);
         assert_eq!(got.data, args.data);
         assert_eq!(got.data_from, args.data_from);
@@ -679,6 +721,7 @@ mod tests {
             "from_backup",
             "store_routes",
             "disk",
+            "additional_disk",
             "disko",
             "data",
             "data_from",

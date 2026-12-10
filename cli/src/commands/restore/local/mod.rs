@@ -8,14 +8,18 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use toml_edit::DocumentMut;
 
+use super::disks;
 use super::store::{self, Stores};
 use super::{access_tokens, int_setting, restore_identity, under, RestoreArgs};
+use crate::commands::bootstrap::probe::probe_local;
+use crate::commands::bootstrap::prompt::Prompt;
 use crate::utils::backup::config_repo::{commit_uncommitted, git, remote_url};
 use crate::utils::backup::store_ssh::{self, StoreRoute};
 use crate::utils::backup::{self, default_key, mount_zfs, Access, RestoreInto, Source};
 use crate::utils::command::execute_command;
 use crate::utils::command::{confirm, is_root, stdout_checked};
 use crate::utils::settings::{self, disko_enabled, disko_zfs, FILE as SETTINGS_FILE};
+use std::io::IsTerminal;
 
 mod preflight;
 mod repo;
@@ -292,10 +296,26 @@ fn stage_and_adapt(args: &RestoreArgs, dirs: &Dirs, repo_url: &str) -> Result<St
         );
     }
 
-    if let Some(disk) = &args.disk {
-        doc["disko"]["mainDisk"] = toml_edit::value(disk.as_str());
-        fs::write(&settings_path, doc.to_string())?;
-        changes.push(format!("disko.mainDisk = {disk}"));
+    if disko_on {
+        let disks = probe_local().map(|p| p.disks).unwrap_or_else(|e| {
+            println!("! {e:#}");
+            Vec::new()
+        });
+        let prompt = Prompt { auto: false };
+        let ask = !args.yes && std::io::stdin().is_terminal();
+        let layout = disks::resolve(
+            &doc,
+            args.disk.as_deref(),
+            &args.additional_disk,
+            &disks,
+            ask.then_some(&prompt),
+            "this machine",
+        )?;
+        let written = layout.write(&mut doc);
+        if !written.is_empty() {
+            fs::write(&settings_path, doc.to_string())?;
+            changes.extend(written);
+        }
     }
     if !args.keep_hardware {
         // Disko declares the filesystems itself. A disk mounted by hand is

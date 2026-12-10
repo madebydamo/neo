@@ -15,6 +15,7 @@ use crate::utils::secrets_yaml::{self, Backend, Node};
 use crate::utils::settings::{self, item_at, recorded_host_key};
 use crate::utils::ssh::key_body;
 
+pub(crate) mod disks;
 pub(crate) mod local;
 pub(crate) mod remote;
 mod remote_store;
@@ -79,6 +80,10 @@ pub struct RestoreArgs {
     /// Disk to install onto (sets disko.mainDisk), e.g. /dev/disk/by-id/….
     #[arg(long)]
     pub disk: Option<String>,
+    /// Put the additional disk at this mount point onto another disk of the
+    /// machine (MOUNT=/dev/disk/by-id/…), or leave it out (MOUNT=none). Repeat it per disk.
+    #[arg(long, value_name = "MOUNT=DISK")]
+    pub additional_disk: Vec<disks::DiskOverride>,
     /// Turn on Neo's disk layout with this format (sets disko.enabled and
     /// disko.filesystem): moves a machine partitioned by hand onto it.
     #[arg(long, value_parser = ["zfs", "ext4"])]
