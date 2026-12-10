@@ -249,6 +249,7 @@
             ports = config.services.openssh.ports;
             users = ["admin" "homeserver"];
             inherit keys machineKeys;
+            access = neo.core.ssh.access;
             passwordLogin = keys == [];
             consolePassword = neo.core.hashedLinuxPassword != "";
             netbirdSsh = (services.netbird.enabled or false) && (services.netbird.ssh or false);

@@ -16,6 +16,7 @@ const REFUSED: &[&str] = &[
     "core.secrets",
     "core.ssh.authorizedKeys",
     "core.ssh.machineKeys",
+    "core.ssh.access",
     "core.hashedLinuxPassword",
     "core.uid",
     "core.gid",

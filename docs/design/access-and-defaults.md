@@ -139,7 +139,7 @@ nothing) → **inside** (apps, server shell, services).
    "changed" / "set by app"; **Use defaults** removes the app's values.
 7. All ports in detail (closed; `access_ports.rs`): every port from its scope
    through the firewall, with its protection.
-8. Logins: SSH keys (type, name, last characters), password login, console
+8. Logins: SSH keys (type, name, last characters), SSH access (`core.ssh.access`), password login, console
    password, NetBird SSH; login page users, providers, groups, OIDC apps.
    The links open the System pane (`/configuration/core/core?focus=…`).
 
@@ -158,5 +158,7 @@ evaluation, so it shows a click's result before the next evaluation.
 - Other global defaults worth the same treatment: outgoing mail (SMTP) for every
   app that sends mail, an admin e-mail address, automatic image updates, a
   default for the AI assistant skills, a language / locale.
-- Ingress for non-HTTP ports (SSH, Syncthing) with per-interface firewall
-  rules: out of scope for now.
+- Ingress for other non-HTTP ports (Syncthing) with per-interface firewall
+  rules: out of scope for now. SSH has `core.ssh.access` (`nix/modules/core/ssh-guard.nix`),
+  which locks SSH to NetBird and/or Tailscale with a watchdog (`neo-ssh-guard`)
+  that reopens SSH publicly if every selected VPN client is down.

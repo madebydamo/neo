@@ -13,7 +13,7 @@
         ssh = ui.mkGroup {
           id = "ssh";
           label = "SSH";
-          description = "Login keys for admin and homeserver, and the optional console password";
+          description = "Login keys, private network restrictions, and the optional console password";
           icon = ui.icons.key;
           rank = 10;
         };
@@ -77,6 +77,30 @@
         '';
         rank = 10;
         ui = labelled group.ssh "Machine SSH keys";
+      };
+
+      # Restrict SSH in the host firewall to the selected VPN interface(s)
+      # (nix/modules/core/ssh-guard.nix). While every selected VPN client is
+      # unreachable, neo-ssh-guard reopens SSH publicly so you are not locked out.
+      options.neo.core.ssh.access = mkOption {
+        type = types.enum ["all" "netbird" "tailscale" "both"];
+        default = "all";
+        description = ''
+          Where SSH logins are accepted. Limit SSH to your private network for an extra lock beyond SSH keys.
+          If the private network goes down, SSH automatically reopens everywhere until it recovers, so you are not locked out.
+        '';
+        rank = 15;
+        ui = ui.mkUi {
+          group = group.ssh;
+          label = "Allow SSH from";
+          summary = true;
+          choiceLabels = {
+            all = "Everywhere";
+            netbird = "NetBird";
+            tailscale = "Tailscale";
+            both = "NetBird & Tailscale";
+          };
+        };
       };
 
       # Machine git identity (modules/core/git.nix): homeserver builds/fetches

@@ -478,6 +478,7 @@
           {{/each}}
         </ul>
         <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+          <dt class="text-base-content/55">Allow SSH from</dt><dd>{{ssh_access_label}} · <a class="link link-hover" href="{{ssh_access_url}}" hx-get="{{ssh_access_url}}" hx-target="#config-content" hx-swap="innerHTML" hx-push-url="true">change</a></dd>
           <dt class="text-base-content/55">Password over SSH</dt><dd>{{#if ssh.password_login}}<span class="text-warning">On</span>{{else}}Off (keys only){{/if}}</dd>
           <dt class="text-base-content/55">Console password</dt><dd>{{#if ssh.console_password}}Set{{else}}Not set{{/if}} · <a class="link link-hover" href="{{console_password_url}}" hx-get="{{console_password_url}}" hx-target="#config-content" hx-swap="innerHTML" hx-push-url="true">change</a></dd>
           <dt class="text-base-content/55">NetBird SSH</dt><dd>{{#if ssh.netbird_ssh}}On{{else}}Off{{/if}}</dd>

@@ -197,6 +197,8 @@ pub struct ReportSsh {
     /// Keys of other computers: homeserver only, never a decryptor.
     #[serde(default, alias = "machineKeys")]
     pub machine_keys: Vec<String>,
+    #[serde(default)]
+    pub access: String,
     #[serde(default, alias = "passwordLogin")]
     pub password_login: bool,
     #[serde(default, alias = "consolePassword")]
@@ -373,6 +375,8 @@ struct AccessContext {
     ssh: ReportSsh,
     ssh_keys: Vec<KeyRow>,
     ssh_keys_url: String,
+    ssh_access_label: &'static str,
+    ssh_access_url: String,
     console_password_url: String,
     login_page: ReportLoginPage,
     login_page_settings_url: String,
@@ -434,6 +438,15 @@ fn defaults_of(doc: &DocumentMut) -> Effective {
             .unwrap_or_else(all_places),
         login: bool_at(doc, &["access", "defaultLogin"]).unwrap_or(DEFAULT_LOGIN),
         sso: bool_at(doc, &["access", "defaultSso"]).unwrap_or(DEFAULT_SSO),
+    }
+}
+
+fn ssh_access_label(mode: &str) -> &'static str {
+    match mode {
+        "netbird" => "NetBird only (reopens if down)",
+        "tailscale" => "Tailscale only (reopens if down)",
+        "both" => "NetBird & Tailscale (reopens if both down)",
+        _ => "Everywhere",
     }
 }
 
@@ -712,6 +725,8 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
             .collect(),
         ssh: report.ssh.clone(),
         ssh_keys_url: option_url("core.ssh.authorizedKeys"),
+        ssh_access_label: ssh_access_label(&report.ssh.access),
+        ssh_access_url: option_url("core.ssh.access"),
         console_password_url: option_url("core.hashedLinuxPassword"),
         login_page: lp.clone(),
         login_page_settings_url: option_url("tinyauth.users"),
@@ -1044,6 +1059,7 @@ mod tests {
         let mut r = report();
         r.ssh = serde_json::from_value(json!({
             "consolePassword": true, "passwordLogin": false, "netbirdSsh": true,
+            "access": "netbird",
             "ports": [22], "users": ["admin"], "keys": []
         }))
         .unwrap();
@@ -1067,6 +1083,7 @@ mod tests {
         }
         let ctx = build(&r, &DocumentMut::new());
         let html = hb.render("access", &ctx).unwrap();
+        assert!(html.contains("Allow SSH from</dt><dd>NetBird only (reopens if down)"));
         assert!(html.contains("Console password</dt><dd>Set"));
         assert!(html.contains("NetBird SSH</dt><dd>On"));
         assert!(html.contains("vaultwarden"));

@@ -61,6 +61,7 @@ fn locate_maps_option_paths_to_panes() {
 fn refused_paths() {
     assert!(refused("core.plugins"));
     assert!(refused("core.ssh.authorizedKeys"));
+    assert!(refused("core.ssh.access"));
     assert!(refused("services.tinyauth.enabled"));
     assert!(!refused("services.tinyauth.sessionExpiry"));
     assert!(!refused("services.pihole.enabled"));
