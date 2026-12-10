@@ -426,7 +426,7 @@ fn ask_logins(
                 keys.push(own);
             }
         }
-        Err(e) => println!("! {e:#}"),
+        Err(e) => crate::say_warn!("{e:#}"),
     }
     if keys.is_empty() {
         bail!(
@@ -604,7 +604,7 @@ fn push_edge(
     if push {
         e.push(&name, domain, &token)?;
         e.activate()?;
-        println!("✓ The edge forwards {domain} and *.{domain} to the tunnel {name}");
+        crate::say_ok!("The edge forwards {domain} and *.{domain} to the tunnel {name}");
     }
     Ok(e)
 }
@@ -632,9 +632,9 @@ fn first_boot(
     let user = state.web_user.clone().unwrap_or_default();
     println!();
     if web_ok {
-        println!("✓ {hostname} is up.");
+        crate::say_ok!("{hostname} is up.");
     } else {
-        println!("! {hostname} is installed, but https://{neo_host} does not answer yet.");
+        crate::say_warn!("{hostname} is installed, but https://{neo_host} does not answer yet.");
         println!(
             "  Look at it with: ssh {} journalctl -b -u docker-swag",
             admin.user_host
@@ -739,7 +739,7 @@ fn web_step(dir: &Path) -> Result<()> {
             &d,
             &["commit", "-q", "-m", "bootstrap: settings from the web UI"],
         )?;
-        println!("✓ Committed the changes from the web UI");
+        crate::say_ok!("Committed the changes from the web UI");
     }
     Ok(())
 }

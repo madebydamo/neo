@@ -301,7 +301,7 @@ impl Target {
                 if copied.success() {
                     return Ok(format!("{pkg}/bin/neo"));
                 }
-                println!("! nix copy failed, running the neo pinned in the repo instead");
+                crate::say_warn!("nix copy failed, running the neo pinned in the repo instead");
             }
         }
         Ok(nix_run_neo(&pinned_neo(repo)))
@@ -362,7 +362,7 @@ impl Target {
             .status()
             .context("nix flake archive")?;
         if !archived.success() {
-            println!("! Copying the inputs failed; the target fetches them itself");
+            crate::say_warn!("Copying the inputs failed; the target fetches them itself");
         }
         Ok(())
     }
@@ -395,15 +395,15 @@ impl Target {
         let _ = child.wait();
         match result.as_deref() {
             Some("success") => {
-                println!("✓ Restore finished on {host}");
+                crate::say_ok!("Restore finished on {host}");
                 Ok(())
             }
             None if rebooting && saw_reboot => {
-                println!("✓ Restore finished; {host} is rebooting into the restored system");
+                crate::say_ok!("Restore finished; {host} is rebooting into the restored system");
                 Ok(())
             }
             Some(r) => {
-                bail!("the restore on {host} ended with {r}: ssh {host} journalctl -u {UNIT}")
+                bail!("the restore on {host} failed ({r}); its last lines are above. The whole log: ssh {host} journalctl -u {UNIT}")
             }
             None => bail!("lost the connection to {host}; the restore may still run: ssh {host} journalctl -fu {UNIT}"),
         }
@@ -580,6 +580,7 @@ pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
         if let Err(e) = confirm("Restore with this plan?") {
             target.remove_keys();
             close(&mut paths);
+            println!("{host} runs the NixOS installer now; its disks are not touched.");
             return Err(e);
         }
     }
@@ -590,7 +591,7 @@ pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
     execute_command(&mut target.login.ssh(&start))?;
     println!("Restore runs on {host} as unit {UNIT}; it keeps going if this connection drops (ssh root@… journalctl -fu {UNIT}).");
     if paths.as_ref().is_some_and(|p| p.has_relay()) {
-        println!("! The data comes through this computer: keep this terminal open until the data is copied (step 6).");
+        crate::say_warn!("The data comes through this computer: keep this terminal open until the data is copied (step 6).");
     }
     let result = target.follow(args.reboot);
     let relay_dropped = paths

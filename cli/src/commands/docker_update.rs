@@ -32,6 +32,6 @@ pub fn docker_update(container: &str, sudo_cmd: &str) -> Result<()> {
         "--no-ask-password",
     ]))?;
 
-    println!("✓ docker-update complete for {}", cname);
+    crate::say_ok!("docker-update complete for {}", cname);
     Ok(())
 }

@@ -36,7 +36,7 @@ pub(crate) fn stage_repo(repo: &str, dest: &Path) -> Result<()> {
     if dir.join(".git").exists() {
         let dirty = stdout_checked(git(dir).args(["status", "--porcelain"]), "git status")?;
         if !dirty.trim().is_empty() {
-            println!("! {repo} has uncommitted changes: only its last commit is restored (commit them first to include them)");
+            crate::say_warn!("{repo} has uncommitted changes: only its last commit is restored (commit them first to include them)");
         }
     }
     println!("Cloning {repo} …");

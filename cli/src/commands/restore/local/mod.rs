@@ -298,7 +298,7 @@ fn stage_and_adapt(args: &RestoreArgs, dirs: &Dirs, repo_url: &str) -> Result<St
 
     if disko_on {
         let disks = probe_local().map(|p| p.disks).unwrap_or_else(|e| {
-            println!("! {e:#}");
+            crate::say_warn!("{e:#}");
             Vec::new()
         });
         let prompt = Prompt { auto: false };
@@ -328,7 +328,7 @@ fn stage_and_adapt(args: &RestoreArgs, dirs: &Dirs, repo_url: &str) -> Result<St
             cmd.arg("--no-filesystems");
         }
         let hw = stdout_checked(&mut cmd, "nixos-generate-config")
-            .context("nixos-generate-config (pass --keep-hardware to keep the repo's)")?;
+            .context("could not make hardware-configuration.nix for this machine (pass --keep-hardware to keep the one in the repo)")?;
         let hw = hw.trim();
         let path = staging.join("hardware-configuration.nix");
         if fs::read_to_string(&path).unwrap_or_default().trim() != hw.trim() {
@@ -394,7 +394,7 @@ fn restore_data(args: &RestoreArgs, plan: &Plan) -> Result<()> {
     for (i, s) in plan.sources.iter().enumerate().skip(first) {
         if i != first {
             if let Err(e) = plan.usable(s, args.data_from.as_deref()) {
-                println!("✗ cannot read the backup {}: {e:#}", s.describe());
+                crate::say_fail!("cannot read the backup {}: {e:#}", s.describe());
                 errors.push(format!("{}: {e:#}", s.describe()));
                 continue;
             }
@@ -411,7 +411,7 @@ fn restore_data(args: &RestoreArgs, plan: &Plan) -> Result<()> {
         match backup::restore_into(&plan.access, s, &into) {
             Ok(()) => return Ok(()),
             Err(e) => {
-                println!("✗ restoring from {} failed: {e:#}", s.describe());
+                crate::say_fail!("restoring from {} failed: {e:#}", s.describe());
                 errors.push(format!("{}: {e:#}", s.describe()));
             }
         }
@@ -453,7 +453,9 @@ fn install_repo(
             "✓ Host key restored from the escrow: same identity, secrets decrypt on first boot"
         );
     } else {
-        println!("! No identity escrow: the machine gets a new host key (re-trust it on clients)");
+        crate::say_warn!(
+            "No identity escrow: the machine gets a new host key (re-trust it on clients)"
+        );
     }
     let uid = int_setting(doc, "uid", 1000);
     let gid = int_setting(doc, "gid", 1000);
@@ -500,9 +502,9 @@ fn boot_entry() {
         .lines()
         .any(|l| l.starts_with(&format!("Boot{first}")) && l.contains("NixOS"));
     if ours {
-        println!("✓ Firmware boots NixOS first (Boot{first})");
+        crate::say_ok!("Firmware boots NixOS first (Boot{first})");
     } else {
-        println!("! NixOS is not first in the firmware boot order:\n{out}");
+        crate::say_warn!("NixOS is not first in the firmware boot order:\n{out}");
     }
 }
 

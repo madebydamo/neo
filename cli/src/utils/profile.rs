@@ -9,8 +9,8 @@ fn normalize_profile_arg(raw: &str) -> Option<&'static str> {
         "local" | "cli" | "neo-cli" => Some(PROFILE_LOCAL),
         "server" => Some(PROFILE_SERVER),
         _ => {
-            eprintln!(
-                "warning: unknown profile/section {raw:?} — expected local|server (using auto)"
+            crate::say_warn_err!(
+                "unknown profile/section {raw:?} — expected local|server (using auto)"
             );
             None
         }

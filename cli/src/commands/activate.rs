@@ -139,20 +139,20 @@ pub fn activate(
             None,
         );
         anyhow::bail!(
-            "Command failed: {} (exit {code})",
+            "switching to the new system failed with exit code {code}; its output is above ({})",
             format_command(&switch_cmd)
         );
     }
     if warnings {
         match mode {
             GenerationMode::Switch => {
-                println!(
-                    "warning: switch-to-configuration exited 4 (success with warnings). The switch succeeded and the new generation is active. This is common for user session reloads (dbus-broker), non-critical service restarts, etc. Treating as success for activation tracking."
+                crate::say_warn!(
+                    "switch-to-configuration exited 4 (success with warnings). The switch succeeded and the new generation is active. This is common for user session reloads (dbus-broker), non-critical service restarts, etc. Treating as success for activation tracking."
                 );
             }
             GenerationMode::Boot => {
-                println!(
-                    "warning: switch-to-configuration exited 4 (success with warnings). Boot default was set; reboot to run the new generation. Treating as success for activation tracking."
+                crate::say_warn!(
+                    "switch-to-configuration exited 4 (success with warnings). Boot default was set; reboot to run the new generation. Treating as success for activation tracking."
                 );
             }
         }
@@ -360,7 +360,7 @@ fn record_gen_after_activate(
             );
         }
         Err(e) => {
-            eprintln!("warning: could not record generation in commit: {e:#}");
+            crate::say_warn_err!("could not record generation in commit: {e:#}");
         }
     }
 }

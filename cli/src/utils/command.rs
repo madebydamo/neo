@@ -47,11 +47,16 @@ pub fn confirm(question: &str) -> Result<()> {
             libc::tcflush(libc::STDIN_FILENO, libc::TCIFLUSH);
         }
     }
-    print!("{question} Type yes to continue: ");
+    use super::term::{paint, Stream, BOLD, YELLOW};
+    print!(
+        "{} Type {} to continue: ",
+        paint(Stream::Out, YELLOW, question),
+        paint(Stream::Out, BOLD, "yes")
+    );
     std::io::stdout().flush()?;
     let mut line = String::new();
     if std::io::stdin().read_line(&mut line)? == 0 {
-        bail!("aborted: no input to answer the question (pass --yes to skip it)");
+        bail!("no one can answer the question \"{question}\": there is no input (run it in a terminal, or pass --yes to answer yes without asking)");
     }
     check_yes(&line)
 }
@@ -59,9 +64,39 @@ pub fn confirm(question: &str) -> Result<()> {
 fn check_yes(line: &str) -> Result<()> {
     let answer = line.trim();
     if answer != "yes" {
-        bail!("aborted: the answer was {answer:?}, not \"yes\" (pass --yes to skip the question)");
+        return Err(super::term::Aborted {
+            answer: answer.to_string(),
+        }
+        .into());
     }
     Ok(())
+}
+
+fn short_command(display: &str) -> String {
+    let cmdline = display.split_once("$ ").map_or(display, |(_, c)| c);
+    let mut words = cmdline.split_whitespace();
+    let program = words.next().unwrap_or("command");
+    let program = program.rsplit('/').next().unwrap_or(program);
+    let mut out = program.to_string();
+    for w in words {
+        if w.starts_with('-') || out.len() + w.len() > 60 {
+            break;
+        }
+        out.push(' ');
+        out.push_str(w);
+    }
+    out
+}
+
+fn failure(display: &str, status: ExitStatus) -> anyhow::Error {
+    let what = short_command(display);
+    match status.code() {
+        Some(255) if what == "ssh" || what.starts_with("ssh ") => {
+            anyhow::anyhow!("ssh could not connect or log in (exit 255); its message is above")
+        }
+        Some(code) => anyhow::anyhow!("`{what}` failed with exit code {code}; its output is above"),
+        None => anyhow::anyhow!("`{what}` was stopped ({status})"),
+    }
 }
 
 pub fn shell_quote(s: &str) -> String {
@@ -152,7 +187,12 @@ fn run_shown(cmd: &mut Command) -> Result<(ExitStatus, String)> {
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
         .status()
-        .with_context(|| format!("failed to spawn: {display}"))?;
+        .with_context(|| {
+            format!(
+                "could not start `{}` (is it installed?)",
+                short_command(&display)
+            )
+        })?;
     // SIGPIPE: the shared stdout's reader went away (`neo … | head`, also through
     // the sudo re-exec). Stop quietly like the child did instead of reporting a failure.
     if status.signal() == Some(libc::SIGPIPE) {
@@ -164,10 +204,7 @@ fn run_shown(cmd: &mut Command) -> Result<(ExitStatus, String)> {
 pub fn execute_command(cmd: &mut Command) -> Result<()> {
     let (status, display) = run_shown(cmd)?;
     if !status.success() {
-        match status.code() {
-            Some(code) => bail!("Command failed: {display} (exit {code})"),
-            None => bail!("Command failed: {display} ({status})"),
-        }
+        return Err(failure(&display, status));
     }
     Ok(())
 }
@@ -336,6 +373,29 @@ mod tests {
         assert!(check_yes("yes\r\n").is_ok());
         let err = check_yes("\u{1b}[Ayes\n").unwrap_err().to_string();
         assert!(err.contains(r#""\u{1b}[Ayes""#), "{err}");
+        let err = check_yes("\n").unwrap_err();
+        assert!(err.downcast_ref::<super::super::term::Aborted>().is_some());
+    }
+
+    #[test]
+    fn failures_name_the_program_not_the_whole_line() {
+        assert_eq!(
+            short_command("/var/neo/config $ /nix/store/abc-nix-2.31/bin/nix build --impure .#x"),
+            "nix build"
+        );
+        assert_eq!(short_command("$ git commit -q -m msg"), "git commit");
+        let ssh = format_command(Command::new("ssh").args([
+            "-o",
+            "BatchMode=yes",
+            "root@box",
+            "systemd-run --unit=x long script",
+        ]));
+        let e = execute_command(Command::new("sh").args(["-c", "exit 3"])).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "`sh` failed with exit code 3; its output is above"
+        );
+        assert_eq!(short_command(&ssh), "ssh");
     }
 
     #[test]
@@ -364,7 +424,7 @@ mod tests {
         assert_eq!(status_code(&mut sh("exit 4")).unwrap(), 4);
         assert!(status_code(&mut Command::new("/nonexistent/x")).is_err());
         let e = execute_command(&mut sh("exit 3")).unwrap_err();
-        assert!(e.to_string().ends_with("(exit 3)"), "{e}");
+        assert!(e.to_string().contains("exit code 3"), "{e}");
     }
 
     #[test]

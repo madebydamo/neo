@@ -81,7 +81,7 @@ pub fn run(args: &RescueArgs) -> Result<()> {
     match &result {
         // `step` records a failure with its phase.
         Ok(()) => op.write_state(OpStatus::Success, "complete", None, None),
-        Err(e) => println!("✗ {e:#}"),
+        Err(e) => crate::say_fail!("{e:#}"),
     }
     result
 }
@@ -102,7 +102,7 @@ fn rescue(args: &RescueArgs, op: &OperationLog) -> Result<()> {
             .with_context(|| format!("{} is not a client of this store", args.client))?
             .clone();
         if !store.internet {
-            println!("! This store is not open to the internet (Access: no \"web\"): the new machine must reach {} from your network or tailnet.", store.url);
+            crate::say_warn!("This store is not open to the internet (Access: no \"web\"): the new machine must reach {} from your network or tailnet.", store.url);
         }
         let report = Report::load().ok();
         warn_if_running(report.as_ref(), &args.client);
@@ -146,9 +146,9 @@ fn rescue(args: &RescueArgs, op: &OperationLog) -> Result<()> {
         restore::restore(&restore_args, false)
     })?;
     if args.check {
-        println!("✓ Check done: nothing was erased. Start the restore when the plan is right.");
+        crate::say_ok!("Check done: nothing was erased. Start the restore when the plan is right.");
     } else {
-        println!("✓ {} is restored on {}.", args.client, args.host);
+        crate::say_ok!("{} is restored on {}.", args.client, args.host);
         println!(
             "  Next: point its DNS names (and the streamproxy edge, if any) to the new address."
         );
@@ -271,7 +271,7 @@ fn warn_if_running(report: Option<&Report>, client: &str) {
     {
         let secs = crate::utils::time::now_epoch() - t;
         if secs < RECENT_CONNECTION_SECS {
-            println!("! {client} connected to this store {}: if the old server still runs, turn it off, or both back up into the same place.", ago(secs));
+            crate::say_warn!("{client} connected to this store {}: if the old server still runs, turn it off, or both back up into the same place.", ago(secs));
         }
     }
 }

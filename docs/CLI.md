@@ -10,6 +10,10 @@ nix run github:madebydamo/neo#neo -- --help
 neo --help
 ```
 
+## Errors and colors
+
+An error prints as one red `Error:` line, followed by one `because:` line for each cause, the deepest cause last. When you answer a question such as "Type yes to continue" with anything but `yes`, the command prints a yellow `Stopped:` line instead, because that is not an error. Nothing after the question runs. Status lines start with a green `✓`, a yellow `!` or a red `✗`. Colors appear only on a terminal. `NO_COLOR=1` turns them off, and `CLICOLOR_FORCE=1` turns them on in a pipe.
+
 ## Tab completion
 
 Tab completes subcommands, flags and fixed choices (for example `neo activate --mode <Tab>`). The `neo` package installs the scripts for bash, zsh and fish under `share/`, so it works with no setup:

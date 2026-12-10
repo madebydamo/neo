@@ -17,6 +17,7 @@ pub mod ssh;
 pub mod stdio_tee;
 pub mod swag_stage;
 pub mod template;
+pub mod term;
 pub mod text;
 pub mod time;
 pub mod toml_sort;

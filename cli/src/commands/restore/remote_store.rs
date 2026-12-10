@@ -118,7 +118,7 @@ pub(super) fn open(
                 Err(e) if via == StoreVia::Direct => {
                     return Err(e.context("the direct way to the store failed (--store-via direct)"))
                 }
-                Err(e) => println!("✗ direct: {e:#}. Using the relay through this computer."),
+                Err(e) => crate::say_fail!("direct: {e:#}. Using the relay through this computer."),
             }
         }
         let (r, children) = relay(target, route, login, clients, has_backup_key)?;
@@ -370,7 +370,7 @@ fn relay(
                 break;
             }
             if target.login.ok(&probe) {
-                println!("✓ The relay works (new machine port {q})");
+                crate::say_ok!("The relay works (new machine port {q})");
                 return Ok((
                     StoreRoute {
                         connect: Connect::Port { port: q },

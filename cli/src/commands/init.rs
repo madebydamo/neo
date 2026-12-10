@@ -73,7 +73,7 @@ pub fn init_repo(
     let has_flake = repo_path.join("flake.nix").exists();
 
     if has_git {
-        println!("✓ Git repository already exists at {}", config_path);
+        crate::say_ok!("Git repository already exists at {}", config_path);
         println!("  (re-running setup steps — safe even if the worktree is dirty)");
     } else {
         if repo_path
@@ -81,7 +81,7 @@ pub fn init_repo(
             .flatten()
             .any(|e| !e.file_name().to_string_lossy().starts_with('.'))
         {
-            anyhow::bail!("Error: {} is not empty and is not a git repository. Please remove the files first or use a different directory.", config_path);
+            anyhow::bail!("{} is not empty and is not a git repository. Please remove the files first or use a different directory.", config_path);
         }
         println!("→ Initializing new repository at {}...", config_path);
     }
@@ -122,7 +122,7 @@ pub fn init_repo(
         git_cmd(config_path, &["commit", "-m", "Update from neo init"])?;
         println!("Committed initial changes");
     } else {
-        println!("✓ No changes to commit (everything is up-to-date)");
+        crate::say_ok!("No changes to commit (everything is up-to-date)");
     }
     println!("Repository ready at {}", config_path);
     Ok(())

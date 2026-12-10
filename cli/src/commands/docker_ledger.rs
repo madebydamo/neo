@@ -154,7 +154,7 @@ fn save(common: &Common, l: &Ledger) -> Result<()> {
     ledger::save(&common.ledger, l)?;
     if let Some(copy) = &common.copy {
         if let Err(e) = ledger::save(copy, l) {
-            eprintln!("warning: ledger copy {}: {e:#}", copy.display());
+            crate::say_warn_err!("ledger copy {}: {e:#}", copy.display());
         }
     }
     Ok(())

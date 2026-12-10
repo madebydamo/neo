@@ -319,7 +319,7 @@ fn main() {
         }
     }
     if let Err(e) = run(cli) {
-        eprintln!("Error: {e:#}");
+        eprintln!("{}", utils::term::report(&e));
         std::process::exit(1);
     }
 }

@@ -41,8 +41,8 @@ impl Report {
             }
         }
         for f in &self.conflicts {
-            eprintln!(
-                "warning: template: {f} has local edits that conflict with the new template; \
+            crate::say_warn_err!(
+                "template: {f} has local edits that conflict with the new template; \
                  kept yours, the new version is in {f}{NEW_SUFFIX}"
             );
         }

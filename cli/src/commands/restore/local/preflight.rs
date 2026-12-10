@@ -220,7 +220,7 @@ pub(super) fn preflight(
     }
     let unreachable = unreachable_inputs(doc, &dirs.staging);
     for u in &unreachable {
-        println!("! {u} from here.");
+        crate::say_warn!("{u} from here.");
     }
     if !unreachable.is_empty() {
         println!("  If it runs on the machine you restore, point it elsewhere first and commit: a plugin at a copy (core.plugins.<id>.url = \"git+file:///path\"), a flake input with `nix flake lock --override-input <name> <url>`. docs/RESTORE.md → Restoring your edge.");
@@ -302,7 +302,7 @@ pub(super) fn preflight(
                 break;
             }
             Err(e) => {
-                println!("✗ cannot read the backup {}: {e:#}", s.describe());
+                crate::say_fail!("cannot read the backup {}: {e:#}", s.describe());
                 unreadable.push(format!("{}: {e:#}", s.describe()));
             }
         }

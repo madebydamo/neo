@@ -116,11 +116,11 @@ pub fn security(action: SecurityAction) -> Result<()> {
         SecurityAction::Triage { all } => run_triage(&dir, all),
         SecurityAction::Show { all } => show(&load_report(&dir)?, all),
         SecurityAction::Accept { id, reason } => {
-            println!("✓ {}", decisions::decide(&dir, &id, Some(&reason))?);
+            crate::say_ok!("{}", decisions::decide(&dir, &id, Some(&reason))?);
             Ok(())
         }
         SecurityAction::Reset { id } => {
-            println!("✓ {} (next check)", decisions::decide(&dir, &id, None)?);
+            crate::say_ok!("{} (next check)", decisions::decide(&dir, &id, None)?);
             Ok(())
         }
     }
@@ -347,7 +347,7 @@ fn show(report: &Report, all: bool) -> Result<()> {
         report.ai.as_deref().unwrap_or("off")
     );
     for e in &report.errors {
-        println!("! {e}");
+        crate::say_warn!("{e}");
     }
     let mut groups: Vec<_> = report.groups.iter().filter(|g| all || g.open()).collect();
     groups.sort_by_key(|g| g.rank());
