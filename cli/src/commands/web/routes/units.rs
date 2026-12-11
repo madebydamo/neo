@@ -14,9 +14,7 @@ use crate::commands::web::units::{
     update_out_oob, JournalFollow, ServiceJob, ServiceStatusRequest, ServiceStatusResponse,
     UnitAction,
 };
-use crate::commands::web::util::{
-    escape_html, status_err, status_pulling, unit_name_valid, ServiceName,
-};
+use crate::commands::web::util::{status_err, status_pulling, unit_name_valid, ServiceName};
 use crate::utils::locks::{LockSpec, OpInfo};
 
 /// Queue the job, answer with the controls OOB, then refresh while the unit settles.
@@ -119,7 +117,7 @@ pub async fn sse_logs(unit: &str) -> EventStream![] {
                 Err(e) => yield Event::data(e),
                 Ok(mut journal) => loop {
                     match journal.next_line().await {
-                        Ok(Some(line)) => yield Event::data(escape_html(&line)),
+                        Ok(Some(line)) => yield Event::data(line),
                         Ok(None) => break,
                         Err(e) => {
                             yield Event::data(format!("[read err] {}", e));
