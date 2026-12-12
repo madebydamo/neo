@@ -183,6 +183,14 @@
           home = "Your automations and the logins they use stay on your server.";
           examples = ["Zapier" "Make" "IFTTT"];
         };
+        smarthome = {
+          label = "Smart home";
+          icon = icons.house;
+          rank = 155;
+          cloud = "Cloud smart home apps learn when you are home, when you sleep and which doors and windows open.";
+          home = "Your devices, automations and their history stay on your server, and keep working when the internet is down.";
+          examples = ["Google Home" "Amazon Alexa" "SmartThings"];
+        };
         assistant = {
           label = "AI assistant";
           icon = icons.sparkles;
