@@ -118,6 +118,7 @@ Each service runs on its own network, so containers of different services cannot
 | `docker.mkHostAccess` | Container name | Module fragment: the container joins `neo-host` and reaches host services (bound to `127.0.0.1` with `mkDockerToLocalhostForward`, or all interfaces) as `host.docker.internal`. Only the `neo-host` bridge may connect to host ports. For a VPN-routed container gluetun joins `neo-host` instead (every routed container then reaches host services) |
 | `docker.sharedNetwork` | | `"internal"`: the shared network of plugins written before service networks; SWAG is on it, everything on it reaches everything else on it |
 | `docker.hostNetwork`, `hostSubnet`, `hostGateway`, `hostAlias` | | `"neo-host"`, `172.31.255.0/24`, `172.31.255.1`, the `--add-host` option for `host.docker.internal` |
+| `docker.addressPool` | | `172.16.0.0/12`: the pool every Docker network takes its /24 from (for apps that must trust the reverse proxy's address) |
 | `docker.containerNetworks`, `usedNetworks`, `containerService`, `unitContainers`, `networkName`, `isCreatedNetwork`, `serviceNetworkPriority` | | Readers for checks and tooling; **internal** |
 | `config.neo.core.docker.networks.<name>` | `{ internal ? false, subnet ? null, gateway ? null, bridgeName ? null }` | Flags of a network (`internal` = no route to the internet); **internal** |
 

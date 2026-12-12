@@ -15,6 +15,9 @@ in {
       hostSubnet = "172.31.255.0/24";
       hostGateway = "172.31.255.1";
 
+      # Docker's address pool: every created network gets a /24 from it.
+      addressPool = "172.16.0.0/12";
+
       # A VPN-routed container has no networks of its own: gluetun joins neo-host instead.
       mkHostAccess = container: {
         neo.core.docker.hostAccess = [container];
