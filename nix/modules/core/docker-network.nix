@@ -156,7 +156,7 @@
       # Docker. Existing networks keep their subnets.
       virtualisation.docker.daemon.settings.default-address-pools = [
         {
-          base = "172.16.0.0/12";
+          base = docker.addressPool;
           size = 24;
         }
       ];
