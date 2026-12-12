@@ -1,0 +1,51 @@
+{...}: {
+  flake.modules.nixos.homeassistant-skills = {
+    config,
+    lib,
+    ...
+  }: let
+    cfg = config.neo.services.homeassistant;
+  in {
+    config.neo.services.homeassistant.skill.conf = lib.neo.mkServiceSkill {
+      service = "homeassistant";
+      inherit config cfg;
+      description = "Home Assistant smart home hub, configuration file, reverse proxy, devices";
+      tags = ["neo" "homeassistant" "smart-home" "automation"];
+      title = "Neo · Home Assistant";
+      body = ''
+        ## When to Use
+        Smart home devices, automations, Home Assistant login or onboarding, 400 errors through the proxy, container health.
+
+        ## Architecture notes
+        - One container: `homeassistant` (lscr.io/linuxserver/homeassistant, port ${toString cfg.port}), on its own Docker network `app-homeassistant`
+        - Image `containers.homeassistant` tracks `:latest` (stable releases). Pin a tag there if an upgrade should wait
+        - Appdata is mounted at `/config` (configuration.yaml, `.storage` with accounts and devices, the recorder database)
+        - `PUID`/`PGID` come from `neo.core.uid`/`gid`, `TZ` from `neo.core.timeZone`
+        - Before every start, `homeassistant-config` (preStart of `docker-homeassistant`) writes a starter `configuration.yaml` when none exists, or appends an `http:` block with `use_x_forwarded_for: true` and `trusted_proxies: [${lib.neo.docker.addressPool}]` when the file has no top-level `http:`. An existing `http:` block is never rewritten; the unit log warns when it lacks those settings
+        - Bridge networking, not host networking: no mDNS/SSDP discovery, no USB radios (Zigbee, Z-Wave, Bluetooth). Integrations configured by IP address or cloud work
+        - `GET /manifest.json` needs no login and is the Docker healthcheck. No path skips tinyauth
+
+        ## Credentials
+        - Edge: tinyauth (follows Default login)
+        - App accounts live in Home Assistant (`/config/.storage`). Neo stores no Home Assistant password or token
+        - The phone app cannot pass tinyauth. It works only with `services.homeassistant.auth.enabled = false`, then Home Assistant's own login (with its IP ban and optional two-factor) is the only gate
+
+        ## Procedures
+        1. systemctl status docker-homeassistant; journalctl -b -u docker-homeassistant | grep homeassistant:
+        2. docker exec swag curl -fsS -o /dev/null -w '%{http_code}\n' http://homeassistant:${toString cfg.port}/manifest.json
+        3. Open the public URL, pass tinyauth, and on a fresh appdata create the owner account in onboarding
+        4. After editing configuration.yaml, check it in Developer tools → YAML → Check configuration, then restart from the UI or `systemctl restart docker-homeassistant`
+
+        ## Pitfalls
+        - 400 Bad Request through the proxy: the `http:` block is missing `use_x_forwarded_for` or the trusted proxy range. The container log says "untrusted proxy"
+        - Do not add proxy headers in SWAG: proxy.conf already sets Host and the WebSocket headers; a duplicate Host gives 400
+        - Turning off Require login puts Home Assistant's login page on every ingress it allows. Prefer limiting ingress to tailscale/netbird for that
+        - Clearing appdata deletes accounts, devices, automations and history
+
+        ## Verification
+        - The healthcheck is healthy and the public UI returns 302 to tinyauth when Require login is on
+        - After login the dashboard loads and stays connected (WebSocket), with no "untrusted proxy" lines in the container log
+      '';
+    };
+  };
+}

@@ -523,7 +523,8 @@ from the Services and Guides tabs.
 | `browsing` | Browsing & ads | pihole, vpn, firefox, webtop |
 | `recipes` | Recipes & meal plans | mealie |
 | `code` | Code & config | gitea |
-| `automation` | Automations | activepieces |
+| `automation` | Automations | activepieces, homeassistant |
+| `smarthome` | Smart home | homeassistant |
 | `assistant` | AI assistant | hermes |
 
 Services opt in with `mkServiceMeta { privacy = [ "calendar" "contacts" ]; }`;
