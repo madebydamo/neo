@@ -75,8 +75,9 @@ Skip this step if you have no Zigbee devices.
 > **Settings → System**.
 
 > [!tip]
-> Z-Wave and Thread sticks also need a separate program that Neo does not
-> include yet. Zigbee works on its own.
+> Z-Wave and Thread sticks, Zigbee2MQTT, an MQTT broker, Matter and the ESPHome
+> dashboard need extra programs next to Home Assistant. With the assistant on,
+> ask it to set one up. Zigbee through Zigbee Home Automation works on its own.
 
 ## 4. Automate
 
