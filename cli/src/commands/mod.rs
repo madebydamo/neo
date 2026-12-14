@@ -19,4 +19,5 @@ pub mod security;
 pub mod settings;
 pub mod update;
 pub mod update_inputs;
+pub mod vm;
 pub mod web;

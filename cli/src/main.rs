@@ -210,6 +210,18 @@ enum Commands {
         #[command(subcommand)]
         action: commands::backup_store::BackupStoreAction,
     },
+    /// Restore VMs: copies of a machine started from its backup with
+    /// `neo restore --vm` (docs/design/restore-vm.md).
+    Vm {
+        #[command(subcommand)]
+        action: commands::vm::VmAction,
+    },
+    /// The VM host side of `neo vm` and `neo restore --vm`, run over SSH.
+    #[command(hide = true)]
+    VmHost {
+        #[command(subcommand)]
+        action: commands::vm::VmHostAction,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -345,6 +357,8 @@ fn run(cli: Cli) -> Result<()> {
         Commands::DockerLedger { action } => return commands::docker_ledger::docker_ledger(action),
         // Root, from the store's units; the rescue locks its client itself.
         Commands::BackupStore { action } => return commands::backup_store::run(action),
+        Commands::Vm { action } => return commands::vm::run(action),
+        Commands::VmHost { action } => return commands::vm::host_run(action),
         // Runs in the Nix build sandbox and as any user on a server.
         Commands::Completions { shell } => {
             print_completions(shell, &mut std::io::stdout());
@@ -498,7 +512,9 @@ fn run(cli: Cli) -> Result<()> {
         Commands::Security { .. }
         | Commands::DockerLedger { .. }
         | Commands::BackupStore { .. }
-        | Commands::Completions { .. } => unreachable!("dispatched before the settings load"),
+        | Commands::Completions { .. }
+        | Commands::Vm { .. }
+        | Commands::VmHost { .. } => unreachable!("dispatched before the settings load"),
         Commands::Backup { action } => match action {
             BackupAction::RotateKey => commands::backup::rotate_key(&doc, dry_run, sudo_cmd),
             BackupAction::List { from_store, key } => commands::backup::list(&from_store, key),
@@ -606,6 +622,8 @@ fn command_lock(command: &Commands) -> Option<(LockSpec, OpInfo, Option<Operatio
         | Commands::Settings { .. }
         | Commands::Backup { .. }
         | Commands::BackupStore { .. }
+        | Commands::Vm { .. }
+        | Commands::VmHost { .. }
         | Commands::Security { .. }
         | Commands::DockerLedger { .. }
         | Commands::Completions { .. } => None,
@@ -760,6 +778,9 @@ mod tests {
             &["generation", "list"],
             &["settings", "get", "core.hostname"],
             &["bootstrap", "./new"],
+            &["vm", "list"],
+            &["vm", "start", "wohlen"],
+            &["vm-host", "list"],
         ];
         for args in unlocked {
             assert!(
