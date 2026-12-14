@@ -116,7 +116,7 @@ the VM runtime (§8) to the host with `nix copy` first.
 | 3 | client | laptop | Take the client lock `vm/<host>/<name>` (§12). |
 | 4 | client → host | host | `nix copy` neo and `neo-vm-runtime` to the host. `neo vm-host preflight`: `/dev/kvm` read/write, user lingering, free RAM, CPUs, free disk, a free SSH port, no VM with that name. |
 | 5 | client | laptop | Print the plan (sizes, ports, source, the VM profile changes from §9). Ask once, unless `--yes`. |
-| 6 | client | laptop | Make the disk key: 32 random bytes, base64. Write `~/.config/neo/vm/<host>/<name>.key.age` (§7) before anything else, so a crash cannot lose it. |
+| 6 | client | laptop | Make the disk key: 32 random bytes, base64. Write `~/.config/neo/vm/<host>/<name>.key.age` (§7) before anything else, so a crash cannot lose it. Copy the same ciphertext into the VM state directory on the host (§7). |
 | 7 | client → host | host | `neo vm-host create <name> --hold` with the key on stdin. It takes the host lock `vm/<name>`, writes the key to `$XDG_RUNTIME_DIR/neo-vm/<name>/disk.key` (0600), runs `qemu-img create` (LUKS), copies the OVMF vars template, writes `vm.json` (phase `installing`) and starts the unit in installer mode (§6). It prints `READY <sshport>` and holds the lock until its stdin closes. |
 | 8 | host | host | After QMP reports `running`, the host removes `disk.key`. The key now lives in QEMU's memory only. |
 | 9 | client | laptop | `ssh -N -L <local>:127.0.0.1:<sshport> <host>` (not for `local`). Poll `root@127.0.0.1:<local>` with the admin key until `INSTALLER_TEST` passes (10 min timeout). |
@@ -172,15 +172,19 @@ are used, not their content.
 command (`umask 077`), never in argv or the environment. The file is removed when QMP reports
 `running` (§5 step 8). Each start sends it again.
 
-**On the client**, `~/.config/neo/vm/<host>/<name>.key.age`, encrypted with age to the admin
-ssh-ed25519 public key (the `--key` of the restore) and to every ssh-ed25519 key in the machine's
-`core.ssh.authorizedKeys`, the same recipients as `neo-backup.age`. Reasons:
+**Key file.** `<name>.key.age`, encrypted with age to the admin ssh-ed25519 public key (the
+`--key` of the restore) and to every ssh-ed25519 key in the machine's `core.ssh.authorizedKeys`,
+the same recipients as `neo-backup.age`. The ciphertext is kept in two places:
 
-- It survives client restarts and lives next to the cluster config.
-- It opens with the key the operator already holds for the restore. A copy of the file works on
-  another admin's laptop.
-- Losing it loses the VM only: `neo vm rm` and run the restore again. The backup and its keys are
-  not involved.
+- On the VM host, in the VM's state directory next to the image. This is the copy every admin
+  uses: `neo vm start` reads it over SSH, decrypts it on the client with the operator's key and
+  sends the plain key back on stdin. Any admin who can open the backup can therefore start the VM.
+  The plain key never touches the host disk; the ciphertext is as safe as `neo-backup.age`.
+- On the client, `~/.config/neo/vm/<host>/<name>.key.age`, written before anything else (§5
+  step 6) so a crash cannot lose it. It is the fallback when the host copy is gone.
+
+Losing both loses the VM only: `neo vm rm` and run the restore again. The backup and its keys are
+not involved.
 
 A key derived from an SSH signature (no file at all) was rejected: it ties the VM to one key, it
 breaks on key rotation, and anything with access to the agent can make it again.
@@ -446,31 +450,21 @@ until it lands, `--on` and `--original` take logins and `--vm` needs a repo or b
 C2 can start with a fake `VmHost` for its tests; C1 can test with `neo vm-host` alone and an
 image restored by hand.
 
-## 16. Open questions
+## 16. Decisions on the open questions (2026-12-14)
 
-1. **Hosts without Nix.** `nix copy` needs Nix on the host. Recommendation: require Nix (any
-   install) and say so in the preflight; a static bundle (`nix bundle`) of QEMU is a later option.
-2. **aarch64 hosts.** Only x86_64 is planned (OVMF, `qemu_kvm`). Recommendation: refuse other
-   architectures in the preflight; add AAVMF when a real host needs it.
-3. **GPU and other devices.** Neo core has no GPU setting; plugins pass `--device`. Recommendation:
-   Phase 2 lists such containers as a warning; Phase 3 adds a core `core.hardware.devices` list
-   that helpers read, so the VM profile can empty it generically.
-4. **Static addresses beyond Pi-hole.** Only `pihole.localIP` is known. Recommendation: a
-   `ui.machineAddress` hint on such options, so the VM profile finds them without names.
-5. **`zfs` format from `--backup-dir`.** A ZFS destination on the host is a dataset, not a folder.
-   Recommendation: the host runs `zfs send` into `ssh guest zfs recv` (a new remote command, no
-   gate rule since no store is involved); out of scope until a host uses it.
-6. **Config from a host folder without a repo.** The client reads it over its own SSH login, but
-   `backup::Access` adds only the admin and backup keys. Recommendation: let `Access` use the
-   login's ssh_config as is (no `IdentitiesOnly`) for this case.
-7. **Memory locking.** `-overcommit mem-lock=on` keeps guest RAM out of swap but needs
-   `LimitMEMLOCK` of the guest size, which user units do not get by default. Recommendation: warn
-   about swap in Phase 2; `core.vmHost` can raise the limit for `homeserver` later.
-8. **Image space on Neo hosts.** The state directory is on `/` with `/nix`. Recommendation: a
-   `core.vmHost.stateDir` setting (a ZFS dataset with `com.sun:auto-snapshot=false`, outside
-   `volumes.root`).
-9. **Key copy for a second admin.** The client file is encrypted to all admin keys but lives on
-   one laptop. A ciphertext copy next to the image would let any admin start the VM, but it puts
-   (encrypted) key material on the host disk, against the decision. Recommendation: not now; the
-   operator copies the `.key.age` file when needed.
-10. **Fencing and failback** (§9, §13) are Phase 3 and need their own design.
+1. **Nix on the host** is always required. The preflight says so when it is missing.
+2. **aarch64 hosts** are refused in the preflight.
+3. **GPU and other devices:** a warning lists such containers. No core device list in Phase 2.
+4. **Static addresses beyond Pi-hole:** a warning. Only `pihole.localIP` is changed.
+5. **`zfs` format from `--backup-dir`:** a ZFS destination on the host is a dataset, not a
+   folder, so the 9p share cannot carry it. `zfs` backups over SSH (`target = ssh`) work, because
+   the guest pulls the stream itself. Until the user decides otherwise, `--backup-dir` with a
+   `zfs` backup fails in the preflight with a clear message.
+6. **Config from a host folder without a repo:** `Access` uses the login's ssh_config as is.
+7. **Memory locking:** a warning about host swap. No `LimitMEMLOCK` change in Phase 2.
+8. **Image space on Neo hosts:** `core.vmHost.stateDir`, default under `/var/lib/neo-vm`.
+9. **Every admin can start a VM.** The encrypted key file also lives on the host (§7). Any admin
+   whose key opens the backup can create, start, stop and remove VMs.
+10. **No signaling.** `neo restore --vm` does not talk to the original machine and has no fencing
+    or lease service. The only contact is the alive check (§13): refuse when the original answers,
+    unless `--force`. Fencing and failback are Phase 3 and need their own design.
