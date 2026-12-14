@@ -97,7 +97,7 @@
     mainProgram = "neo";
   };
 
-  packageWrapper = pkgs: cfg: neoWebCss: let
+  packageWrapper = pkgs: cfg: neoWebCss: extraWrapArgs: let
     neoCli = cfg."neo-cli";
     inherit (neoCli) local server;
     defaults = pkgs.writeText "default-settings.toml" ''
@@ -147,7 +147,7 @@
         --set DEFAULT_SETTINGS_PATH ${defaults} \
         --set-default SOPS_BINARY_PATH ${pkgs.sops}/bin/sops \
         --set NEO_PACKAGE $out \
-        --suffix PATH : ${pkgs.lib.makeBinPath restoreTools}
+        --suffix PATH : ${pkgs.lib.makeBinPath restoreTools} ${extraWrapArgs}
       # Tab completion under share/: NixOS (systemPackages), nix profile,
       # home-manager and the dev shell (XDG_DATA_DIRS, FPATH for zsh) pick it up.
       installShellCompletion --cmd neo \
@@ -162,7 +162,10 @@ in {
     config,
     ...
   }: {
-    packages.neo = packageWrapper pkgs cfgPackage config.packages.neo-web-css;
+    packages.neo = packageWrapper pkgs cfgPackage config.packages.neo-web-css (let
+      runtime = config.packages.neo-vm-runtime;
+      plain = builtins.unsafeDiscardStringContext;
+    in "--set NEO_VM_RUNTIME_DRV ${plain runtime.drvPath} --set NEO_VM_RUNTIME_OUT ${plain runtime.outPath}");
     packages.default = config.packages.neo;
     # `nix flake check` (and so `just check`) runs the Rust tests and clippy.
     checks = let
@@ -185,7 +188,7 @@ in {
       cfg = config.neo;
       system = pkgs.stdenv.hostPlatform.system;
       neoWebCss = self.packages.${system}.neo-web-css;
-      neoCli = packageWrapper pkgs cfg neoWebCss;
+      neoCli = packageWrapper pkgs cfg neoWebCss "";
     in {
       environment.systemPackages = [
         neoCli
