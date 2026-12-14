@@ -108,6 +108,12 @@
         text = builtins.readFile ./backup.sh;
       };
 
+      vmCopy = config.neo.core.vmCopy;
+      vmCopyHold = pkgs.writeShellScript "neo-backup-vm-copy" ''
+        echo "This server is a VM copy: backups stay off until System → Advanced → Back up from this copy is on." >&2
+        exit 1
+      '';
+
       unit = name: {
         description =
           if name == "backup"
@@ -142,6 +148,8 @@
         };
         serviceConfig = {
           Type = "oneshot";
+          # A VM copy writes to the original's destinations: hold every run.
+          ExecCondition = mkIf (vmCopy.enabled && !vmCopy.backups) "${vmCopyHold}";
           ExecStart = getExe backup;
           # Decrypted data key and the ssh wrapper (encrypted format).
           RuntimeDirectory = name;

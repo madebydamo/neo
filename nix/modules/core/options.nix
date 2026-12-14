@@ -262,6 +262,18 @@
         };
       };
 
+      options.neo.core.vmCopy.backups = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Lets this copy back up to the original's backup destinations. Turn it on only when the original is gone for good: two servers that write to the same backup damage it.";
+        rank = 97;
+        ui = ui.mkUi {
+          group = group.advanced;
+          label = "Back up from this copy";
+          visibleWhen = "enabled";
+        };
+      };
+
       # Sets nix.settings.max-jobs (parallel Nix derivations) when non-null.
       options.neo.core.nix.maxJobs = mkOption {
         type = types.nullOr types.int;

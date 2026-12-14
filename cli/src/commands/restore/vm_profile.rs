@@ -7,7 +7,7 @@ use toml_edit::{DocumentMut, Item, Value};
 use crate::commands::bootstrap::answers::additional_disks;
 use crate::utils::backup::config_repo::git;
 use crate::utils::command::{execute_command, stdout_checked};
-use crate::utils::settings::{self, disko_enabled, str_at};
+use crate::utils::settings::{self, bool_at, disko_enabled, str_at};
 
 pub(super) const VM_DISK: &str = "/dev/disk/by-id/virtio-neo-main";
 pub(super) const GUEST_IP: &str = "10.0.2.15";
@@ -29,6 +29,12 @@ pub(super) fn apply(doc: &mut DocumentMut, vm_host: &str, disko: Option<&str>) -
     doc["core"]["vmCopy"]["vmHost"] = toml_edit::value(vm_host);
     p.changes
         .push(format!("core.vmCopy: a copy running on {vm_host}"));
+    if bool_at(doc, &["services", "backup", "enabled"]) == Some(true)
+        && bool_at(doc, &["core", "vmCopy", "backups"]) != Some(true)
+    {
+        p.changes
+            .push("backups: off until core.vmCopy.backups (the original's destinations)".into());
+    }
 
     if let Some(fs) = disko {
         doc["disko"]["enabled"] = toml_edit::value(true);
@@ -182,6 +188,19 @@ mod tests {
             p.changes.iter().any(|c| c.contains("zfs, the same")),
             "{p:?}"
         );
+    }
+
+    #[test]
+    fn backups_are_held_until_the_operator_turns_them_on() {
+        let mut d = doc("[services.backup]\nenabled = true\n");
+        let p = apply(&mut d, "brugg", None);
+        assert!(
+            p.changes.iter().any(|c| c.starts_with("backups: off")),
+            "{p:?}"
+        );
+        let mut d = doc("[services.backup]\nenabled = false\n");
+        let p = apply(&mut d, "brugg", None);
+        assert!(!p.changes.iter().any(|c| c.starts_with("backups")), "{p:?}");
     }
 
     #[test]

@@ -185,7 +185,7 @@ Rebuild a machine from its config repo and its backup. **It erases the target di
 
 Always run `--check` first.
 
-With `--vm` this computer builds the system (it needs Nix) and copies it into the VM, so the installer needs no build memory. The plan shows the backup's size from `--backup-dir`, the store, or the first SSH destination that answers. The VM's settings get one commit on the local branch `vm/<name>` (`core.vmCopy`, the VM's disk, `services.pihole.localIP = 10.0.2.15`), and the restored repo refuses pushes (`git push` fails with "This config is a VM copy of …"). Runbook: `docs/RESTORE.md` ("Restore into a VM").
+With `--vm` this computer builds the system (it needs Nix) and copies it into the VM, so the installer needs no build memory. The plan shows the backup's size from `--backup-dir`, the store, or the first SSH destination that answers. The VM's settings get one commit on the local branch `vm/<name>` (`core.vmCopy`, the VM's disk, `services.pihole.localIP = 10.0.2.15`), and the restored repo refuses pushes. A VM copy holds every backup run (timer, Back up now, rotate-key) until `core.vmCopy.backups = true`; set it only when the original is gone for good (`git push` fails with "This config is a VM copy of …"). Runbook: `docs/RESTORE.md` ("Restore into a VM").
 
 ### `neo bootstrap <DIR> [options]`
 

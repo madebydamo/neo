@@ -418,8 +418,10 @@ take `system`: an activation of the host does not touch the VM.
   identity. Fence: log the VM's node out and in again as a new node, or stop the original's.
 - **Backups.** Both write to the same destinations as the same client. `files` with `--delete`
   makes the last writer win; `zfs` fails without a common snapshot; a store sees one client from
-  two places. Fence: the VM starts with `services.backup` writing to a new folder
-  (`<remotePath>-vm-<date>`) until the operator confirms the original is gone.
+  two places. Fenced: in a VM copy every run of `backup` and `backup-rotate-key` (timer, Back up
+  now, the target) stops at an `ExecCondition` until `core.vmCopy.backups` is on ("Back up from
+  this copy"). The web UI notice says so, and the plan lists it. The operator turns it on only
+  when the original is gone for good (§16.12).
 
 ## 14. Test plan on the laptop
 
@@ -596,3 +598,7 @@ remove. `NEO_VM_TEST_HOST=user@host:port` runs it over SSH.
     unless `--force`. Fencing and failback are Phase 3 and need their own design.
 11. **The client builds the system** (after the first live test ran out of memory at 8G): §5.1.
     Nix is required on the client. `--host` keeps building on the target by default.
+12. **A VM copy holds its backups.** `core.vmCopy.backups` (default off) gates the backup units
+    with an `ExecCondition`, so the copy never writes to the original's destinations by itself.
+    A new folder per copy (the first fence idea) needs a setting per target and format and
+    leaves orphaned folders; a hold needs one switch and the operator's decision anyway.

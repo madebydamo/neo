@@ -77,12 +77,14 @@ fn vm_copy_banner(settings_path: &std::path::Path) -> Option<String> {
         return None;
     }
     let name = str_at(&doc, &["core", "hostname"]).unwrap_or("this server");
-    Some(
-        match str_at(&doc, &["core", "vmCopy", "vmHost"]).filter(|h| !h.is_empty()) {
-            Some(host) => format!("This is a copy of {name} running as a VM on {host}."),
-            None => format!("This is a copy of {name} running as a VM."),
-        },
-    )
+    let mut text = match str_at(&doc, &["core", "vmCopy", "vmHost"]).filter(|h| !h.is_empty()) {
+        Some(host) => format!("This is a copy of {name} running as a VM on {host}."),
+        None => format!("This is a copy of {name} running as a VM."),
+    };
+    if bool_at(&doc, &["core", "vmCopy", "backups"]) != Some(true) {
+        text.push_str(" Backups are off until you turn on Back up from this copy.");
+    }
+    Some(text)
 }
 
 /// Where a page sits in the configuration shell.
@@ -206,7 +208,19 @@ mod tests {
         .unwrap();
         assert_eq!(
             vm_copy_banner(&p).as_deref(),
-            Some("This is a copy of wohlen running as a VM on brugg.")
+            Some(
+                "This is a copy of wohlen running as a VM on brugg. \
+                 Backups are off until you turn on Back up from this copy."
+            )
+        );
+        std::fs::write(
+            &p,
+            "[core]\nhostname = \"wohlen\"\n\n[core.vmCopy]\nenabled = true\nbackups = true\n",
+        )
+        .unwrap();
+        assert_eq!(
+            vm_copy_banner(&p).as_deref(),
+            Some("This is a copy of wohlen running as a VM.")
         );
     }
 }
