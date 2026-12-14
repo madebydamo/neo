@@ -31,12 +31,19 @@ In Home Assistant, go to **Settings → Devices & services → Add integration**
 search for the brand, for example Shelly, Philips Hue, Sonos or ESPHome. Most
 integrations ask for the device's address on your home network.
 
+Home Assistant runs in its own isolated network on the server, so it does not
+suggest devices under **Discovered**. Either add each device by its address, or
+turn on [Find devices automatically](option:homeassistant.discovery). TVs,
+speakers, HomeKit and Hue devices then show up by themselves.
+
 > [!warning]
-> Home Assistant runs in its own isolated network on the server. It does not
-> find devices automatically, so it does not suggest them under
-> **Discovered**. Add each device by its address. Ask your router to always
-> give each device the same address (**fixed IP** or **address reservation**),
-> or the device drops out when its address changes.
+> With Find devices automatically on, Home Assistant shares the server's network
+> and can reach the server's own services. Turn it on only when you need it.
+
+> [!tip]
+> Ask your router to always give each device the same address (**fixed IP** or
+> **address reservation**), or a device added by address drops out when its
+> address changes.
 
 Devices that only work through the maker's cloud (many cheap Wi-Fi plugs) are
 added with the maker's account in the same place. They then depend on the

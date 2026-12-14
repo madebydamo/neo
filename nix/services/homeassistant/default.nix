@@ -1,6 +1,7 @@
-# Bridge networking on app-homeassistant, not host networking: the app stays
-# isolated from other services, at the cost of local discovery (mDNS, SSDP).
-# Devices added by address and USB radios passed with `devices` work.
+# Bridge networking on app-homeassistant by default: the app stays isolated
+# from other services, at the cost of local discovery (mDNS, SSDP). `discovery`
+# switches to host networking; SWAG then reaches it through neo-host, and the
+# firewall keeps the port closed to everyone else.
 {...}: {
   flake.modules.nixos.homeassistant = {
     config,
@@ -29,36 +30,71 @@
         runtimeEnv.NEO_DEVICES = concatStringsSep "\n" cfg.devices;
         text = builtins.readFile ./devices.sh;
       };
+      privateRanges = ["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16"];
+      ssdpReply = action: range: "iptables ${action} nixos-fw -p udp -s ${range} --sport 1900 -j nixos-fw-accept";
     in {
-      config = mkIf cfg.enabled {
-        neo.core.containerDirs.homeassistant = [appdata];
+      config = mkMerge [
+        {
+          neo.services.homeassistant.proxyTo = mkIf (cfg.enabled && cfg.discovery) (mkForce {
+            proxyPass = "http://host.docker.internal:${toString cfg.port}";
+          });
+        }
+        (mkIf cfg.enabled (mkMerge [
+          {
+            neo.core.containerDirs.homeassistant = [appdata];
 
-        systemd.services.docker-homeassistant.preStart = mkAfter ''
-          ${getExe configure}
-          ${optionalString (cfg.devices != []) (getExe checkDevices)}
-        '';
+            systemd.services.docker-homeassistant.preStart = mkAfter ''
+              ${getExe configure}
+              ${optionalString (cfg.devices != []) (getExe checkDevices)}
+            '';
 
-        virtualisation.oci-containers.containers.homeassistant = {
-          image = cfg.containers.homeassistant;
-          environment =
-            lib.neo.linuxserverEnv config
-            // optionalAttrs (cfg.devices != []) {
-              ATTACHED_DEVICES_PERMS = "${concatStringsSep " " cfg.devices} -type c";
+            virtualisation.oci-containers.containers.homeassistant = {
+              image = cfg.containers.homeassistant;
+              environment =
+                lib.neo.linuxserverEnv config
+                // optionalAttrs (cfg.devices != []) {
+                  ATTACHED_DEVICES_PERMS = "${concatStringsSep " " cfg.devices} -type c";
+                };
+              volumes = [
+                "${appdata}:/config"
+              ];
+              extraOptions =
+                lib.neo.dockerHealthOptions {
+                  # /manifest.json needs no login.
+                  cmd = "curl -fsS -o /dev/null http://127.0.0.1:${toString cfg.port}/manifest.json";
+                  interval = "30s";
+                  timeout = "5s";
+                  retries = 5;
+                  startPeriod = "120s";
+                }
+                ++ map (d: "--device=${d}:${d}") cfg.devices;
             };
-          volumes = [
-            "${appdata}:/config"
-          ];
-          extraOptions =
-            lib.neo.dockerHealthOptions {
-              # /manifest.json needs no login.
-              cmd = "curl -fsS -o /dev/null http://127.0.0.1:${toString cfg.port}/manifest.json";
-              interval = "30s";
-              timeout = "5s";
-              retries = 5;
-              startPeriod = "120s";
-            }
-            ++ map (d: "--device=${d}:${d}") cfg.devices;
-        };
-      };
+          }
+          (mkIf cfg.discovery {
+            virtualisation.oci-containers.containers.homeassistant.networks = ["host"];
+            networking.firewall.allowedUDPPorts = [5353 1900];
+            networking.firewall.extraCommands = concatMapStringsSep "\n" (ssdpReply "-A") privateRanges;
+            networking.firewall.extraStopCommands = concatMapStringsSep "\n" (r: "${ssdpReply "-D" r} 2>/dev/null || true") privateRanges;
+            neo.exposure.ports = {
+              homeassistant-mdns = {
+                port = 5353;
+                protocol = "udp";
+                label = "Home Assistant finds devices that announce themselves (mDNS)";
+                service = "homeassistant";
+                login = "None: devices on the network announce themselves";
+                open = true;
+              };
+              homeassistant-ssdp = {
+                port = 1900;
+                protocol = "udp";
+                label = "Home Assistant finds devices that announce themselves (SSDP)";
+                service = "homeassistant";
+                login = "None: devices on the network announce themselves";
+                open = true;
+              };
+            };
+          })
+        ]))
+      ];
     };
 }
