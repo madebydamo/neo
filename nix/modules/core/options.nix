@@ -245,6 +245,23 @@
         ui = labelled group.advanced "Group ID";
       };
 
+      options.neo.core.vmCopy.enabled = mkEnableOption "this server is a copy of another machine, running as a VM. A restore into a VM turns it on: the web UI says so, and the VM's console works" {
+        rank = 95;
+        ui = labelled group.advanced "VM copy";
+      };
+
+      options.neo.core.vmCopy.vmHost = mkOption {
+        type = types.str;
+        default = "";
+        description = "The computer this VM copy runs on, shown in the web UI's notice.";
+        rank = 96;
+        ui = ui.mkUi {
+          group = group.advanced;
+          label = "VM host";
+          visibleWhen = "enabled";
+        };
+      };
+
       # Sets nix.settings.max-jobs (parallel Nix derivations) when non-null.
       options.neo.core.nix.maxJobs = mkOption {
         type = types.nullOr types.int;
