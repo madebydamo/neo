@@ -379,34 +379,50 @@ original. It uses SSH `:2222` and the monitor `:4444`; the test uses 22220+ for 
 `2298` for a test sshd and `8443` for the web forward.
 
 1. **A backup target on the laptop.** An unprivileged sshd as the desktop user:
-   `sshd -D -f <dir>/sshd_config` with `ListenAddress 127.0.0.1:2298`, its own host key and an
-   `AuthorizedKeysFile` that holds the dev VM's host public key. From the dev VM it is
-   `10.0.2.2:2298` (QEMU maps it to the laptop's loopback). The restore VM reaches it the same
-   way.
-2. **Dev config.** In `build/settings.toml`: secrets on (so the host key is escrowed), backup on,
-   `destinations.laptop` (`target = "ssh"`, `host = "10.0.2.2"`, `user = <desktop user>`,
-   `extraOptions = "-p 2298"`, `remotePath = "neo-vm-test/files"`) and `destinations.laptop-enc`
-   (the same, `format = "encrypted"`, `remotePath = "neo-vm-test/enc"`). `just launch`.
-3. **Marker.** `just exec 'mkdir -p /var/neo/appdata/vmtest && head -c 48 /dev/urandom | base64 >
-   /var/neo/appdata/vmtest/marker && cat /var/neo/appdata/vmtest/marker'`. Note the value (random
-   base64 stays a literal in lz4, so ZFS compression does not hide it).
+   `sshd -D -f <dir>/sshd_config` with `ListenAddress 127.0.0.1:2298`, its own host key, an
+   `AuthorizedKeysFile` that holds the dev VM's host public key, and
+   `Subsystem sftp internal-sftp` (the `encrypted` format writes over SFTP). From the dev VM it
+   is `10.0.2.2:2298` (QEMU maps it to the laptop's loopback). The restore VM reaches it the
+   same way.
+2. **Dev config.** `just build` makes `build/` again from the checkout's `settings.toml`, so the
+   test settings go there, uncommitted: `tools/development_ed25519.pub` in
+   `core.ssh.authorizedKeys` (the restore's `--key`: the escrow and the disk key must open without
+   a passphrase), backup on, `destinations.laptop` (`target = "ssh"`, `host = "10.0.2.2"`,
+   `user = <desktop user>`, `extraOptions = ["-p", "2298"]`, `remotePath = "neo-vm-test/files"`)
+   and `destinations.laptop-enc` (the same, `format = "encrypted"`, `remotePath =
+   "neo-vm-test/enc"`), no real destination, rathole off (the copy would join the real edge).
+   `just launch`. Then secrets on in `build/` for the dev VM's host key: `neo -m local
+   --config-path build secrets enable` with `NEO_HOST_PUBLIC_KEY` set to a file with the VM's
+   `/etc/ssh/ssh_host_ed25519_key.pub` and `NEO_SECRETS_ROOT_CMD` set to a script that runs
+   `neo-secrets-root` in the VM over `just exec` (it writes the escrow); commit in `build/`.
+   Put the checkout's `settings.toml` back before the restore (see the note at the end).
+3. **Marker.** `just exec 'mkdir -p /var/neo/DATA/AppData/vmtest && head -c 3000 /dev/urandom |
+   base64 -w0 > /var/neo/DATA/AppData/vmtest/marker'` and note its first 64 characters. Random
+   base64 stays a literal in lz4, so ZFS compression does not hide it. A file of less than about
+   112 bytes does not do: ZFS keeps it inside a block pointer, split up, so grep misses it even
+   in a plain image.
 4. **Backup.** `just exec 'systemctl start backup'`; check `~/neo-vm-test/files` and `…/enc` on
    the laptop.
 5. **Alive refusal.** `neo restore ./build --vm devcopy --on local --original root@127.0.0.1:2222`
    must refuse. Then `just shutdown`.
 6. **Restore, files.** `neo restore ./build --vm devcopy --on local --original
-   root@127.0.0.1:2222 --disko zfs --forward 8443:443`. Expect the plan, one question, the
-   restore log, `QEMU exited`, the second boot, the URL.
+   root@127.0.0.1:2222 --key tools/development_ed25519 --disko zfs --forward 8443:443
+   --memory 16G`. Expect the plan, one question, the restore log, `QEMU exited`, the second
+   boot, the URL. The installer builds the system itself (Neo, Hermes and its web app are in no
+   binary cache): with the default 8G it ran out of memory (ZFS ARC, the installer's RAM root and
+   the build side by side, about 11 GiB at the peak).
 7. **Checks.**
    - `neo vm list` shows `devcopy installed running`.
    - `neo vm ssh devcopy -- systemctl is-active docker-swag docker-tinyauth` is active.
    - `curl -sk --resolve neo.<domain>:8443:127.0.0.1 https://neo.<domain>:8443/ -o /dev/null -w '%{http_code}'`
      gives 302.
-   - `neo vm ssh devcopy -- cat /var/neo/appdata/vmtest/marker` prints the marker.
-   - `neo vm ssh devcopy -- git -C /var/neo/config push` fails with the VM copy message;
-     `git branch` shows `vm/devcopy`.
-   - Negative control: `strings ~/…/nixos-disko/*.qcow2 | grep -c <marker>` on the dev VM's own
-     (plain) image is at least 1.
+   - `neo vm ssh devcopy -- cat /var/neo/DATA/AppData/vmtest/marker` prints the marker.
+   - `git branch` in `/var/neo/DATA/AppData/configuration` (over `neo vm ssh devcopy`) shows
+     `vm/devcopy`; a push to any remote fails with the VM copy message. A repo given as a local
+     checkout without a remote (`./build`) gets no `origin`, so there is nothing to push to until
+     one is added; the `pre-push` hook then refuses.
+   - Negative control: `grep -a -c -F <marker> ~/…/nixos-disko/main.qcow2` on the dev VM's own
+     (plain) image is at least 1 (a 64-character marker gave 0 there, see step 3).
    - `neo vm stop devcopy`, then `strings ~/.local/state/neo/vm/devcopy/disk.qcow2 | grep -c
      <marker>` is 0. Also grep for `BEGIN OPENSSH PRIVATE KEY`: 0.
    - `ls $XDG_RUNTIME_DIR/neo-vm/devcopy/` has no `disk.key` while the VM runs.
