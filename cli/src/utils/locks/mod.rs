@@ -63,6 +63,7 @@ pub enum Scope {
     System,
     Service(String),
     Unit(String),
+    Vm(String),
 }
 
 const UNIT_SUFFIXES: &[&str] = &[
@@ -86,12 +87,17 @@ impl Scope {
         Scope::Unit(full_unit_name(name))
     }
 
+    pub fn vm(name: &str) -> Scope {
+        Scope::Vm(name.to_string())
+    }
+
     /// Stable: holder files, `NEO_LOCKS_HELD` and the web UI use it.
     pub fn key(&self) -> String {
         match self {
             Scope::System => "system".to_string(),
             Scope::Service(n) => format!("service/{n}"),
             Scope::Unit(u) => format!("unit/{u}"),
+            Scope::Vm(n) => format!("vm/{n}"),
         }
     }
 
@@ -106,6 +112,7 @@ impl Scope {
         match kind {
             "service" => Some(Scope::Service(name.to_string())),
             "unit" => Some(Scope::Unit(name.to_string())),
+            "vm" => Some(Scope::Vm(name.to_string())),
             _ => None,
         }
     }
@@ -117,6 +124,7 @@ impl Scope {
             Scope::System => return "system.lock".to_string(),
             Scope::Service(n) => ("service", n),
             Scope::Unit(u) => ("unit", u),
+            Scope::Vm(n) => ("vm", n),
         };
         let mut s = format!("{kind}_");
         for b in name.bytes() {
@@ -135,6 +143,7 @@ impl Scope {
             Scope::System => "the system".to_string(),
             Scope::Service(n) => format!("service {n}"),
             Scope::Unit(u) => format!("unit {u}"),
+            Scope::Vm(n) => format!("VM {n}"),
         }
     }
 }
@@ -180,6 +189,10 @@ impl LockSpec {
 
     pub fn unit(unit: &str) -> Self {
         Self::new().with(Scope::unit(unit), LockMode::Exclusive)
+    }
+
+    pub fn vm(name: &str) -> Self {
+        Self::new().with(Scope::vm(name), LockMode::Exclusive)
     }
 
     pub fn scopes(&self) -> &[(Scope, LockMode)] {
@@ -366,6 +379,11 @@ impl LockManager {
                 let run = PathBuf::from(RUN_DIR);
                 if run.join("locks").is_dir() || fs::create_dir_all(run.join("locks")).is_ok() {
                     run
+                } else if let Some(user_run) = std::env::var_os("XDG_RUNTIME_DIR")
+                    .map(PathBuf::from)
+                    .filter(|d| d.is_absolute() && d.is_dir())
+                {
+                    user_run.join("neo")
                 } else {
                     // SAFETY: getuid has no preconditions.
                     let uid = unsafe { libc::getuid() };
@@ -784,6 +802,15 @@ mod tests {
             "unit_docker-foo.service.lock"
         );
         assert_eq!(Scope::service("../x").file_name(), "service_..%2Fx.lock");
+        assert_eq!(Scope::vm("devcopy").key(), "vm/devcopy");
+        assert_eq!(
+            Scope::parse("vm/brugg/wohlen"),
+            Some(Scope::vm("brugg/wohlen"))
+        );
+        assert_eq!(
+            Scope::vm("brugg/wohlen").file_name(),
+            "vm_brugg%2Fwohlen.lock"
+        );
     }
 
     #[test]
