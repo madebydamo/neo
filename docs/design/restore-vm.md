@@ -104,8 +104,9 @@ neo vm start (key again) ─ ssh ──────▶   qemu, OVMF, boots disk 
 ```
 
 The host side is the same `neo` binary, run as a hidden subcommand `neo vm-host …` over SSH.
-For `--on local` the client calls the same code in process. The client copies its own neo and
-the VM runtime (§8) to the host with `nix copy` first.
+For `--on local` the client runs the same `neo vm-host …` as a child process, without SSH, so
+both cases share one protocol on stdin and stdout. The client copies its own neo and the VM
+runtime (§8) to the host with `nix copy` first.
 
 ## 5. The flow, step by step
 
@@ -117,7 +118,7 @@ the VM runtime (§8) to the host with `nix copy` first.
 | 4 | client → host | host | `nix copy` neo and `neo-vm-runtime` to the host. `neo vm-host preflight`: `/dev/kvm` read/write, user lingering, free RAM, CPUs, free disk, a free SSH port, no VM with that name. |
 | 5 | client | laptop | Print the plan (sizes, ports, source, the VM profile changes from §9). Ask once, unless `--yes`. |
 | 6 | client | laptop | Make the disk key: 32 random bytes, base64. Write `~/.config/neo/vm/<host>/<name>.key.age` (§7) before anything else, so a crash cannot lose it. Copy the same ciphertext into the VM state directory on the host (§7). |
-| 7 | client → host | host | `neo vm-host create <name> --hold` with the key on stdin. It takes the host lock `vm/<name>`, writes the key to `$XDG_RUNTIME_DIR/neo-vm/<name>/disk.key` (0600), runs `qemu-img create` (LUKS), copies the OVMF vars template, writes `vm.json` (phase `installing`) and starts the unit in installer mode (§6). It prints `READY <sshport>` and holds the lock until its stdin closes. |
+| 7 | client → host | host | `neo vm-host create --spec <json> --runtime <path>` with the key and the age file (base64) as the first two lines of stdin. It takes the host lock `vm/<name>`, writes the age file next to the image, the key to `$XDG_RUNTIME_DIR/neo-vm/<name>/disk.key` (0600), runs `qemu-img create` (LUKS), copies the OVMF vars template, writes `vm.json` (phase `installing`) and starts the unit in installer mode (§6). It prints `READY <sshport>` and holds the lock until its stdin closes. |
 | 8 | host | host | After QMP reports `running`, the host removes `disk.key`. The key now lives in QEMU's memory only. |
 | 9 | client | laptop | `ssh -N -L <local>:127.0.0.1:<sshport> <host>` (not for `local`). Poll `root@127.0.0.1:<local>` with the admin key until `INSTALLER_TEST` passes (10 min timeout). |
 | 10 | client | laptop | With `--backup-dir`: mount the 9p share in the installer (§10). |
@@ -125,7 +126,7 @@ the VM runtime (§8) to the host with `nix copy` first.
 | 12 | client | laptop | Call `restore::remote::run` with: `host = root@127.0.0.1:<local>`, `repo` = the staged checkout, `origin` = the real origin, `disk = /dev/disk/by-id/virtio-neo-main`, every additional disk `MOUNT=none`, `--disko` when the config has none (§9), `--yes` (step 5 asked), `--reboot`, and the hidden `--vm-copy <name>`. `ensure_installer` sees an installer and skips kexec. |
 | 13 | guest | guest | Unchanged local mode: hardware config (`nixos-generate-config --no-filesystems` detects QEMU and writes the qemu-guest profile), Disko on the virtio disk, data from the backup, repo, host key from the escrow, `nixos-install`, shred keys, umount, `zpool export`, reboot. |
 | 14 | host | host | QEMU runs with `-no-reboot`, so the guest reboot ends the process. The unit ends with success. |
-| 15 | client → host | host | `neo vm-host start <name>` in disk mode, key on stdin (same as `neo vm start`). Phase becomes `installed`. The hold from step 7 ends. |
+| 15 | client → host | host | The client writes `finish` and the key on the stdin of the hold from step 7. Inside the hold (a separate `vm-host start` would conflict with its lock), the host waits for QEMU to exit, sets the phase `installed` and starts disk mode the way `neo vm start` does. It prints `STARTED`; the hold ends when the client closes stdin. A failure cleanup writes `abort` (or `abort keep`) on the same stdin. |
 | 16 | client | laptop | Wait for `homeserver@` over the tunnel, then for `https://neo.<domain>/` (200/302/401, pinned with `--resolve` like bootstrap). Print the VM name, host, SSH command and URL. |
 
 **Failure.** Any error after step 7 stops the unit, removes the host key file and the state
@@ -160,14 +161,16 @@ kernel through OVMF, so both modes use the same firmware and the same EFI vars f
 
 ## 7. The encrypted disk and its key
 
-**Image.** `qemu-img create -f qcow2 --object secret,id=k0,file=<key>,format=base64
--o encrypt.format=luks,encrypt.key-secret=k0 disk.qcow2 <size>`. The guest sees a plain virtio
+**Image.** `qemu-img create -f qcow2 --object secret,id=k0,file=<key>,format=raw
+-o encrypt.format=luks,encrypt.key-secret=k0 disk.qcow2 <size>`. The LUKS passphrase is the
+key's base64 text itself (44 characters, 256 bits): QEMU refuses a passphrase that is not
+UTF-8, so `format=base64` (which decodes it to raw bytes) does not work. The guest sees a plain virtio
 disk with `serial=neo-main`, so it is `/dev/disk/by-id/virtio-neo-main` (stable, unlike
 `/dev/vda` when a second disk comes later). qcow2 metadata stays plain: it shows which clusters
 are used, not their content.
 
 **On the QEMU command line** there is only the key file's path:
-`-object secret,id=k0,file=$XDG_RUNTIME_DIR/neo-vm/<name>/disk.key,format=base64` and
+`-object secret,id=k0,file=$XDG_RUNTIME_DIR/neo-vm/<name>/disk.key,format=raw` and
 `-blockdev driver=qcow2,…,encrypt.key-secret=k0`. The key reaches the host on the stdin of the SSH
 command (`umask 077`), never in argv or the environment. The file is removed when QMP reports
 `running` (§5 step 8). Each start sends it again.
@@ -195,7 +198,10 @@ breaks on key rotation, and anything with access to the agent can make it again.
 `qemu-img`), `OVMF.fd`, `socat` and the installer image. It is not in the `neo` wrapper's closure,
 so servers do not carry QEMU. The client builds it from the same Neo flake revision as itself
 and copies it with `nix copy --to ssh-ng://<host>` (`homeserver` is a Nix trusted user on Neo
-hosts). On `local` it is only built.
+hosts). On `local` it is only built. The client wrapper (`packages.neo`, not the servers'
+`neo`) names it by `NEO_VM_RUNTIME_OUT` and `NEO_VM_RUNTIME_DRV` (store paths without their
+context, so the closure stays small); `NEO_VM_RUNTIME` overrides both. The host keeps it with a
+GC root (`<state>/runtime`), and `vm.json` records its path, so later starts use the same QEMU.
 
 **Unit.** Every host runs the VM as a transient **user** unit of the login user:
 `systemd-run --user --unit=neo-vm-<name> --collect -p KillMode=mixed …/qemu-system-x86_64 …`.
@@ -213,12 +219,18 @@ hosts). On `local` it is only built.
 
 | Path | Content |
 |------|---------|
-| `${XDG_STATE_HOME:-~/.local/state}/neo/vm/<name>/disk.qcow2` | the encrypted image |
+| `<state>/<name>/disk.qcow2` | the encrypted image |
 | `…/efi-vars.fd` | copy of the OVMF vars template |
-| `…/vm.json` | name, machine, phase (`installing`, `installed`), memory, cores, disk size, SSH port, forwards, runtime store path, original login (for the alive check), creation time. No secrets. |
+| `…/<name>.key.age` | the host copy of the key file (§7) |
+| `…/runtime` | GC root of the runtime |
+| `…/vm.json` | name, machine, phase (`installing`, `installed`), memory, cores, disk size, SSH port, forwards, runtime store path, original login and the machine's public host key (for the alive check and `neo vm ssh`), creation time. No secrets. |
 | `$XDG_RUNTIME_DIR/neo-vm/<name>/qmp.sock` | QMP monitor |
-| `$XDG_RUNTIME_DIR/neo-vm/<name>/console.sock` | serial console |
+| `$XDG_RUNTIME_DIR/neo-vm/<name>/console.sock` | serial console (`console.log` next to it keeps its output) |
+| `$XDG_RUNTIME_DIR/neo-vm/<name>/qemu.log` | QEMU's own messages (the unit's stdout and stderr) |
 | `$XDG_RUNTIME_DIR/neo-vm/<name>/disk.key` | the key, only while QEMU starts |
+
+`<state>` is `core.vmHost.stateDir` on a Neo host (the module writes it to
+`/etc/neo/vm-host.json`), else `${XDG_STATE_HOME:-~/.local/state}/neo/vm`.
 
 The state directory is outside `volumes.root`, so the host's own backup does not copy a VM image.
 Images on a Neo host share the root filesystem with `/nix`; see Open questions.
@@ -229,12 +241,14 @@ Images on a Neo host share the root filesystem with `/nix`; see Open questions.
 |---------|------|
 | `neo vm list [--on HOST]` | Every VM on HOST, or on all `vmHost` machines and `local`: name, phase, unit state, SSH port, uptime. |
 | `neo vm start NAME [--on HOST] [--force]` | Alive check again, then decrypt the client key file and start in disk mode. |
-| `neo vm stop NAME` | QMP `system_powerdown`, wait up to 180 s, then QMP `quit`. |
+| `neo vm stop NAME [--now]` | QMP `system_powerdown`, wait up to 180 s, then QMP `quit`. `--now` quits at once. |
 | `neo vm rm NAME [--yes]` | Stop, remove the runtime directory, delete the image and the state directory, delete the client key file. |
 | `neo vm console NAME` | `ssh -t HOST socat -,raw,echo=0 UNIX-CONNECT:…/console.sock`. |
 | `neo vm ssh NAME [-- CMD]` | `ssh -J HOST -p <port> homeserver@127.0.0.1`, host key checked against the escrowed one. |
 
-`HOST` may be left out when only one host has a VM of that name.
+`HOST` may be left out when only one host has a VM of that name. Until the cluster config
+lands, the client knows a host from its key files: `neo vm list` without `--on` asks `local`
+and every host with a folder in `~/.config/neo/vm/`.
 
 ## 9. Hardware differences and the VM profile
 
@@ -310,12 +324,13 @@ reads the folder, on a remote host it reads it over its own SSH login as `host:P
 
 `LockSpec` gets a scope `Scope::Vm(<name>)` (key `vm/<name>`). The lock root is `/run/neo/locks`
 on a Neo host and `$XDG_RUNTIME_DIR/neo/locks` elsewhere (new: the root comes from
-`utils::locks`, not a constant, when `/run/neo/locks` is not writable).
+`utils::locks`, not a constant, when `/run/neo/locks` is not writable; without
+`XDG_RUNTIME_DIR` it stays the old per-user temp folder).
 
 | Operation | Where | Scopes |
 |-----------|-------|--------|
 | `neo restore --vm` | client | `vm/<host>/<name>` exclusive, the whole run |
-| `vm-host create --hold` | host | `vm/<name>` exclusive until the client closes stdin (end of the restore or a lost client) |
+| `vm-host create` (the hold) | host | `vm/<name>` exclusive until the client closes stdin (end of the restore or a lost client); the disk-mode start of step 15 runs inside it |
 | `vm-host start`, `stop`, `rm` | host | `vm/<name>` exclusive |
 | `list`, `console`, `ssh` | host | none (read only) |
 
@@ -437,18 +452,25 @@ until it lands, `--on` and `--original` take logins and `--vm` needs a repo or b
 
 | Item | Shape |
 |------|-------|
-| `VmHost::open(spec: &str) -> Result<VmHost>` | `local`, a login or an alias |
-| `VmHost::preflight(&self, &VmSpec) -> Result<HostFacts>` | free RAM, CPUs, disk, swap kind, port |
-| `VmHost::create(&self, &VmSpec, &DiskKey) -> Result<Install>` | starts installer mode, holds the host lock |
-| `Install::login(&self) -> Login` | `root@127.0.0.1:<local tunnel port>`, ephemeral |
+| `vm::open(spec: &str) -> Result<Box<dyn VmHost>>` | `local`, a login or an alias (one resolver, `vm::remote::resolve`, for the cluster lookup to replace) |
+| `VmHost::label(&self) -> &str` | `local` or the login, for messages and the client key path |
+| `VmHost::preflight(&self, &VmSpec) -> Result<HostFacts>` | `Err` lists every refusal (x86_64, Nix, `/dev/kvm`, lingering on a remote host, RAM, cores, name taken, `--backup-dir`, ports); warnings are printed |
+| `VmHost::create(&self, &VmSpec, &DiskKey) -> Result<Box<dyn Install>>` | §5 steps 4 (`nix copy`), 6 (the client key file: kept when it exists, else written for `key_recipients`; the same ciphertext goes next to the image), 7–9: starts installer mode, holds the host lock, opens the tunnel; with `admin_key` it also waits for `INSTALLER_TEST` |
+| `Install::login(&self) -> Login` | `root@127.0.0.1:<local tunnel port>`, ephemeral; after `finish` the restored system answers there |
 | `Install::share_tag(&self) -> Option<&str>` | `neobackup` with `--backup-dir` |
-| `Install::finish(self) -> Result<()>` | waits for QEMU to exit, starts disk mode, ends the hold |
-| `Install::abort(self, keep: bool)` | the failure cleanup of §5 |
-| `VmSpec` | name, machine, memory, cores, disk size, SSH port, forwards, backup dir, admin public key, original login |
-| `DiskKey` | `new()`, `save(path, recipients)`, `load(path, identity)`; no `Debug` of the value |
+| `Install::finish(&mut self) -> Result<()>` | waits for QEMU to exit, starts disk mode inside the hold. The tunnel and the hold stay until the `Install` is dropped (step 16 uses the tunnel) |
+| `Install::abort(self: Box<Self>, keep: bool)` | the failure cleanup of §5, the client key file included (kept with `keep`) |
+| `VmSpec` | name, machine, memory (bytes), cores, disk size (bytes), SSH port, forwards (`PortForward`), backup dir, admin public key, original login, recorded host key (`host_key`, for `neo vm ssh` and the alive check of `neo vm start`); client only, not sent to the host: `admin_key` (private key path) and `key_recipients` |
+| `HostFacts` | `mem_available`, `cpus`, `disk_free`, `plain_swap` (swap that is neither zram nor dm-crypt), `ssh_port` |
+| `DiskKey` | `new()`, `save(path, recipients)`, `load(path, identities)`, `decrypt(bytes, identities)`; `Debug` prints `DiskKey(…)` |
+| `vm::client_key_path(host, name)`, `vm::client_lock(host, name)` | `~/.config/neo/vm/<host>/<name>.key.age` (the host label percent-encoded, so `neo vm` can list the hosts again); the client lock `vm/<host>/<name>` |
+| helpers | `vm::parse_size("8G")`, `vm::key::recipients(admin_pub, &doc)`, `vm::key::admin_public_key(path)`, `LockSpec::vm(name)` |
 
-C2 can start with a fake `VmHost` for its tests; C1 can test with `neo vm-host` alone and an
-image restored by hand.
+C2 tests with a fake `VmHost`. C1 tests with an ignored live test
+(`cargo test live_local_vm -- --ignored`, needs `/dev/kvm`, `age`, `NEO_VM_RUNTIME` and
+`NEO_VM_HOST_NEO`): installer, a marker written to the disk, `finish`, stop, `qemu-img info`
+shows LUKS, the marker is not in the image file, start again from the host copy of the key file,
+remove. `NEO_VM_TEST_HOST=user@host:port` runs it over SSH.
 
 ## 16. Decisions on the open questions (2026-12-14)
 

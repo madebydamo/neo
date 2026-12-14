@@ -188,6 +188,21 @@ Flags (each answers one question): `--host root@IP[:PORT]`, `--key` (its `.pub` 
 | `neo generate-hardware` | Writes `configPath/hardware-configuration.nix` (`nixos-generate-config`, `--no-filesystems` when Disko is on) |
 | `neo nuke` | Deletes everything in `configPath` except dotfiles (`.git`, …) and the `.neo-template` record. **Destructive.** Never on a server |
 
+### `neo vm list|start|stop|rm|console|ssh`
+
+Restore VMs: copies of a machine that `neo restore --vm NAME --on HOST` started from its backup as a QEMU/KVM VM (design: `docs/design/restore-vm.md`). Runs on your computer; each command calls the hidden `neo vm-host …` on the host over SSH (`--on local`: this computer, no SSH). `--on`: `local`, `user@host[:port]` or an ssh_config alias; leave it out when one host has a VM of that name.
+
+| Command | Does |
+|---------|------|
+| `neo vm list [--on HOST] [--json]` | VMs on HOST (default: this computer and every host with a key file in `~/.config/neo/vm/`): name, phase `installing`/`installed`, state, SSH port, uptime |
+| `neo vm start NAME [--force] [--key KEY]` | Refuses when the original answers over SSH with its own host key (unless `--force`), decrypts the disk key with your admin key, starts the VM from its disk |
+| `neo vm stop NAME [--now]` | ACPI power button, up to 180 s, then off. `--now`: off at once |
+| `neo vm rm NAME [--yes]` | Stops it, deletes the encrypted disk, the state and both key files. Asks unless `--yes` |
+| `neo vm console NAME` | Serial console (`socat`); Ctrl-] leaves it |
+| `neo vm ssh NAME [--user U] [-- CMD…]` | `ssh -J HOST -p <port> homeserver@127.0.0.1`, host key checked against the escrowed one |
+
+Facts for debugging on the host: unit `neo-vm-<name>` (`systemctl --user status neo-vm-<name>`), state `/var/lib/neo-vm/<name>/` on a Neo host (`core.vmHost`), else `~/.local/state/neo/vm/<name>/` (`disk.qcow2`, `efi-vars.fd`, `vm.json`, `<name>.key.age`), runtime `$XDG_RUNTIME_DIR/neo-vm/<name>/` (`qmp.sock`, `console.sock`, `console.log`, `qemu.log`). The disk key is never on the host's disk; after a host reboot the VM stays down until `neo vm start`. A VM in phase `installing` is a restore that did not finish: `neo vm rm` it and restore again.
+
 ## Security scan
 
 Only when `services.security` is on. `scan` and `triage` run as root (the timer and the web page run `neo-security-scan.service`).

@@ -95,8 +95,29 @@ SSH to a finished host as **`homeserver@…`** for `neo`. **`admin@…`** uses t
 | `neo security accept <id>` / `reset <id>` | Mark a finding as not relevant here (`--reason`), kept across scans and later versions of the package; or undo that / have the AI review it again at the next check. Same as the buttons on the report page (`decisions.json`) |
 | `neo completions bash\|zsh\|fish\|elvish\|powershell` | Print the tab completion script for that shell (see [Tab completion](#tab-completion)) |
 | `neo backup rotate-key` | Encrypted backup, on the server: every encrypted destination gets a new key and a new full backup, then the old one is deleted (runs as `backup-rotate-key.service`) |
+| `neo vm list\|start\|stop\|rm\|console\|ssh` | Restore VMs: copies of a machine that `neo restore --vm` started from its backup on a VM host. See [VMs](#vms) |
 
 **Do not** `activate` a remote machine's config from your laptop. Use [nixos-anywhere](INSTALL.md#path-b--install-from-your-laptop-nixos-anywhere) for the first install, then activate **on** the server (or use Activate in the web UI there).
+
+## VMs
+
+`neo restore --vm NAME --on HOST` starts a machine from its backup as a QEMU/KVM VM on a VM host ([design/restore-vm.md](design/restore-vm.md)). `neo vm` runs those VMs afterwards. `HOST` is `local` (this computer, no SSH), `user@host[:port]` or an ssh_config alias. Leave out `--on` when only one host has a VM of that name.
+
+| Command | Does |
+|---------|------|
+| `neo vm list [--on HOST] [--json]` | Every VM on HOST, else on this computer and every host you made a VM on: host, name, phase (`installing`, `installed`), state, SSH port, uptime |
+| `neo vm start NAME [--on HOST] [--force] [--key KEY]` | Checks that the original machine does not answer over SSH with its own host key (`--force` skips it), opens the disk key with your admin key (`--key`, default `~/.ssh/id_ed25519`) and starts the VM from its encrypted disk |
+| `neo vm stop NAME [--on HOST] [--now]` | Presses the VM's power button and waits up to 180 s, then turns it off. `--now` turns it off at once |
+| `neo vm rm NAME [--on HOST] [--yes]` | Stops the VM and deletes its encrypted disk, its state and both copies of its key file. Asks first unless `--yes` |
+| `neo vm console NAME [--on HOST]` | The serial console. Ctrl-] leaves it |
+| `neo vm ssh NAME [--on HOST] [--user U] [-- CMD…]` | SSH into the VM as `homeserver` (or `U`), through the host (`ssh -J`). The host key must be the machine's escrowed one |
+
+What to know:
+
+- **The host.** A Linux machine with `/dev/kvm`, x86_64, with Nix. QEMU, OVMF and the installer image come from the package `neo-vm-runtime`, which the client copies with `nix copy`; nothing is installed by hand. The VM is a `systemd-run --user` unit `neo-vm-<name>` of the login user, so the user needs lingering (`loginctl enable-linger`) on a remote host. On a Neo host, **Run restore VMs** (`core.vmHost.enabled`) sets that up for `homeserver`; the disks go to **VM folder** (`core.vmHost.stateDir`, default `/var/lib/neo-vm`). Elsewhere they go to `~/.local/state/neo/vm/<name>/`.
+- **The disk is encrypted** (qcow2 with QEMU's LUKS). Its key is in an age file, encrypted to your admin key and every ssh-ed25519 key in `core.ssh.authorizedKeys` (the same keys that open the backup). One copy is next to the disk on the host, one is in `~/.config/neo/vm/<host>/<name>.key.age` on the computer that made the VM. `neo vm start` decrypts it on your computer and sends it to QEMU on the host over SSH. It never touches the host's disk, so after a host reboot the VM stays down until someone runs `neo vm start`.
+- **Ports.** Only loopback forwards on the host: SSH on the first free port in 22220–22299 (`--ssh-port`), more with `--forward HOST:GUEST`. The monitor is a QMP socket under `$XDG_RUNTIME_DIR/neo-vm/<name>/`.
+- **Locks.** `start`, `stop` and `rm` take the lock `vm/<name>` on the host; a restore holds it until it is done. `list`, `console` and `ssh` take none.
 
 ## Template files and your own modules
 
