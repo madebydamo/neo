@@ -158,6 +158,7 @@ fn read_only(plan: Plan, format: &str) -> Result<Plan, String> {
             rest.contains(&"--sender") && !rest.iter().any(|a| a.starts_with("--delete"))
         }
         ("files", ["test", "-d", _]) => true,
+        ("files" | "encrypted", ["du", "-sb", _]) => true,
         ("zfs", ["zfs", "list" | "send" | "get", ..]) => true,
         _ => false,
     };
@@ -211,6 +212,7 @@ fn full_plan(
             Ok(Plan::Run(args))
         }
         ("files", ["test", "-d", p]) if inside_home(p) => Ok(Plan::Run(args)),
+        ("files" | "encrypted", ["du", "-sb", p]) if inside_home(p) => Ok(Plan::Run(args)),
         ("encrypted", ["rm", "-rf", p])
             if inside_home(p)
                 && p.rsplit('/')
@@ -327,6 +329,12 @@ mod tests {
         assert!(!allowed(SFTP, "zfs"));
         assert!(!allowed("sh", "files"));
         assert!(!allowed("cat /etc/shadow", "encrypted"));
+        assert!(allowed("du -sb dev/neo", "files"));
+        assert!(allowed("du -sb .", "encrypted"));
+        assert!(!allowed("du -sb /etc", "files"));
+        assert!(!allowed("du -sb ../other", "encrypted"));
+        assert!(!allowed("du -sb dev", "zfs"));
+        assert!(!allowed("du -s --files0-from=x dev", "files"));
     }
 
     #[test]
@@ -382,6 +390,8 @@ mod tests {
                 "files",
             ),
             ("test -d dev/neo".to_string(), "files"),
+            ("du -sb dev/neo".to_string(), "files"),
+            ("du -sb dev".to_string(), "encrypted"),
             (
                 format!("zfs list -H -t snapshot -o name -S createtxg -d 1 {d}"),
                 "zfs",

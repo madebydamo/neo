@@ -397,8 +397,8 @@ Clients from before this list show the plain `publicKeys` until their next run.
 
 | Format | Allowed | Notes |
 |--------|---------|-------|
-| `files` | `rsync --server`, sftp, `chmod u+w`, `test -d` | the gate adds `--fake-super`: owners, modes and devices are stored in `user.rsync.%stat` xattrs (the account isn't root), and a restore through rsync brings them back. The folder itself shows the account as owner, and symlinks as small files |
-| `encrypted` | sftp, `rm -rf …/restic-*` | |
+| `files` | `rsync --server`, sftp, `chmod u+w`, `test -d`, `du -sb` (the size for a restore's plan) | the gate adds `--fake-super`: owners, modes and devices are stored in `user.rsync.%stat` xattrs (the account isn't root), and a restore through rsync brings them back. The folder itself shows the account as owner, and symlinks as small files |
+| `encrypted` | sftp, `rm -rf …/restic-*`, `du -sb` | |
 | `zfs` | `zfs list/recv/create/destroy/send/get` in fixed forms | `zfs allow` on `<dataset>/<client>`; `recv` only below it with fixed `-o`, always `-u`; `destroy` only `@neo-backup-*` snapshots |
 
 A ZFS client's `dataset` setting is `<store dataset>/<client>/neo`, the path the gate checks.

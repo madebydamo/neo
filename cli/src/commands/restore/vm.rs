@@ -270,7 +270,52 @@ fn device_containers(repo: &Path, config: &str) -> Result<Vec<String>> {
     serde_json::from_str(&out).context("parse the container list")
 }
 
-fn data_size(host: &str, dir: Option<&str>, stores: &Stores, hostname: &str) -> Option<u64> {
+struct Sized<'a> {
+    stores: &'a Stores,
+    hostname: &'a str,
+    sources: Vec<Source>,
+    access: Access,
+}
+
+fn backup_sources(base: &RestoreArgs, doc: &DocumentMut) -> Vec<Source> {
+    let sources = match &base.from_backup {
+        Some(spec) => Source::from_location(spec).ok().into_iter().collect(),
+        None => Source::from_settings(doc).unwrap_or_default(),
+    };
+    sources
+        .into_iter()
+        .filter_map(|mut s| match &mut s.location {
+            Location::Ssh { options, .. } => {
+                options.extend(["-o".into(), "ConnectTimeout=10".into()]);
+                Some(s)
+            }
+            Location::Disk => None,
+        })
+        .collect()
+}
+
+fn backup_access(
+    repo: &Path,
+    doc: &DocumentMut,
+    base: &RestoreArgs,
+    key: &Path,
+    work: &Path,
+) -> Access {
+    let mut identities: Vec<PathBuf> = base.backup_key.iter().cloned().collect();
+    let identity = work.join("identity");
+    if super::restore_identity(repo, &identity, doc, Some(key)).unwrap_or(false) {
+        identities.push(identity.join("etc/ssh/ssh_host_ed25519_key"));
+    }
+    identities.push(key.to_path_buf());
+    Access {
+        identities,
+        known_hosts: work.join("size_known_hosts"),
+        work: work.join("size"),
+        own_ssh_config: false,
+    }
+}
+
+fn data_size(host: &str, dir: Option<&str>, sized: &Sized) -> Option<u64> {
     let out = match dir {
         Some(d) if host == LOCAL => {
             stdout_checked(Command::new("du").args(["-sb", d]), "du").ok()?
@@ -278,7 +323,14 @@ fn data_size(host: &str, dir: Option<&str>, stores: &Stores, hostname: &str) -> 
         Some(d) => Login::new(host, None, false)
             .output(&format!("du -sb {}", shell_quote(d)))
             .ok()?,
-        None => return stores.size_of(hostname),
+        None => {
+            return sized.stores.size_of(sized.hostname).or_else(|| {
+                sized.sources.iter().find_map(|s| {
+                    println!("Asking {} for the size of the backup …", s.describe());
+                    backup::size(&sized.access, s).ok().flatten()
+                })
+            })
+        }
     };
     out.split_whitespace().next()?.parse().ok()
 }
@@ -537,13 +589,17 @@ pub(super) fn run(args: &RestoreArgs) -> Result<()> {
     }
     let data = match base.data {
         DataSource::None => Some(0),
-        DataSource::Backup => data_size(
-            &host,
-            folder.as_ref().map(|f| f.dir.as_str()),
-            prepared.stores(),
-            &hostname,
-        ),
+        DataSource::Backup => {
+            let sized = Sized {
+                stores: prepared.stores(),
+                hostname: &hostname,
+                sources: backup_sources(&base, &doc),
+                access: backup_access(&repo, &doc, &base, prepared.key(), work.path()),
+            };
+            data_size(&host, folder.as_ref().map(|f| f.dir.as_str()), &sized)
+        }
     };
+    let _ = fs::remove_dir_all(work.join("identity"));
     let spec = VmSpec {
         name: name.clone(),
         machine: hostname.clone(),
@@ -714,6 +770,26 @@ mod tests {
             .to_string();
         assert!(e.contains("encrypted"), "{e}");
         assert!(check_backup_dir(&Format::Files, &[]).is_err());
+    }
+
+    #[test]
+    fn the_size_comes_from_the_ssh_destinations() {
+        let doc: DocumentMut = "[services.backup]\nenabled = true\n\n[services.backup.destinations.a]\nhost = \"10.0.0.2\"\nextraOptions = [\"-p\", \"2300\"]\n\n[services.backup.destinations.b]\ntarget = \"disk\"\nremotePath = \"/mnt/b\"\n"
+            .parse()
+            .unwrap();
+        let sources = backup_sources(&all_args(), &doc);
+        assert_eq!(sources.len(), 1);
+        let Location::Ssh { dest, options } = &sources[0].location else {
+            panic!();
+        };
+        assert_eq!(dest, "root@10.0.0.2");
+        assert_eq!(options[..2], ["-p", "2300"]);
+        assert!(options.contains(&"ConnectTimeout=10".to_string()));
+        let mut given = all_args();
+        given.from_backup = Some("me@backup:it".into());
+        let s = backup_sources(&given, &doc);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].remote_path, "it");
     }
 
     #[test]

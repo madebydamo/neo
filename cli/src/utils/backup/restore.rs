@@ -227,6 +227,60 @@ pub fn check(access: &Access, source: &Source, data_from: Option<&Path>) -> Resu
     }
 }
 
+pub fn size(access: &Access, source: &Source) -> Result<Option<u64>> {
+    if source.location == Location::Disk {
+        return Ok(None);
+    }
+    let du = |dir: &str| -> Result<Option<u64>> {
+        let out = access.output(source, &["du", "-sb", dir])?;
+        Ok(out.split_whitespace().next().and_then(|n| n.parse().ok()))
+    };
+    match source.format {
+        Format::Files => du(&join_remote(&source.remote_path, &source.folder)),
+        Format::Encrypted => du(match source.remote_path.trim_end_matches('/') {
+            "" if source.remote_path.starts_with('/') => "/",
+            "" => ".",
+            p => p,
+        }),
+        Format::Zfs => {
+            let Some(snap) = newest_snapshot(access, source)? else {
+                return Ok(None);
+            };
+            let out = access.output(
+                source,
+                &[
+                    "zfs",
+                    "get",
+                    "-H",
+                    "-o",
+                    "value",
+                    "referenced",
+                    &format!("{}@{snap}", source.dataset),
+                ],
+            )?;
+            Ok(zfs_size(out.trim()))
+        }
+    }
+}
+
+fn zfs_size(text: &str) -> Option<u64> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(text.len());
+    let (n, unit) = text.split_at(end);
+    let n: f64 = n.parse().ok()?;
+    let shift = match unit {
+        "" | "B" => 0,
+        "K" => 10,
+        "M" => 20,
+        "G" => 30,
+        "T" => 40,
+        "P" => 50,
+        _ => return None,
+    };
+    Some((n * (1u64 << shift) as f64) as u64)
+}
+
 /// Mount a ZFS dataset below the target, whatever its own mountpoint says.
 pub(crate) fn mount_zfs(dataset: &str, path: &Path) -> Result<()> {
     execute_command(
@@ -317,5 +371,19 @@ pub fn restore_into(access: &Access, source: &Source, into: &RestoreInto) -> Res
             }
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zfs_sizes_parse() {
+        assert_eq!(zfs_size("512"), Some(512));
+        assert_eq!(zfs_size("2K"), Some(2048));
+        assert_eq!(zfs_size("1.5G"), Some(3 << 29));
+        assert_eq!(zfs_size("-"), None);
+        assert_eq!(zfs_size("1X"), None);
     }
 }

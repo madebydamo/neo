@@ -335,7 +335,7 @@ backing up.
 | `nix/services/backup-store/default.nix` | `backup-store-report` service + timer (in `systemdUnits`); second `AuthorizedKeysFile`; tmpfiles rule for `/run/neo-backup-store/rescue`; `/etc/neo/backup-store/store.json` for the CLI |
 | `nix/services/backup-store/monitoring.nix` | follow-up (§6): alert "no backup for 36 hours" |
 | `nix/services/backup-store/skills.nix` | restore text with placeholders |
-| `cli/src/bin/neo-store-gate.rs` | `--read-only`: `files` → `rsync --server --sender`, sftp `-R`, `test -d`; `encrypted` → sftp `-R`; `zfs` → `list`, `send`, `get`. Tests per format |
+| `cli/src/bin/neo-store-gate.rs` | `--read-only`: `files` → `rsync --server --sender`, sftp `-R`, `test -d`, `du -sb`; `encrypted` → sftp `-R`, `du -sb`; `zfs` → `list`, `send`, `get`. Tests per format |
 | `nix/services/backup/backup.sh` | upload `neo-backup.last` after a successful run to a store |
 | `cli/src/commands/backup_store/` | new: `neo backup-store report` (used by the unit) and `rescue` |
 | `cli/src/commands/web/backup_store.rs` | `PortalSite` fairing for `X-Neo-Site`, portal routes (start page, client page, rescue start), key handoff through `/run/neo-web` (neo-web `RuntimeDirectory`); `OperationKind::Rescue` |

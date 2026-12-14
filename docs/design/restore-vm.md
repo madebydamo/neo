@@ -81,7 +81,16 @@ Without a cluster config the same command works with explicit flags:
 default is the larger of 128 GiB and twice the data size of the backup, rounded up to 64 GiB. The
 data size comes from the cheap source where one exists: `du -sb` over SSH for `files`,
 `restic stats latest --mode restore-size` for `encrypted`, the store listing for a store. When no
-size is known the default is 256 GiB and the plan says so. The preflight refuses when the host's
+size is known the default is 256 GiB and the plan says so.
+
+As built: `--backup-dir` is measured with `du -sb` on the VM host. Else the store listing of
+`--from-store` answers; else the client asks each SSH destination of the settings (or
+`--from-backup`) in restore order, with the escrowed host key, the backup key and the admin key,
+10 s connect timeout: `du -sb` of the `files` folder or of the `encrypted` folder (the restic
+repository, so compressed and deduplicated), or the `referenced` size of the newest `zfs`
+snapshot. A store destination goes through `neo-store-gate`, which allows `du -sb <folder in the
+home>` for `files` and `encrypted` accounts, read-only keys included. `disk` destinations are on
+the original and are not asked. The preflight refuses when the host's
 free space in the state directory is less than 1.2 × data size + 30 GiB (Nix store, Docker
 images), unless `--force`.
 
