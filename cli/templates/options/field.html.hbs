@@ -29,9 +29,11 @@
         {{> options/widgets/plugin_list}}
       {{else}}{{#if (eq ui.widget "primaryItemList")}}
         {{> options/widgets/primary_item_list}}
+      {{else}}{{#if (eq ui.widget "hostDevices")}}
+        {{> options/widgets/host_devices}}
       {{else}}
         {{> options/list_of}}
-      {{/if}}{{/if}}
+      {{/if}}{{/if}}{{/if}}
     </div>
   {{/fieldRow}}
 {{else}}{{#if (eq type.kind "attrsOf")}}

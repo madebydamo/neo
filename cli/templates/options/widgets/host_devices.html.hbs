@@ -1,0 +1,32 @@
+<div class="mt-2 space-y-2">
+  <div class="flex items-center justify-between gap-2">
+    <p class="text-xs"
+       :class="hdState('{{name}}').error ? 'text-error' : 'text-base-content/60'"
+       x-text="hdStatus('{{name}}')"></p>
+    <button type="button" class="btn btn-ghost btn-xs shrink-0"
+            :disabled="hdState('{{name}}').loading"
+            @click="hdLoad('{{name}}')">Refresh</button>
+  </div>
+
+  <template x-for="row in hdRows('{{name}}')" :key="row.path">
+    <label class="flex items-start gap-3 rounded-xl border p-2.5 sm:p-3 cursor-pointer"
+           :class="row.selected ? 'border-primary bg-primary/10' : 'border-base-300 bg-base-100/60'">
+      <input type="checkbox" class="checkbox checkbox-sm checkbox-primary mt-0.5 shrink-0"
+             :checked="row.selected"
+             @change="hdToggle('{{name}}', row.path, $event.target.checked)">
+      <span class="min-w-0 flex-1">
+        <span class="block text-sm font-medium" x-text="row.label"></span>
+        <span class="block font-mono text-[11px] text-base-content/60 break-all" x-text="row.path"></span>
+      </span>
+      <span class="badge badge-warning badge-sm shrink-0" x-show="row.missing">Not plugged in</span>
+    </label>
+  </template>
+
+  <div class="flex items-center gap-2">
+    <input type="text" class="input input-bordered input-sm flex-1 min-w-0 font-mono"
+           placeholder="Other device, e.g. /dev/ttyS1"
+           x-model="hostDevicesManual['{{name}}']"
+           @keydown.enter.prevent="hdAddManual('{{name}}')">
+    <button type="button" class="btn btn-outline btn-xs shrink-0" @click="hdAddManual('{{name}}')">Add</button>
+  </div>
+</div>

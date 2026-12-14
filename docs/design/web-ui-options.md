@@ -75,6 +75,7 @@ list/attrs change.
 | Widget | Use |
 |--------|-----|
 | `exclusiveListPair` | attrsOf submodule with exclusive list fields + open mode (e.g. tinyauth `access` allow/block) |
+| `hostDevices` | listOf device paths (`/dev/…`) a container gets with `--device`. Lists the server's devices from `GET /widget/host-devices` (`cli/src/commands/web/host_devices.rs`: `/dev/serial/by-id` links with vendor and model as label, serial ports without one, `/dev/dri/renderD*`) as checkboxes; ticked paths that are not there now stay listed as "Not plugged in"; other paths can be typed. Save refuses entries that are not `/dev/…` paths. Consumer: Home Assistant `devices` |
 | `pluginList` | `core.plugins` instances `{ <id> = { url; prefix; }; }`: cards with add (optional prefix, suggested from the branch when the plugin is already there), in-place edit of address / branch, and remove with uninstall confirm |
 | `primaryItemList` | listOf scalars; the first entry is the primary (badge from `entryLabel`, e.g. Hermes `telegramAllowedUserId` home channel) |
 | `providerAuth` | submodule of provider + API key and/or OAuth login + model (Hermes `llm`). Catalog rows declare `hasApiKey` / `hasOauth` / `oauthFlow` / `needsBaseUrl`; child option descriptions render as ⓘ on each input; `ui.oauth.script` runs status/login/refresh |
@@ -113,6 +114,7 @@ Reference consumers:
 - `nix/services/tinyauth/option.nix`: `access` + `ui.choices = "authApps"`.
 - `nix/services/hermes/option.nix`: `telegramAllowedUserId` + `primaryItemList`.
 - `nix/services/swag/option.nix`: `proxyPass` + `proxyRouteList`.
+- `nix/services/homeassistant/option.nix`: `devices` + `hostDevices`.
 
 ## Shared templates
 

@@ -16,6 +16,7 @@ function loadWidgets() {
   const files = [
     'registry.js',
     'exclusive_list_pair.js',
+    'host_devices.js',
     'plugin_list.js',
     'primary_item_list.js',
     'provider_auth.js',

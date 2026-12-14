@@ -16,6 +16,7 @@ mod diff;
 mod git;
 pub(crate) mod guides;
 mod helper_exec;
+mod host_devices;
 mod icons;
 mod locks;
 mod navigator;

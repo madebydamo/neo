@@ -7,6 +7,7 @@ mod branches;
 mod changes;
 pub(crate) mod guides;
 mod helpers;
+mod host_devices;
 mod icons;
 mod locks;
 mod nix_repair;
@@ -57,6 +58,7 @@ pub fn routes() -> Vec<rocket::Route> {
         agent_tools::mcp_get,
         helpers::run_helper,
         oauth::run_oauth,
+        host_devices::list_host_devices,
         save::save_service,
         save::save_core_section,
         changes::changes_action_bar,
