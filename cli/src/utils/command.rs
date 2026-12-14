@@ -278,7 +278,8 @@ pub fn run_nix(config_path: &str, nix_cmd: &str, args: &[&str]) -> Result<()> {
 pub fn run_write_flake(config_path: &str, nix_cmd: &str) -> Result<()> {
     // write-flake picks the neo input with builtins.pathExists on the checkout, which
     // pure eval cannot see; --impure is a `nix run` flag (rejected before `run`).
-    run_nix(config_path, nix_cmd, &["run", "--impure", ".#write-flake"])
+    run_nix(config_path, nix_cmd, &["run", "--impure", ".#write-flake"])?;
+    super::flake_lock::relock(config_path, nix_cmd)
 }
 
 pub fn git_cmd(config_path: &str, args: &[&str]) -> Result<()> {
