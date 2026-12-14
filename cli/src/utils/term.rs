@@ -51,12 +51,14 @@ impl<T: Display> Display for Painted<T> {
     }
 }
 
-pub fn paint<T: Display>(stream: Stream, code: &'static str, text: T) -> Painted<T> {
-    Painted {
-        on: color(stream),
-        code,
-        text,
+impl<T> Painted<T> {
+    fn new(on: bool, code: &'static str, text: T) -> Self {
+        Painted { on, code, text }
     }
+}
+
+pub fn paint<T: Display>(stream: Stream, code: &'static str, text: T) -> Painted<T> {
+    Painted::new(color(stream), code, text)
 }
 
 pub fn ok(msg: fmt::Arguments<'_>) {
@@ -129,20 +131,23 @@ fn indented(text: &str, by: &str) -> String {
 }
 
 pub fn report(e: &anyhow::Error) -> String {
-    let err = Stream::Err;
+    render(e, color(Stream::Err))
+}
+
+fn render(e: &anyhow::Error, on: bool) -> String {
     if let Some(a) = e.chain().find_map(|c| c.downcast_ref::<Aborted>()) {
         return format!(
             "{} {a}.\n  Nothing was done after the question. To go on, run the command again and type {} in full.",
-            paint(err, YELLOW, "Stopped:"),
-            paint(err, BOLD, "yes")
+            Painted::new(on, YELLOW, "Stopped:"),
+            Painted::new(on, BOLD, "yes")
         );
     }
     let mut chain = e.chain();
     let mut out = format!(
         "{} {}",
-        paint(err, RED, "Error:"),
-        paint(
-            err,
+        Painted::new(on, RED, "Error:"),
+        Painted::new(
+            on,
             BOLD,
             indented(
                 &chain.next().map(|c| c.to_string()).unwrap_or_default(),
@@ -153,7 +158,7 @@ pub fn report(e: &anyhow::Error) -> String {
     for cause in chain {
         out.push_str(&format!(
             "\n  {} {}",
-            paint(err, DIM, "because:"),
+            Painted::new(on, DIM, "because:"),
             indented(&cause.to_string(), "           ")
         ));
     }
@@ -164,6 +169,10 @@ pub fn report(e: &anyhow::Error) -> String {
 mod tests {
     use super::*;
     use anyhow::Context;
+
+    fn render_plain(e: &anyhow::Error) -> String {
+        render(e, false)
+    }
 
     fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
         move |k| {
@@ -192,7 +201,7 @@ mod tests {
         let e = Err::<(), _>(anyhow::anyhow!("nixos-generate-config failed: no /mnt"))
             .context("generate the hardware config")
             .unwrap_err();
-        let r = report(&e);
+        let r = render_plain(&e);
         assert!(r.starts_with("Error: generate the hardware config"), "{r}");
         assert!(
             r.contains("\n  because: nixos-generate-config failed: no /mnt"),
@@ -206,13 +215,13 @@ mod tests {
             answer: String::new(),
         }
         .into();
-        let r = report(&e.context("restore"));
+        let r = render_plain(&e.context("restore"));
         assert!(
             r.starts_with("Stopped: you pressed Enter without typing yes."),
             "{r}"
         );
         assert!(!r.contains("--yes"), "{r}");
-        let r = report(&Aborted { answer: "y".into() }.into());
+        let r = render_plain(&Aborted { answer: "y".into() }.into());
         assert!(r.contains("you typed \"y\", not yes"), "{r}");
     }
 }
