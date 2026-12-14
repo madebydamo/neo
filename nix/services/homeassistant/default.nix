@@ -22,6 +22,10 @@
           NEO_UID = toString config.neo.core.uid;
           NEO_GID = toString config.neo.core.gid;
           NEO_TRUSTED_PROXY = lib.neo.docker.addressPool;
+          NEO_PROMETHEUS =
+            if config.neo.monitoring.collecting
+            then "1"
+            else "0";
         };
         text = builtins.readFile ./config.sh;
       };

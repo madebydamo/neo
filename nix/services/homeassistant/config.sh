@@ -1,7 +1,7 @@
 # Home Assistant refuses requests through a proxy it does not trust (400).
 # The configuration file belongs to the user: write a starter file when there is
 # none, add the http block when it is missing, never rewrite an existing block.
-# Env: NEO_CONFIG_DIR, NEO_UID, NEO_GID, NEO_TRUSTED_PROXY.
+# Env: NEO_CONFIG_DIR, NEO_UID, NEO_GID, NEO_TRUSTED_PROXY, NEO_PROMETHEUS (1 = add the metrics block).
 
 config="$NEO_CONFIG_DIR/configuration.yaml"
 
@@ -61,4 +61,19 @@ elif ! grep -qE '^http:' "$config"; then
 elif ! grep -qE '^[[:space:]]+use_x_forwarded_for:[[:space:]]*true' "$config" ||
   ! grep -qF -- "$NEO_TRUSTED_PROXY" "$config"; then
   echo "homeassistant: configuration.yaml has its own http block; it needs use_x_forwarded_for: true and $NEO_TRUSTED_PROXY in trusted_proxies, or the app answers 400 through the reverse proxy" >&2
+fi
+
+if [ "$NEO_PROMETHEUS" = 1 ]; then
+  if ! grep -qE '^prometheus:' "$config"; then
+    cat >>"$config" <<'YAML'
+
+# Added by Neo: metrics for the homeserver monitoring. The reverse proxy hides
+# them from the Internet.
+prometheus:
+  requires_auth: false
+YAML
+    echo "homeassistant: added the prometheus block to configuration.yaml"
+  elif ! grep -qE '^[[:space:]]+requires_auth:[[:space:]]*false' "$config"; then
+    echo "homeassistant: configuration.yaml has its own prometheus block; without requires_auth: false the monitoring cannot read the metrics" >&2
+  fi
 fi
