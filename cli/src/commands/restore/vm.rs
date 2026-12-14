@@ -173,19 +173,6 @@ fn format_name(f: &Format) -> &'static str {
     }
 }
 
-fn check_backup_dir(folder: &Format, config: &[Format]) -> Result<()> {
-    if config.contains(folder) {
-        return Ok(());
-    }
-    if !config.is_empty() && config.iter().all(|f| *f == Format::Zfs) {
-        bail!("--backup-dir: this config backs up with ZFS. A ZFS backup is a dataset, not a folder, so it cannot come through the shared folder; leave out --backup-dir and the VM pulls it over SSH from its destination");
-    }
-    bail!(
-        "--backup-dir holds a {} backup, but no backup destination of this config has that format, so the restore would not read it",
-        format_name(folder)
-    )
-}
-
 struct Folder {
     source: Source,
     dir: String,
@@ -559,13 +546,6 @@ pub(super) fn run(args: &RestoreArgs) -> Result<()> {
         .map(str::to_string)
         .unwrap_or_else(|| hostname.clone());
     valid_name(&name)?;
-    if let Some(f) = &folder {
-        let formats: Vec<Format> = Source::from_settings(&doc)?
-            .into_iter()
-            .map(|s| s.format)
-            .collect();
-        check_backup_dir(&f.source.format, &formats)?;
-    }
 
     let recorded = recorded_key(&repo, &doc, prepared.key());
     let verdict = alive::check(base.original.as_deref(), recorded.as_deref())?;
@@ -674,10 +654,10 @@ pub(super) fn run(args: &RestoreArgs) -> Result<()> {
             }) {
                 bail!("the VM did not come up as a NixOS installer");
             }
-            let mut fwd = fwd;
+            let mut prepared = prepared;
             if let Some(tag) = install.share_tag() {
                 mount_share(&login, tag)?;
-                fwd.data_from = Some(SHARE.into());
+                prepared.read_from(SHARE);
             }
             remote::run_prepared(&fwd, &login.spec(), prepared)
         },
@@ -755,21 +735,6 @@ mod tests {
         assert!(valid_name("Wohlen").is_err());
         assert!(valid_name("a/b").is_err());
         assert!(valid_name("").is_err());
-    }
-
-    #[test]
-    fn zfs_cannot_come_through_the_folder() {
-        let e = check_backup_dir(&Format::Files, &[Format::Zfs])
-            .unwrap_err()
-            .to_string();
-        assert!(e.contains("ZFS") && e.contains("over SSH"), "{e}");
-        assert!(check_backup_dir(&Format::Files, &[Format::Zfs, Format::Files]).is_ok());
-        assert!(check_backup_dir(&Format::Encrypted, &[Format::Encrypted]).is_ok());
-        let e = check_backup_dir(&Format::Encrypted, &[Format::Files])
-            .unwrap_err()
-            .to_string();
-        assert!(e.contains("encrypted"), "{e}");
-        assert!(check_backup_dir(&Format::Files, &[]).is_err());
     }
 
     #[test]

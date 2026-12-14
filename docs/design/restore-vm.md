@@ -310,7 +310,7 @@ branch `vm/<name>`.
 |--------|------------------------|
 | SSH destination (`user@host:folder`, from the settings or `--from-backup`) | Directly, out through QEMU NAT, with the escrowed host key or `--backup-key`. Unchanged. |
 | Backup store (`--from-store`, or a store destination) | Unchanged `remote_store`: `direct` (agent forwarded through the tunnel) or `relay` (`ssh -R` over the same tunnel). |
-| A folder on the VM host (`--backup-dir PATH`) | QEMU `-virtfs local,path=PATH,mount_tag=neobackup,security_model=none,readonly=on` in installer mode only. The client mounts it at `/run/neo-backup-share` in the installer and passes `--data-from /run/neo-backup-share`. Works for `files` and `encrypted`; for `zfs` see Open questions. |
+| A folder on the VM host (`--backup-dir PATH`) | QEMU `-virtfs local,path=PATH,mount_tag=neobackup,security_model=none,readonly=on` in installer mode only. The client mounts it at `/run/neo-backup-share` in the installer and passes `--from-backup /run/neo-backup-share`, so the restore reads that folder only, in the format it holds, and the plan names it; the settings' destinations are not tried. Works for `files` and `encrypted`; for `zfs` see Open questions. |
 
 The guest could also reach a host folder as `user@10.0.2.2:folder` (QEMU maps `10.0.2.2` to the
 host's loopback). That needs an sshd on the host and a key the host accepts, so the share is the

@@ -179,7 +179,7 @@ Rebuild a machine from its config repo and its backup. **It erases the target di
 | `--disk-size <SIZE>` | With `--vm`: virtual disk size (default twice the backup, at least `128G`; `256G` when unknown) |
 | `--ssh-port <PORT>` | With `--vm`: port on the host's 127.0.0.1 for the VM's SSH (default the first free one from 22220) |
 | `--forward <HOST:GUEST>` | With `--vm`: another loopback forward on the host, e.g. `8443:443`. Repeatable |
-| `--backup-dir <PATH>` | With `--vm`: a `files` or `encrypted` backup folder on the VM host, shared read-only into the VM (not `zfs`). Without `REPO` the repo comes from it |
+| `--backup-dir <PATH>` | With `--vm`: a `files` or `encrypted` backup folder on the VM host, shared read-only into the VM (not `zfs`). The data comes from it only, not from the settings' destinations. Without `REPO` the repo comes from it |
 | `--keep-on-failure` | With `--vm`: keep the disk image and the key file after a failed restore (`neo vm rm` removes them) |
 
 Always run `--check` first.

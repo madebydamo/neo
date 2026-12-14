@@ -105,7 +105,7 @@ neo restore --vm wohlen --on local --backup-dir /srv/backups/wohlen --original h
 |-----------|-----|
 | An SSH destination in the settings, or `--from-backup user@host:folder` | The VM reads it itself, out through QEMU's network. `zfs` works too: the VM pulls the stream |
 | A backup store (`--from-store`, or a store destination) | As with `--host` (`--store-via`) |
-| A folder on the VM host (`--backup-dir PATH`) | Shared read-only into the installer. `files` and `encrypted` only: a ZFS backup is a dataset, not a folder, so the restore refuses it before anything starts. Without a repo, the repo comes out of that folder, read with your own ssh_config |
+| A folder on the VM host (`--backup-dir PATH`) | Shared read-only into the installer, and the only place the data comes from (in the format the folder holds; the settings' destinations are not tried). `files` and `encrypted` only: a ZFS backup is a dataset, not a folder, so the restore refuses it before anything starts. Without a repo, the repo comes out of that folder, read with your own ssh_config |
 
 Public traffic reaches the VM through rathole as before. All port forwards bind the VM host's 127.0.0.1, so no port opens there; `--forward 8443:443` adds one for a test (`curl -k --resolve neo.<domain>:8443:127.0.0.1 https://neo.<domain>:8443/` on the host). After a reboot of the host the VM stays down until `neo vm start <name>` sends the disk key again. `neo vm list|start|stop|rm|console|ssh` handle it afterwards; a failed restore removes the image and the key files, unless `--keep-on-failure`.
 

@@ -467,6 +467,10 @@ impl Prepared {
     pub(super) fn stores(&self) -> &store::Stores {
         &self.stores
     }
+
+    pub(super) fn read_from(&mut self, backup: &str) {
+        self.from_backup = Some(backup.to_string());
+    }
 }
 
 pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
