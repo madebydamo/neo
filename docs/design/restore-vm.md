@@ -422,6 +422,11 @@ original. It uses SSH `:2222` and the monitor `:4444`; the test uses 22220+ for 
 The dev build's `neo` input is `git+file:` on the laptop. `copy_inputs` copies it into the
 installer, so the install works; a later `neo update` in the VM cannot fetch it. Set
 `neo-cli.server.neoInput` to a GitHub ref in the test config, or accept the preflight warning.
+`copy_inputs` only helps when `build/flake.lock` locks that input to a commit: `just build` can
+leave it at an older GitHub lock or a dirty tree, and the installer then tries to fetch the
+laptop path and fails with "Git repository … does not exist". Before the restore, commit the
+checkout (no uncommitted changes, `settings.toml` included), run `nix flake update neo` in
+`build/` and commit there.
 
 ## 15. Work split
 
