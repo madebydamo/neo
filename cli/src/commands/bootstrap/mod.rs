@@ -407,6 +407,9 @@ pub fn bootstrap(
         backup_dir: None,
         keep_on_failure: false,
         vm_copy: None,
+        build_on: None,
+        disko_script: None,
+        system: None,
     };
     super::restore::remote::run(&restore, &install_host)?;
 

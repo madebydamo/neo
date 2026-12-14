@@ -10,7 +10,7 @@ use super::remote::{self, Prepared, INSTALLER_TEST};
 use super::store::Stores;
 use super::vm_host::{self, DiskKey, HostFacts, Install, VmHost, VmSpec};
 use super::vm_profile::{self, Profile, VM_DISK};
-use super::{DataSource, RestoreArgs};
+use super::{BuildOn, DataSource, RestoreArgs};
 use crate::commands::bootstrap::finish::{http_status, wait_for_ssh};
 use crate::utils::backup::config_repo::{commit_uncommitted, remote_url};
 use crate::utils::backup::{self, Access, Format, Location, Source};
@@ -484,6 +484,7 @@ fn vm_args(base: &RestoreArgs, name: &str) -> RestoreArgs {
     a.check = false;
     a.data_from = None;
     a.vm_copy = Some(name.to_string());
+    a.build_on = Some(BuildOn::Client);
     a
 }
 
@@ -869,6 +870,7 @@ mod tests {
         assert!(a.additional_disk.is_empty() && a.disko.is_none());
         assert!(a.yes && a.reboot && !a.check && !a.keep_hardware);
         assert_eq!(a.vm_copy.as_deref(), Some("wohlen"));
+        assert_eq!(a.build_on, Some(BuildOn::Client));
         let argv = a.forwarded_argv("git@github.com:me/c.git");
         let at = argv.iter().position(|x| x == "--vm-copy").unwrap();
         assert_eq!(argv[at + 1], "wohlen");

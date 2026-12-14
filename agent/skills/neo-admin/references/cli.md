@@ -170,6 +170,7 @@ Rebuild a machine from its config repo and its backup. **It erases the target di
 | `--target <DIR>` | Root of the target system (default `/mnt`) |
 | `--config <NAME>` | `nixosConfigurations` entry (default `neo`) |
 | `--no-install` | Only clone the repo and restore the host key |
+| `--build-on target\|client` | With `--host`: where the system is built (default `target`). `client` builds it on this computer (needs Nix, x86_64-linux) and copies it into the target's disk after Disko; for a target with little RAM. `--vm` always builds on the client |
 | `--neo <REF>` | Neo flake ref to run on the target (with `--host`) |
 | `--vm [NAME]` | Restore into a new VM instead (default name: the config's `core.hostname`). Needs `--on`. Not with `--host`, `--disk`, `--additional-disk`, `--keep-hardware`, `--no-install`, `--data-from` |
 | `--on <HOST>` | With `--vm`: the VM host, `user@host[:port]`, an ssh_config alias or `local` (Linux with `/dev/kvm` and Nix) |
@@ -184,7 +185,7 @@ Rebuild a machine from its config repo and its backup. **It erases the target di
 
 Always run `--check` first.
 
-With `--vm` the VM's settings get one commit on the local branch `vm/<name>` (`core.vmCopy`, the VM's disk, `services.pihole.localIP = 10.0.2.15`), and the restored repo refuses pushes (`git push` fails with "This config is a VM copy of …"). Runbook: `docs/RESTORE.md` ("Restore into a VM").
+With `--vm` this computer builds the system (it needs Nix) and copies it into the VM, so the installer needs no build memory. The plan shows the backup's size from `--backup-dir`, the store, or the first SSH destination that answers. The VM's settings get one commit on the local branch `vm/<name>` (`core.vmCopy`, the VM's disk, `services.pihole.localIP = 10.0.2.15`), and the restored repo refuses pushes (`git push` fails with "This config is a VM copy of …"). Runbook: `docs/RESTORE.md` ("Restore into a VM").
 
 ### `neo bootstrap <DIR> [options]`
 

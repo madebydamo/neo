@@ -81,10 +81,11 @@ impl Plan {
         println!("  data      {}", self.data_line);
         println!(
             "  install   {}{}",
-            if args.no_install {
-                "skipped"
-            } else {
-                "nixos-install"
+            match (&args.system, args.no_install) {
+                (_, true) => "skipped".to_string(),
+                (Some(s), false) =>
+                    format!("nixos-install of {}, built by the client", s.display()),
+                (None, false) => "nixos-install".to_string(),
             },
             if args.reboot { ", then reboot" } else { "" }
         );
@@ -200,6 +201,24 @@ fn unreachable_inputs(doc: &DocumentMut, staging: &Path) -> Vec<String> {
         .collect()
 }
 
+fn check_inputs(doc: &DocumentMut, staging: &Path) -> Result<()> {
+    let missing = missing_local_plugins(doc);
+    if !missing.is_empty() {
+        bail!(
+            "local plugins are not on this machine: {}. Put them into git, or copy them to the same path here first",
+            missing.join(", ")
+        );
+    }
+    let unreachable = unreachable_inputs(doc, staging);
+    for u in &unreachable {
+        crate::say_warn!("{u} from here.");
+    }
+    if !unreachable.is_empty() {
+        println!("  If it runs on the machine you restore, point it elsewhere first and commit: a plugin at a copy (core.plugins.<id>.url = \"git+file:///path\"), a flake input with `nix flake lock --override-input <name> <url>`. docs/RESTORE.md → Restoring your edge.");
+    }
+    Ok(())
+}
+
 pub(super) fn preflight(
     args: &RestoreArgs,
     dirs: &Dirs,
@@ -211,19 +230,8 @@ pub(super) fn preflight(
 ) -> Result<Plan> {
     let doc = &staged.doc;
     let (mounted, zfs) = (staged.mounted, staged.zfs);
-    let missing = missing_local_plugins(doc);
-    if !missing.is_empty() {
-        bail!(
-            "local plugins are not on this machine: {}. Put them into git, or copy them to the same path here first",
-            missing.join(", ")
-        );
-    }
-    let unreachable = unreachable_inputs(doc, &dirs.staging);
-    for u in &unreachable {
-        crate::say_warn!("{u} from here.");
-    }
-    if !unreachable.is_empty() {
-        println!("  If it runs on the machine you restore, point it elsewhere first and commit: a plugin at a copy (core.plugins.<id>.url = \"git+file:///path\"), a flake input with `nix flake lock --override-input <name> <url>`. docs/RESTORE.md → Restoring your edge.");
+    if args.system.is_none() {
+        check_inputs(doc, &dirs.staging)?;
     }
     let main_disk = str_at(doc, &["disko", "mainDisk"])
         .unwrap_or("/dev/vda")
@@ -342,6 +350,14 @@ pub(super) fn preflight(
     );
     plan.disko_script = if mounted {
         None
+    } else if let Some(script) = &args.disko_script {
+        if !script.exists() {
+            bail!(
+                "the disko script {} is not in the store here",
+                script.display()
+            );
+        }
+        Some(script.display().to_string())
     } else {
         println!("Evaluating the configuration (first run builds a lot) …");
         Some(

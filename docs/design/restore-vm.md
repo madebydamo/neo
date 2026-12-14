@@ -18,6 +18,8 @@ neo restore --vm wohlen --on brugg
   qcow2 image. A user-mode NAT port forward on `127.0.0.1` gives SSH to the installer.
 - The client opens an SSH tunnel to that port. Then the existing `restore::remote::run` runs
   against `root@127.0.0.1:<tunnel port>`. There is one restore path; the VM adds no second one.
+- The client builds the system (`--build-on client`, which `--vm` always sets) and copies it into
+  the VM's disk. The installer evaluates and builds nothing, so the default 8G is enough.
 - After the install, QEMU exits instead of rebooting. The host starts the VM again from its disk
   under OVMF (UEFI).
 - The disk key exists on the client (age-encrypted to the admin key) and in host RAM only. After a
@@ -134,11 +136,49 @@ runtime (§8) to the host with `nix copy` first.
 | 9 | client | laptop | `ssh -N -L <local>:127.0.0.1:<sshport> <host>` (not for `local`). Poll `root@127.0.0.1:<local>` with the admin key until `INSTALLER_TEST` passes (10 min timeout). |
 | 10 | client | laptop | With `--backup-dir`: mount the 9p share in the installer (§10). |
 | 11 | client | laptop | The VM profile (§9) is already in the staged repo: it is applied before the plan (step 5), so the plan can list it. One commit on branch `vm/<name>`, with the disk layout in it. |
-| 12 | client | laptop | Call `restore::remote::run_prepared` (the second half of `run`; `prepare` staged the repo in step 1) with: `host = root@127.0.0.1:<local>`, `origin` = the real origin, `disk = /dev/disk/by-id/virtio-neo-main`, `--yes` (step 5 asked), `--reboot`, `--data-from /run/neo-backup-share` with `--backup-dir`, and the hidden `--vm-copy <name>`. `ensure_installer` sees an installer and skips kexec. |
-| 13 | guest | guest | Unchanged local mode: hardware config (`nixos-generate-config --no-filesystems` detects QEMU and writes the qemu-guest profile), Disko on the virtio disk, data from the backup, repo, host key from the escrow, `nixos-install`, shred keys, umount, `zpool export`, reboot. |
+| 12 | client | laptop | Call `restore::remote::run_prepared` (the second half of `run`; `prepare` staged the repo in step 1) with: `host = root@127.0.0.1:<local>`, `origin` = the real origin, `disk = /dev/disk/by-id/virtio-neo-main`, `--yes` (step 5 asked), `--reboot`, `--build-on client`, `--from-backup /run/neo-backup-share` with `--backup-dir`, and the hidden `--vm-copy <name>`. `ensure_installer` sees an installer and skips kexec. Then the client builds (§5.1). |
+| 13 | guest | guest | Local mode with a built system: Disko from the copied script on the virtio disk, then the client copies the system into the disk while the data comes from the backup, repo, host key from the escrow, `nixos-install --system`, shred keys, umount, `zpool export`, reboot. |
 | 14 | host | host | QEMU runs with `-no-reboot`, so the guest reboot ends the process. The unit ends with success. |
 | 15 | client → host | host | The client writes `finish` and the key on the stdin of the hold from step 7. Inside the hold (a separate `vm-host start` would conflict with its lock), the host waits for QEMU to exit, sets the phase `installed` and starts disk mode the way `neo vm start` does. It prints `STARTED`; the hold ends when the client closes stdin. A failure cleanup writes `abort` (or `abort keep`) on the same stdin. |
 | 16 | client | laptop | Wait for `homeserver@` over the tunnel, then for `https://neo.<domain>/` (200/302/401), asked with `curl --resolve <name>:443:127.0.0.1` inside the guest over that login, so no web forward is needed. Print the VM name, host, SSH command and URL. |
+
+### 5.1 The client builds the system
+
+The first live test built the system in the installer and ran out of memory at 8G (about 11 GiB
+at the peak: ZFS ARC 2.7, the RAM root 2.0, the evaluation 1.4, node 2.6 and rustc for Neo and
+Hermes, which no binary cache has). So the client builds, with its own Nix (required anyway for
+`neo-vm-runtime`). This is the shared `--build-on client` of `restore::remote`, not a VM path:
+
+1. **Hardware config.** The client runs `nixos-generate-config --show-hardware-config
+   --no-filesystems` in the installer over SSH (with Disko off: `--root <target>` on the disk
+   mounted by hand). It is the same command the local mode runs, so the qemu-guest profile and
+   the KVM module of the host's CPU come out as before. A fixed VM profile was rejected: the
+   kernel modules depend on the host's CPU (`kvm-intel` or `kvm-amd`).
+2. **One restore commit.** The client writes the hardware config, `--disko` and the disk layout
+   it read from the installer into the staged repo and commits them as `restore: …`, the commit
+   the local mode would make. It sends `--keep-hardware`, `--disk` and no `--disko` or
+   `--additional-disk`, so the local mode finds nothing to change. If it does find a change, it
+   stops: the built system would not match the restored repo. The repo in the VM is the commit
+   the system was built from.
+3. **Build.** `nix build` of `nixosConfigurations.<config>.config.system.build.toplevel` and
+   `.diskoScript` in the staged repo, on the client.
+4. **Copy.** The disko script (small) goes into the installer's store with
+   `nix copy --substitute-on-destination`. The system does not fit the installer's RAM, so it
+   goes into the target disk: after Disko, the local mode prints `NEO-RESTORE-COPY-SYSTEM=<target>`
+   in its journal and goes on with the data. The client sees the line while it follows the
+   journal and runs `nix copy --substitute-on-destination --to
+   'ssh-ng://root@…?remote-store=local%3Froot%3D<target>'` through the same tunnel; paths that
+   cache.nixos.org has come from there, the rest from the client. When the copy ends, the client
+   writes `ok` (or the error) to `/root/neo-restore/system-copied`. Before `nixos-install
+   --no-channel-copy --system <path>` the local mode waits for that file (at most 4 hours).
+5. **Inputs.** The local mode gets `--system` and `--disko-script` (hidden flags) and skips the
+   evaluation: no `nix build`, no `copy_inputs`, no check of local plugins or input hosts (the
+   client built them).
+
+`--host` keeps `--build-on target` as its default: a client that cannot build x86_64-linux (a Mac,
+an ARM laptop) still restores, and for a remote target every path not in a public cache goes over
+the client's upload. `neo restore --host … --build-on client` uses the same code for a target with
+little memory.
 
 **Failure.** Any error after step 7 stops the unit, removes the host key file and the state
 directory, and deletes the client key file. With `--keep-on-failure` the image and the client key
@@ -385,19 +425,19 @@ take `system`: an activation of the host does not touch the VM.
 
 The laptop is NixOS with `/dev/kvm` and no QEMU in PATH. The dev VM (`just launch`) is the
 original. It uses SSH `:2222` and the monitor `:4444`; the test uses 22220+ for the restore VM,
-`2298` for a test sshd and `8443` for the web forward.
+a port from 2300 for a test sshd and `8443` for the web forward.
 
 1. **A backup target on the laptop.** An unprivileged sshd as the desktop user:
-   `sshd -D -f <dir>/sshd_config` with `ListenAddress 127.0.0.1:2298`, its own host key, an
-   `AuthorizedKeysFile` that holds the dev VM's host public key, and
-   `Subsystem sftp internal-sftp` (the `encrypted` format writes over SFTP). From the dev VM it
-   is `10.0.2.2:2298` (QEMU maps it to the laptop's loopback). The restore VM reaches it the
-   same way.
+   `sshd -D -f <dir>/sshd_config` with `ListenAddress 172.17.0.1:2300` (the docker bridge: an
+   address of the laptop that the dev VM, the restore VM and the client reach alike, so the plan
+   can ask it for the backup's size), its own host key, an `AuthorizedKeysFile` that holds the
+   dev VM's host public key, `UsePAM no` and `Subsystem sftp internal-sftp` (the `encrypted`
+   format writes over SFTP).
 2. **Dev config.** `just build` makes `build/` again from the checkout's `settings.toml`, so the
    test settings go there, uncommitted: `tools/development_ed25519.pub` in
    `core.ssh.authorizedKeys` (the restore's `--key`: the escrow and the disk key must open without
-   a passphrase), backup on, `destinations.laptop` (`target = "ssh"`, `host = "10.0.2.2"`,
-   `user = <desktop user>`, `extraOptions = ["-p", "2298"]`, `remotePath = "neo-vm-test/files"`)
+   a passphrase), backup on, `destinations.laptop` (`target = "ssh"`, `host = "172.17.0.1"`,
+   `user = <desktop user>`, `extraOptions = ["-p", "2300"]`, `remotePath = "neo-vm-test/files"`)
    and `destinations.laptop-enc` (the same, `format = "encrypted"`, `remotePath =
    "neo-vm-test/enc"`), no real destination, rathole off (the copy would join the real edge).
    `just launch`. Then secrets on in `build/` for the dev VM's host key: `neo -m local
@@ -415,11 +455,9 @@ original. It uses SSH `:2222` and the monitor `:4444`; the test uses 22220+ for 
 5. **Alive refusal.** `neo restore ./build --vm devcopy --on local --original root@127.0.0.1:2222`
    must refuse. Then `just shutdown`.
 6. **Restore, files.** `neo restore ./build --vm devcopy --on local --original
-   root@127.0.0.1:2222 --key tools/development_ed25519 --disko zfs --forward 8443:443
-   --memory 16G`. Expect the plan, one question, the restore log, `QEMU exited`, the second
-   boot, the URL. The installer builds the system itself (Neo, Hermes and its web app are in no
-   binary cache): with the default 8G it ran out of memory (ZFS ARC, the installer's RAM root and
-   the build side by side, about 11 GiB at the peak).
+   root@127.0.0.1:2222 --key tools/development_ed25519 --disko zfs --forward 8443:443`, with the
+   default 8G. Expect the plan (with the backup's size), one question, the build on the client,
+   the restore log with the system copy, `QEMU exited`, the second boot, the URL.
 7. **Checks.**
    - `neo vm list` shows `devcopy installed running`.
    - `neo vm ssh devcopy -- systemctl is-active docker-swag docker-tinyauth` is active.
@@ -444,14 +482,9 @@ original. It uses SSH `:2222` and the monitor `:4444`; the test uses 22220+ for 
 10. **Failure path.** Kill the restore after step 12 starts: no unit, no image, no key file
     remain; with `--keep-on-failure` the image and client key stay and `neo vm rm` clears them.
 
-The dev build's `neo` input is `git+file:` on the laptop. `copy_inputs` copies it into the
-installer, so the install works; a later `neo update` in the VM cannot fetch it. Set
-`neo-cli.server.neoInput` to a GitHub ref in the test config, or accept the preflight warning.
-`copy_inputs` only helps when `build/flake.lock` locks that input to a commit: `just build` can
-leave it at an older GitHub lock or a dirty tree, and the installer then tries to fetch the
-laptop path and fails with "Git repository … does not exist". Before the restore, commit the
-checkout (no uncommitted changes, `settings.toml` included), run `nix flake update neo` in
-`build/` and commit there.
+The dev build's `neo` input is `git+file:` on the laptop. The client builds the system, so the
+installer never fetches that path. A later `neo update` in the VM writes the server input
+(`neo-cli.server.neoInput`, GitHub by default) into `flake.nix`.
 
 ## 15. Work split
 
@@ -529,3 +562,5 @@ remove. `NEO_VM_TEST_HOST=user@host:port` runs it over SSH.
 10. **No signaling.** `neo restore --vm` does not talk to the original machine and has no fencing
     or lease service. The only contact is the alive check (§13): refuse when the original answers,
     unless `--force`. Fencing and failback are Phase 3 and need their own design.
+11. **The client builds the system** (after the first live test ran out of memory at 8G): §5.1.
+    Nix is required on the client. `--host` keeps building on the target by default.

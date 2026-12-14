@@ -48,6 +48,14 @@ pub enum StoreVia {
     Relay,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum BuildOn {
+    #[value(help = "The machine being restored builds its system itself.")]
+    Target,
+    #[value(help = "This computer builds the system and copies it to the machine.")]
+    Client,
+}
+
 #[derive(clap::Args, Debug, Clone)]
 pub struct RestoreArgs {
     /// Config repository (git URL or local checkout; HEAD is restored).
@@ -128,6 +136,18 @@ pub struct RestoreArgs {
     /// Neo flake ref to run on the target (remote mode).
     #[arg(long)]
     pub neo: Option<String>,
+    #[arg(
+        long,
+        value_enum,
+        value_name = "WHERE",
+        requires = "host",
+        help = "With --host: where the system is built (default: target). client builds it on this computer and copies it, for a machine with little memory; --vm always does that"
+    )]
+    pub build_on: Option<BuildOn>,
+    #[arg(long, hide = true, value_name = "PATH")]
+    pub disko_script: Option<PathBuf>,
+    #[arg(long, hide = true, value_name = "PATH")]
+    pub system: Option<PathBuf>,
     /// Remote of the restored repo ("" for none; default: the repo URL).
     #[arg(long, hide = true)]
     pub origin: Option<String>,

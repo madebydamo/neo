@@ -8,14 +8,18 @@ use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::disks;
-use super::local::{default_origin, stage_repo, WORK_DIR};
+use super::local::{
+    commit_restore, default_origin, set_disko, stage_repo, write_hardware, COPY_MARK,
+    SYSTEM_COPIED, WORK_DIR,
+};
 use super::remote_store::{self, ROUTES_FILE};
 use super::store;
-use super::{DataSource, RestoreArgs, DEFAULT_TARGET};
+use super::{BuildOn, DataSource, RestoreArgs, DEFAULT_TARGET};
 use crate::commands::bootstrap::probe::probe;
 use crate::commands::bootstrap::prompt::Prompt;
 use crate::utils::backup::config_repo::{commit_uncommitted, remote_url};
@@ -48,6 +52,7 @@ impl RestoreArgs {
             // Client-only.
             host: _,
             neo: _,
+            build_on: _,
             vm: _,
             on: _,
             original: _,
@@ -84,6 +89,8 @@ impl RestoreArgs {
             config,
             no_install,
             vm_copy,
+            disko_script,
+            system,
         } = self;
         let mut argv: Vec<String> = vec![
             "restore".into(),
@@ -111,6 +118,11 @@ impl RestoreArgs {
         );
         opt("--from-backup", from_backup.clone());
         opt("--vm-copy", vm_copy.clone());
+        opt(
+            "--disko-script",
+            disko_script.as_ref().map(|p| p.display().to_string()),
+        );
+        opt("--system", system.as_ref().map(|p| p.display().to_string()));
         opt(
             "--store-routes",
             store_routes
@@ -244,11 +256,16 @@ impl Target {
         Ok(())
     }
 
-    fn map_disks(&self, args: &RestoreArgs, fwd: &mut RestoreArgs, repo: &Path) -> Result<()> {
+    fn map_disks(
+        &self,
+        args: &RestoreArgs,
+        fwd: &mut RestoreArgs,
+        repo: &Path,
+    ) -> Result<Option<disks::Layout>> {
         let doc =
             settings::load(&repo.join(settings::FILE)).context("the repository's settings.toml")?;
         if args.disko.is_none() && !settings::disko_enabled(&doc) {
-            return Ok(());
+            return Ok(None);
         }
         let login = if self.login.ok(INSTALLER_TEST) {
             self.login.clone()
@@ -272,7 +289,125 @@ impl Target {
         layout.print(&disks);
         fwd.disk = Some(layout.main.clone());
         fwd.additional_disk = layout.overrides();
-        Ok(())
+        Ok(Some(layout))
+    }
+
+    fn hardware_config(&self, disko: bool, target: &Path) -> Result<String> {
+        let host = &self.login.user_host;
+        let script = if disko {
+            "nixos-generate-config --show-hardware-config --no-filesystems".to_string()
+        } else {
+            let t = shell_quote(&target.display().to_string());
+            if !self
+                .login
+                .ok(&format!("findmnt -n --mountpoint {t} >/dev/null"))
+            {
+                bail!(
+                    "Disko is off in this config: partition the disk of {host} by hand and mount it at {} (with /boot), then run neo restore again",
+                    target.display()
+                );
+            }
+            format!("nixos-generate-config --show-hardware-config --root {t}")
+        };
+        self.login.output(&script).with_context(|| {
+            format!("could not make hardware-configuration.nix on {host} (pass --keep-hardware to keep the one in the repo)")
+        })
+    }
+
+    fn build_here(
+        &self,
+        args: &RestoreArgs,
+        fwd: &mut RestoreArgs,
+        repo: &Path,
+        layout: Option<&disks::Layout>,
+    ) -> Result<Built> {
+        let path = repo.join(settings::FILE);
+        let mut doc = settings::load(&path).context("the repository's settings.toml")?;
+        let mut changes = Vec::new();
+        if let Some(fs) = &args.disko {
+            changes.push(set_disko(&mut doc, fs));
+            fwd.disko = None;
+        }
+        if let Some(l) = layout {
+            changes.extend(l.write(&mut doc));
+            fwd.additional_disk = Vec::new();
+        }
+        if !changes.is_empty() {
+            fs::write(&path, doc.to_string())
+                .with_context(|| format!("write {}", path.display()))?;
+        }
+        let disko = settings::disko_enabled(&doc);
+        if !args.keep_hardware {
+            let hw = self.hardware_config(disko, &args.target)?;
+            changes.extend(write_hardware(repo, &hw)?);
+            fwd.keep_hardware = true;
+        }
+        commit_restore(repo, &changes)?;
+        let build = |a: &str| -> Result<PathBuf> {
+            let attr = format!(
+                "{}#nixosConfigurations.{}.config.system.build.{a}",
+                repo.display(),
+                args.config
+            );
+            let out = stdout_checked(
+                nix_command("nix")
+                    .args(["build", "--no-link", "--print-out-paths"])
+                    .arg(attr)
+                    .stderr(Stdio::inherit()),
+                &format!("nix build {a}"),
+            )
+            .context("the configuration does not build here")?;
+            Ok(PathBuf::from(out.trim()))
+        };
+        println!(
+            "Building the system here (nixosConfigurations.{}; the first run builds a lot) …",
+            args.config
+        );
+        let system = build("toplevel")?;
+        let disko_script = if disko {
+            Some(build("diskoScript")?)
+        } else {
+            None
+        };
+        if let Some(d) = &disko_script {
+            println!(
+                "Copying the disk layout script to {} …",
+                self.login.user_host
+            );
+            let copied = self
+                .nix_to_store(&["copy", "--substitute-on-destination"])
+                .arg(d)
+                .status()
+                .context("nix copy")?;
+            if !copied.success() {
+                bail!("copying {} to {} failed", d.display(), self.login.user_host);
+            }
+        }
+        fwd.system = Some(system.clone());
+        fwd.disko_script = disko_script;
+        Ok(Built { system })
+    }
+
+    fn copy_system(&self, system: &Path, root: &str) -> Command {
+        let store = format!("local?root={root}")
+            .replace('%', "%25")
+            .replace('?', "%3F")
+            .replace('=', "%3D")
+            .replace('/', "%2F");
+        let mut c = nix_command("nix");
+        c.args([
+            "copy",
+            "--no-check-sigs",
+            "--substitute-on-destination",
+            "--to",
+        ])
+        .arg(format!(
+            "ssh-ng://{}?remote-store={store}",
+            self.login.user_host
+        ))
+        .arg(system)
+        .env("NIX_SSHOPTS", self.login.opts().join(" "));
+        c
     }
 
     /// An installer already? Otherwise kexec into one (the disk is not touched).
@@ -381,7 +516,7 @@ impl Target {
     }
 
     /// Stream the unit's journal until it ends; fail unless it succeeded.
-    fn follow(&self, rebooting: bool) -> Result<()> {
+    fn follow(&self, rebooting: bool, built: Option<&Built>) -> Result<()> {
         let host = &self.login.user_host;
         let script = format!(
             "journalctl -fu {UNIT} -o cat -n all & j=$!; \
@@ -396,16 +531,27 @@ impl Target {
             .context("follow the restore")?;
         let mut result = None;
         let mut saw_reboot = false;
+        let mut copy = None;
         for line in BufReader::new(child.stdout.take().context("ssh stdout")?).lines() {
             let line = line.unwrap_or_default();
             if let Some(r) = line.strip_prefix(RESULT_MARK) {
                 result = Some(r.to_string());
+            } else if let (Some(root), Some(b), None) =
+                (line.strip_prefix(COPY_MARK), built, copy.as_ref())
+            {
+                println!(
+                    "Copying the system built here into {root} on {host} (paths in a public cache come from there) …"
+                );
+                copy = Some(SystemCopy::start(self, &b.system, root));
             } else {
                 saw_reboot |= line.starts_with("Rebooting");
                 println!("{line}");
             }
         }
         let _ = child.wait();
+        if let Some(c) = copy {
+            c.stop();
+        }
         match result.as_deref() {
             Some("success") => {
                 crate::say_ok!("Restore finished on {host}");
@@ -420,6 +566,74 @@ impl Target {
             }
             None => bail!("lost the connection to {host}; the restore may still run: ssh {host} journalctl -fu {UNIT}"),
         }
+    }
+}
+
+pub(super) struct Built {
+    system: PathBuf,
+}
+
+struct SystemCopy {
+    child: Arc<Mutex<Option<Child>>>,
+    thread: std::thread::JoinHandle<()>,
+}
+
+impl SystemCopy {
+    fn start(target: &Target, system: &Path, root: &str) -> Self {
+        let target = Target {
+            login: target.login.clone(),
+            key: target.key.clone(),
+        };
+        let child = target.copy_system(system, root).spawn();
+        let started = child.is_ok();
+        let child = Arc::new(Mutex::new(child.ok()));
+        let slot = child.clone();
+        let thread = std::thread::spawn(move || {
+            let status = loop {
+                let Ok(mut guard) = slot.lock() else {
+                    break None;
+                };
+                let Some(c) = guard.as_mut() else {
+                    break None;
+                };
+                match c.try_wait() {
+                    Ok(Some(st)) => break Some(st),
+                    Ok(None) => {}
+                    Err(_) => break None,
+                }
+                drop(guard);
+                std::thread::sleep(Duration::from_secs(1));
+            };
+            let msg = match status {
+                Some(st) if st.success() => "ok".to_string(),
+                Some(st) => format!("nix copy failed ({st}); its output is on the client"),
+                None if !started => "nix copy did not start on the client".to_string(),
+                None => "nix copy was stopped".to_string(),
+            };
+            match target.write_file(WORK_DIR, SYSTEM_COPIED, format!("{msg}\n").as_bytes()) {
+                Err(e) => crate::say_fail!(
+                    "could not tell {} about the copy: {e:#}",
+                    target.login.user_host
+                ),
+                Ok(()) if msg == "ok" => {
+                    crate::say_ok!("System copied to {}", target.login.user_host)
+                }
+                Ok(()) => crate::say_fail!("{msg}"),
+            }
+        });
+        Self { child, thread }
+    }
+
+    fn stop(self) {
+        if let Ok(mut guard) = self.child.lock() {
+            if let Some(c) = guard.as_mut() {
+                if matches!(c.try_wait(), Ok(None)) {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
+            }
+        }
+        let _ = self.thread.join();
     }
 }
 
@@ -587,9 +801,15 @@ pub(super) fn run_prepared(args: &RestoreArgs, host: &str, prepared: Prepared) -
     let target = Target::new(host, key.clone());
     let host = target.login.user_host.as_str();
     let store_clients = clients_per_store(&local, &stores.routes);
-    target.map_disks(args, &mut fwd, &local)?;
+    let layout = target.map_disks(args, &mut fwd, &local)?;
 
     target.ensure_installer(args.yes)?;
+    let built = match args.build_on {
+        Some(BuildOn::Client) => {
+            Some(target.build_here(args, &mut fwd, &local, layout.as_ref())?)
+        }
+        _ => None,
+    };
     target.copy_repo_and_key(tmp.path())?;
     if let Some(k) = &fwd.backup_key {
         target
@@ -615,7 +835,9 @@ pub(super) fn run_prepared(args: &RestoreArgs, host: &str, prepared: Prepared) -
         }
     };
     let neo = target.neo(args, &local)?;
-    target.copy_inputs(&local)?;
+    if built.is_none() {
+        target.copy_inputs(&local)?;
+    }
     // The clone holds the config: gone before the long part starts.
     drop(tmp);
 
@@ -662,7 +884,7 @@ pub(super) fn run_prepared(args: &RestoreArgs, host: &str, prepared: Prepared) -
     if paths.as_ref().is_some_and(|p| p.has_relay()) {
         crate::say_warn!("The data comes through this computer: keep this terminal open until the data is copied (step 6).");
     }
-    let result = target.follow(args.reboot);
+    let result = target.follow(args.reboot, built.as_ref());
     let relay_dropped = paths
         .as_mut()
         .is_some_and(|p| p.has_relay() && !p.relays_alive());
@@ -752,6 +974,9 @@ mod tests {
             backup_dir: Some("/srv/backup".into()),
             keep_on_failure: true,
             vm_copy: Some("wohlen".into()),
+            build_on: Some(super::super::BuildOn::Client),
+            disko_script: Some("/nix/store/x-disko".into()),
+            system: Some("/nix/store/y-system".into()),
         }
     }
 
@@ -779,6 +1004,9 @@ mod tests {
         assert_eq!(got.config, args.config);
         assert!(got.keep_hardware && got.no_install);
         assert_eq!(got.vm_copy.as_deref(), Some("wohlen"));
+        assert_eq!(got.disko_script, args.disko_script);
+        assert_eq!(got.system, args.system);
+        assert!(got.build_on.is_none());
         // Client-only or added per stage.
         assert!(got.host.is_none() && got.neo.is_none());
         assert!(got.vm.is_none() && got.on.is_none() && got.original.is_none());
@@ -816,12 +1044,15 @@ mod tests {
             "config",
             "no_install",
             "vm_copy",
+            "disko_script",
+            "system",
         ];
         const REPLACED: &[&str] = &["repo", "key", "origin"];
         const BY_STAGE: &[&str] = &["check", "yes", "reboot", "shred_key"];
         const CLIENT_ONLY: &[&str] = &[
             "host",
             "neo",
+            "build_on",
             "from_store",
             "client",
             "store_via",

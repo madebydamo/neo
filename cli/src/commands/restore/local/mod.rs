@@ -28,6 +28,9 @@ use preflight::{preflight, Plan};
 pub(crate) use repo::{default_origin, stage_repo};
 
 pub const WORK_DIR: &str = "/root/neo-restore";
+pub(crate) const COPY_MARK: &str = "NEO-RESTORE-COPY-SYSTEM=";
+pub(crate) const SYSTEM_COPIED: &str = "system-copied";
+const SYSTEM_WAIT: std::time::Duration = std::time::Duration::from_secs(4 * 3600);
 
 /// Folders under [`WORK_DIR`] the restore works in.
 struct Dirs {
@@ -164,6 +167,9 @@ pub fn run(args: &RestoreArgs) -> Result<()> {
     }
 
     partition(args, &plan)?;
+    if args.system.is_some() && !args.no_install {
+        println!("{COPY_MARK}{}", args.target.display());
+    }
     restore_data(args, &plan)?;
     let repo = install_repo(args, &dirs, &staged.doc, &plan, &origin)?;
     if args.no_install {
@@ -279,10 +285,8 @@ fn stage_and_adapt(args: &RestoreArgs, dirs: &Dirs, repo_url: &str) -> Result<St
 
     let mut changes = Vec::new();
     if let Some(fs) = &args.disko {
-        doc["disko"]["enabled"] = toml_edit::value(true);
-        doc["disko"]["filesystem"] = toml_edit::value(fs.as_str());
+        changes.push(set_disko(&mut doc, fs));
         fs::write(&settings_path, doc.to_string())?;
-        changes.push(format!("disko.filesystem = {fs}"));
     }
     let disko_on = disko_enabled(&doc);
     let zfs = disko_zfs(&doc);
@@ -330,23 +334,45 @@ fn stage_and_adapt(args: &RestoreArgs, dirs: &Dirs, repo_url: &str) -> Result<St
         }
         let hw = stdout_checked(&mut cmd, "nixos-generate-config")
             .context("could not make hardware-configuration.nix for this machine (pass --keep-hardware to keep the one in the repo)")?;
-        let hw = hw.trim();
-        let path = staging.join("hardware-configuration.nix");
-        if fs::read_to_string(&path).unwrap_or_default().trim() != hw.trim() {
-            fs::write(&path, format!("{hw}\n"))?;
-            changes.push("hardware-configuration.nix for this machine".into());
-        }
+        changes.extend(write_hardware(staging, &hw)?);
     }
-    if !changes.is_empty() {
-        execute_command(git(staging).args(["add", "-A"]))?;
-        execute_command(git(staging).args([
-            "commit",
-            "-q",
-            "-m",
-            &format!("restore: {}", changes.join(", ")),
-        ]))?;
+    if args.system.is_some() && !changes.is_empty() {
+        bail!(
+            "the system was built from another config than this machine needs ({}): run the restore again",
+            changes.join(", ")
+        );
     }
+    commit_restore(staging, &changes)?;
     Ok(Staged { doc, zfs, mounted })
+}
+
+pub(crate) fn set_disko(doc: &mut DocumentMut, fs: &str) -> String {
+    doc["disko"]["enabled"] = toml_edit::value(true);
+    doc["disko"]["filesystem"] = toml_edit::value(fs);
+    format!("disko.filesystem = {fs}")
+}
+
+pub(crate) fn write_hardware(staging: &Path, hw: &str) -> Result<Option<String>> {
+    let hw = hw.trim();
+    let path = staging.join("hardware-configuration.nix");
+    if fs::read_to_string(&path).unwrap_or_default().trim() == hw {
+        return Ok(None);
+    }
+    fs::write(&path, format!("{hw}\n")).with_context(|| format!("write {}", path.display()))?;
+    Ok(Some("hardware-configuration.nix for this machine".into()))
+}
+
+pub(crate) fn commit_restore(staging: &Path, changes: &[String]) -> Result<()> {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    execute_command(git(staging).args(["add", "-A"]))?;
+    execute_command(git(staging).args([
+        "commit",
+        "-q",
+        "-m",
+        &format!("restore: {}", changes.join(", ")),
+    ]))
 }
 
 /// Escrowed host key and the tokens for private plugins.
@@ -504,7 +530,44 @@ fn refuse_pushes(repo: &Path, hostname: &str) -> Result<()> {
     Ok(())
 }
 
+fn wait_for_system(system: &Path, target: &Path) -> Result<()> {
+    let done = Path::new(WORK_DIR).join(SYSTEM_COPIED);
+    println!(
+        "Waiting for {} (the client copies it into {}) …",
+        system.display(),
+        target.display()
+    );
+    let start = std::time::Instant::now();
+    loop {
+        if let Ok(text) = fs::read_to_string(&done) {
+            let _ = fs::remove_file(&done);
+            let text = text.trim();
+            if text == "ok" {
+                return Ok(());
+            }
+            bail!("the client could not copy the system: {text}");
+        }
+        if start.elapsed() > SYSTEM_WAIT {
+            bail!(
+                "the client did not copy the system within {} hours; run the restore again",
+                SYSTEM_WAIT.as_secs() / 3600
+            );
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+}
+
 fn install(args: &RestoreArgs, dirs: &Dirs, unlocked: &Unlocked) -> Result<()> {
+    if let Some(system) = &args.system {
+        wait_for_system(system, &args.target)?;
+        return execute_command(
+            Command::new("nixos-install")
+                .arg("--root")
+                .arg(&args.target)
+                .args(["--no-root-passwd", "--no-channel-copy", "--system"])
+                .arg(system),
+        );
+    }
     // From the staging clone: the same commit, but owned by root. Nix refuses
     // the installed repo (owned by the neo user) as root ("not owned by
     // current user").
