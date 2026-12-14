@@ -104,7 +104,7 @@ fn with_machine(args: &RestoreArgs, name: Option<&str>) -> Result<RestoreArgs> {
     Ok(a)
 }
 
-fn host_spec(on: &str) -> Result<String> {
+pub(crate) fn host_spec(on: &str) -> Result<String> {
     if on == LOCAL {
         return Ok(LOCAL.into());
     }
@@ -556,6 +556,8 @@ pub(super) fn run(args: &RestoreArgs) -> Result<()> {
         admin_public_key: admin_public.clone(),
         key_recipients: recipients(&admin_public, &doc),
         original: base.original.clone(),
+        host_key: recorded_host_key(&doc).map(str::to_string),
+        admin_key: None,
     };
     let facts = vm_host.preflight(&spec)?;
     let mut warnings = check_facts(&spec, &facts, data, base.force, &label)?;
@@ -769,6 +771,8 @@ mod tests {
             admin_public_key: "ssh-ed25519 AAAA".into(),
             key_recipients: vec!["ssh-ed25519 AAAA".into()],
             original: None,
+            host_key: None,
+            admin_key: None,
         }
     }
 
