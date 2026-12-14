@@ -9,7 +9,7 @@ Every command takes `-h` (short help) and `--help` (long help, with the environm
 | Where | Commands |
 |-------|----------|
 | On the server, as `homeserver` | `activate`, `update`, `update-inputs`, `migrate`, `build`, `generation …`, `settings …`, `docker-update`, `secrets …`, `backup rotate-key`, `security …`, `web` (already runs as `neo-web`) |
-| On your computer | `bootstrap`, `restore --host`, `backup extract-config`, `backup list --from-store`, and `init` / `build` / `web` for a local config (`--profile local`, default `./build`) |
+| On your computer | `bootstrap`, `restore --host`, `restore --vm`, `vm …`, `backup extract-config`, `backup list --from-store`, and `init` / `build` / `web` for a local config (`--profile local`, default `./build`) |
 | On a NixOS installer, as root | `restore` without `--host` |
 | Interactive, needs a terminal | `edit` (vim), `git` / `lg` (lazygit), `bootstrap` without `--defaults` |
 
@@ -171,8 +171,20 @@ Rebuild a machine from its config repo and its backup. **It erases the target di
 | `--config <NAME>` | `nixosConfigurations` entry (default `neo`) |
 | `--no-install` | Only clone the repo and restore the host key |
 | `--neo <REF>` | Neo flake ref to run on the target (with `--host`) |
+| `--vm [NAME]` | Restore into a new VM instead (default name: the config's `core.hostname`). Needs `--on`. Not with `--host`, `--disk`, `--additional-disk`, `--keep-hardware`, `--no-install`, `--data-from` |
+| `--on <HOST>` | With `--vm`: the VM host, `user@host[:port]`, an ssh_config alias or `local` (Linux with `/dev/kvm` and Nix) |
+| `--original <LOGIN>` | With `--vm`: where the original answers over SSH. The restore refuses while it answers with its recorded host key, and without this address |
+| `--force` | With `--vm`: go on although the original answers or cannot be checked, or the host's disk is short |
+| `--memory <SIZE>` / `--cores <N>` | With `--vm`: guest RAM (default `8G`, at most the host's free memory minus 2 GiB) and vCPUs (default 4) |
+| `--disk-size <SIZE>` | With `--vm`: virtual disk size (default twice the backup, at least `128G`; `256G` when unknown) |
+| `--ssh-port <PORT>` | With `--vm`: port on the host's 127.0.0.1 for the VM's SSH (default the first free one from 22220) |
+| `--forward <HOST:GUEST>` | With `--vm`: another loopback forward on the host, e.g. `8443:443`. Repeatable |
+| `--backup-dir <PATH>` | With `--vm`: a `files` or `encrypted` backup folder on the VM host, shared read-only into the VM (not `zfs`). Without `REPO` the repo comes from it |
+| `--keep-on-failure` | With `--vm`: keep the disk image and the key file after a failed restore (`neo vm rm` removes them) |
 
 Always run `--check` first.
+
+With `--vm` the VM's settings get one commit on the local branch `vm/<name>` (`core.vmCopy`, the VM's disk, `services.pihole.localIP = 10.0.2.15`), and the restored repo refuses pushes (`git push` fails with "This config is a VM copy of …"). Runbook: `docs/RESTORE.md` ("Restore into a VM").
 
 ### `neo bootstrap <DIR> [options]`
 

@@ -1,6 +1,8 @@
 # Restore a machine into a VM (`neo restore --vm`)
 
-Status: design (2026-12-14), not built. Extends [backup-restore.md](backup-restore.md) §4,
+Status: design (2026-12-14). The restore side (C2 in §15: `neo restore --vm`, the VM profile,
+the alive check, `core.vmCopy`) is built; it reaches the VM runner and the cluster config only
+through `cli/src/commands/restore/vm_host.rs`. Extends [backup-restore.md](backup-restore.md) §4,
 [backup-store-ssh.md](backup-store-ssh.md) and [bootstrap.md](bootstrap.md). The client config
 (`~/.config/neo/config.toml`, machine entries with `ssh`, `repo`, `store`, `vmHost`) comes from
 [cluster-cli.md](cluster-cli.md).
@@ -122,12 +124,12 @@ runtime (§8) to the host with `nix copy` first.
 | 8 | host | host | After QMP reports `running`, the host removes `disk.key`. The key now lives in QEMU's memory only. |
 | 9 | client | laptop | `ssh -N -L <local>:127.0.0.1:<sshport> <host>` (not for `local`). Poll `root@127.0.0.1:<local>` with the admin key until `INSTALLER_TEST` passes (10 min timeout). |
 | 10 | client | laptop | With `--backup-dir`: mount the 9p share in the installer (§10). |
-| 11 | client | laptop | Apply the VM profile to the staged repo (§9): one commit on branch `vm/<name>`. |
-| 12 | client | laptop | Call `restore::remote::run` with: `host = root@127.0.0.1:<local>`, `repo` = the staged checkout, `origin` = the real origin, `disk = /dev/disk/by-id/virtio-neo-main`, every additional disk `MOUNT=none`, `--disko` when the config has none (§9), `--yes` (step 5 asked), `--reboot`, and the hidden `--vm-copy <name>`. `ensure_installer` sees an installer and skips kexec. |
+| 11 | client | laptop | The VM profile (§9) is already in the staged repo: it is applied before the plan (step 5), so the plan can list it. One commit on branch `vm/<name>`, with the disk layout in it. |
+| 12 | client | laptop | Call `restore::remote::run_prepared` (the second half of `run`; `prepare` staged the repo in step 1) with: `host = root@127.0.0.1:<local>`, `origin` = the real origin, `disk = /dev/disk/by-id/virtio-neo-main`, `--yes` (step 5 asked), `--reboot`, `--data-from /run/neo-backup-share` with `--backup-dir`, and the hidden `--vm-copy <name>`. `ensure_installer` sees an installer and skips kexec. |
 | 13 | guest | guest | Unchanged local mode: hardware config (`nixos-generate-config --no-filesystems` detects QEMU and writes the qemu-guest profile), Disko on the virtio disk, data from the backup, repo, host key from the escrow, `nixos-install`, shred keys, umount, `zpool export`, reboot. |
 | 14 | host | host | QEMU runs with `-no-reboot`, so the guest reboot ends the process. The unit ends with success. |
 | 15 | client → host | host | The client writes `finish` and the key on the stdin of the hold from step 7. Inside the hold (a separate `vm-host start` would conflict with its lock), the host waits for QEMU to exit, sets the phase `installed` and starts disk mode the way `neo vm start` does. It prints `STARTED`; the hold ends when the client closes stdin. A failure cleanup writes `abort` (or `abort keep`) on the same stdin. |
-| 16 | client | laptop | Wait for `homeserver@` over the tunnel, then for `https://neo.<domain>/` (200/302/401, pinned with `--resolve` like bootstrap). Print the VM name, host, SSH command and URL. |
+| 16 | client | laptop | Wait for `homeserver@` over the tunnel, then for `https://neo.<domain>/` (200/302/401), asked with `curl --resolve <name>:443:127.0.0.1` inside the guest over that login, so no web forward is needed. Print the VM name, host, SSH command and URL. |
 
 **Failure.** Any error after step 7 stops the unit, removes the host key file and the state
 directory, and deletes the client key file. With `--keep-on-failure` the image and the client key
@@ -260,14 +262,18 @@ origin. The rule:
    `vm: run <name> as a VM on <host>` on a new local branch `vm/<name>`. `settings.toml` stays the
    one source of truth; the web UI shows the VM values as normal values.
 2. **The marker is a setting.** `core.vmCopy = { enabled = true; vmHost = "<host>"; }` (new
-   option, Advanced group). It adds `services.qemuGuest`, `console=ttyS0,115200` for
-   `neo vm console`, and a web UI banner "This is a copy of <hostname> running as a VM on
-   <host>". It changes nothing else, so the VM runs the same system as the original.
+   options in `core/options.nix`, Advanced group; the behavior in `core/vm-copy.nix`). It adds
+   `services.qemuGuest`, `console=ttyS0,115200` for `neo vm console`, and a web UI banner "This
+   is a copy of <hostname> running as a VM on <host>" (the configuration shell reads it from
+   `settings.toml`). It changes nothing else, so the VM runs the same system as the original.
 3. **The repo cannot push.** The hidden flag `--vm-copy <name>` makes `install_repo` set
-   `remote.origin.pushurl` to `neo-vm-copy:refused` and install a `pre-push` hook that fails with
-   "This config is a VM copy of <hostname>; push from the real machine". Fetch stays, so
-   `git log origin/HEAD..vm/<name>` shows exactly what the VM changed. Neo never pushes on its own
-   today; this stops a person or Hermes from doing it.
+   `remote.origin.pushurl` to `neo-vm-copy::<hostname>` and install a `pre-push` hook that fails
+   with "This config is a VM copy of <hostname>; push from the real machine". The `::` form makes
+   git run the remote helper `git-remote-neo-vm-copy`, which `core.vmCopy` installs and which
+   fails with the same message (a hook alone runs only after git reached the remote, so an
+   unresolvable push URL would hide its message). Fetch stays, so `git log origin/HEAD..vm/<name>`
+   shows exactly what the VM changed. Neo never pushes on its own today; this stops a person or
+   Hermes from doing it.
 4. The guest's own restore commit (`restore: hardware-configuration.nix …`) lands on the same
    branch, as on real hardware.
 
@@ -275,9 +281,9 @@ What the VM commit changes:
 
 | Area | Real machine | VM |
 |------|--------------|----|
-| Main disk | `disko.mainDisk` | `/dev/disk/by-id/virtio-neo-main` (through `--disk`) |
-| Additional disks | `disko.additionalDisks` | every one `MOUNT=none`; their data lands on the main disk when it is under `volumes.root` and in the backup |
-| Disk layout | `disko.filesystem` zfs or ext4 | the same. When Disko is off, `--disko ext4` (the VM disk is empty, so Disko is always safe there) |
+| Main disk | `disko.mainDisk` | `/dev/disk/by-id/virtio-neo-main` (in the `vm:` commit; `--disk` checks it is there) |
+| Additional disks | `disko.additionalDisks` | removed in the `vm:` commit; their data lands on the main disk when it is under `volumes.root` and in the backup |
+| Disk layout | `disko.filesystem` zfs or ext4 | the same, or the restore's `--disko`. When Disko is off, `ext4` (the VM disk is empty, so Disko is always safe there) |
 | Boot | GRUB, UEFI removable path and BIOS when EF02 exists | the same layout; OVMF boots the removable path. `boot_entry` warns only. |
 | Hardware config | the repo's | generated in the guest (qemu-guest profile, virtio modules) |
 | Static LAN address | `services.pihole.localIP` | `10.0.2.15` (QEMU's guest address), so the Pi-hole assertions still hold |
@@ -344,9 +350,11 @@ take `system`: an activation of the host does not touch the VM.
 
 1. The address: `--original`, else the cluster `ssh` field, else the plan says "not checked" and
    `--force` is required.
-2. `ssh-keyscan -T 10 -t ed25519` on that address. When the key matches the recorded host key
-   (`core.secrets.hostKey`, or the escrow), the original is alive: refuse. When there is no
-   recorded key, any SSH answer there counts as alive.
+2. `ssh-keyscan -T 10 -t ed25519` on that address (host and port from `ssh -G`, so an
+   ssh_config alias works). When the key matches the recorded host key (`core.secrets.hostKey`,
+   or the escrow), the original is alive: refuse. When there is no recorded key, any SSH answer
+   there counts as alive. An address behind ProxyJump or ProxyCommand cannot be scanned: the
+   restore asks for a direct `--original` or `--force`.
 3. A warning only: `https://neo.<domain>/` answers. That may be the original or the edge's error
    page; it is shown, not decided on.
 
@@ -465,6 +473,7 @@ until it lands, `--on` and `--original` take logins and `--vm` needs a repo or b
 | `DiskKey` | `new()`, `save(path, recipients)`, `load(path, identities)`, `decrypt(bytes, identities)`; `Debug` prints `DiskKey(…)` |
 | `vm::client_key_path(host, name)`, `vm::client_lock(host, name)` | `~/.config/neo/vm/<host>/<name>.key.age` (the host label percent-encoded, so `neo vm` can list the hosts again); the client lock `vm/<host>/<name>` |
 | helpers | `vm::parse_size("8G")`, `vm::key::recipients(admin_pub, &doc)`, `vm::key::admin_public_key(path)`, `LockSpec::vm(name)` |
+| `vm_host::machine(name) -> Result<Option<Machine>>` | the cluster entry (`ssh`, `repo`, `store`, `vm_host`) from the Phase 1 API |
 
 C2 tests with a fake `VmHost`. C1 tests with an ignored live test
 (`cargo test live_local_vm -- --ignored`, needs `/dev/kvm`, `age`, `NEO_VM_RUNTIME` and

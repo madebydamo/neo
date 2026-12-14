@@ -83,6 +83,32 @@ Example: meilen is the streamproxy edge and backs up to brugg's store at `https:
 2. `neo restore --from-store homeserver@brugg --client meilen --host root@<new meilen>`.
 3. After the restore, meilen's streamproxy runs again, so brugg's web address works again.
 
+### Restore into a VM
+
+A lost machine comes back fastest as a VM on another machine with spare CPU, RAM and disk: another Neo server or your laptop. The VM keeps the machine's name, domain, host key and secrets, so to the outside world it *is* the machine ([design](design/restore-vm.md)).
+
+```bash
+neo restore git@github.com:you/wohlen-config.git --vm wohlen --on homeserver@brugg --original homeserver@wohlen
+neo restore ./build --vm devcopy --on local --original root@127.0.0.1:2222 --disko zfs --forward 8443:443
+neo restore --from-store homeserver@brugg --client wohlen --vm --on homeserver@brugg --original homeserver@wohlen
+neo restore --vm wohlen --on local --backup-dir /srv/backups/wohlen --original homeserver@wohlen
+```
+
+1. **The original must be gone.** The restore runs `ssh-keyscan` on `--original` and compares the key with the recorded host key. When the original answers with its own key, it stops: two copies would fight over the rathole tunnel, Tailscale and NetBird, and the backups. Without `--original` it cannot check and stops too. `--force` goes on anyway and prints these risks. Nothing else talks to the original; there is no fencing.
+2. **The VM host** (`--on`) is any Linux with `/dev/kvm`, Nix and SSH: `user@host[:port]`, an ssh_config alias, or `local` for this computer. A Neo server needs `core.vmHost.enabled`. The VM runs as a user unit of the login user and boots a Neo installer on an empty disk image that is LUKS-encrypted. Its key is age-encrypted to your admin key and to every ssh-ed25519 key in `core.ssh.authorizedKeys`, in `~/.config/neo/vm/<host>/<name>.key.age` and next to the image on the host.
+3. **The plan** shows memory (`--memory`, default 8G), cores (`--cores`, default 4), disk size (`--disk-size`, default twice the backup, at least 128G, 256G when the backup's size is not known), the SSH port on the host's 127.0.0.1 (`--ssh-port`, default the first free one from 22220), the data source and the settings the VM gets. It asks once (`--yes` skips it, `--check` stops after the plan).
+4. **The VM's settings** get one commit `vm: run <name> as a VM on <host>` on a local branch `vm/<name>`: `core.vmCopy` (a notice in the web UI, the serial console for `neo vm console`), `disko.mainDisk` on the VM's disk, the same layout as the original (ZFS or ext4; `ext4` when Disko is off, or `--disko`), every additional disk left out (its files stay on the main disk), and `services.pihole.localIP = 10.0.2.15`. The restored repo refuses every push, so origin never sees the VM's changes. `git log origin/HEAD..vm/<name>` shows them.
+5. **Warnings only:** apps whose containers use a GPU or another device (`/dev/dri`, `/dev/nvidia*`) do not start in the VM; other settings with a LAN address of the original may not work on QEMU's network (10.0.2.0/24); a host that swaps to an unencrypted disk can write the VM's memory there.
+6. Then the normal restore runs inside the VM (hardware config for QEMU, Disko, data, `nixos-install`). QEMU stops instead of rebooting, the host starts the VM again from its disk, and the restore waits for SSH and the web UI.
+
+| Data from | How |
+|-----------|-----|
+| An SSH destination in the settings, or `--from-backup user@host:folder` | The VM reads it itself, out through QEMU's network. `zfs` works too: the VM pulls the stream |
+| A backup store (`--from-store`, or a store destination) | As with `--host` (`--store-via`) |
+| A folder on the VM host (`--backup-dir PATH`) | Shared read-only into the installer. `files` and `encrypted` only: a ZFS backup is a dataset, not a folder, so the restore refuses it before anything starts. Without a repo, the repo comes out of that folder, read with your own ssh_config |
+
+Public traffic reaches the VM through rathole as before. All port forwards bind the VM host's 127.0.0.1, so no port opens there; `--forward 8443:443` adds one for a test (`curl -k --resolve neo.<domain>:8443:127.0.0.1 https://neo.<domain>:8443/` on the host). After a reboot of the host the VM stays down until `neo vm start <name>` sends the disk key again. `neo vm list|start|stop|rm|console|ssh` handle it afterwards; a failed restore removes the image and the key files, unless `--keep-on-failure`.
+
 Other inputs can sit behind the lost machine too. The restore's plan check warns about each plugin and `flake.lock` input whose host does not resolve or does not answer (for example your own Git server behind the edge). It does not route around them. Point them elsewhere in the repo first and commit: a plugin at a copy (`core.plugins.<id>.url = "git+file:///path"`), a flake input with `nix flake lock --override-input <name> <url>`. Nix caches are not checked.
 
 The repo argument can be a git URL, a checkout on this computer (its last commit; you get a warning about uncommitted changes), a bare repo, or a saved copy of the files without `.git`, which is restored as one new commit. With `--host`, it only has to exist on the computer you run this from.
