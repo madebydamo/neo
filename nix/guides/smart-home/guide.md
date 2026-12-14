@@ -45,6 +45,12 @@ speakers, HomeKit and Hue devices then show up by themselves.
 > **address reservation**), or a device added by address drops out when its
 > address changes.
 
+Bluetooth sensors, locks and plant monitors need a Bluetooth adapter in the
+server (many mini PCs have one, or use a small USB dongle). Turn on
+[Bluetooth](option:homeassistant.bluetooth), together with Find devices
+automatically for the best range and reliability. Home Assistant then shows
+nearby Bluetooth devices by itself.
+
 Devices that only work through the maker's cloud (many cheap Wi-Fi plugs) are
 added with the maker's account in the same place. They then depend on the
 internet again.

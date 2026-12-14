@@ -34,6 +34,16 @@
                   rank = 30;
                   ui = lib.neo.ui.mkUi {label = "Find devices automatically";};
                 };
+              bluetooth =
+                mkOption {
+                  type = types.bool;
+                  default = false;
+                  description = "Let Home Assistant use the server's Bluetooth for nearby sensors, locks, plant monitors and trackers. Some Bluetooth features also need Find devices automatically.";
+                }
+                // {
+                  rank = 40;
+                  ui = lib.neo.ui.mkUi {label = "Bluetooth";};
+                };
               port = mkOption {
                 type = types.port;
                 internal = true;

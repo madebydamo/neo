@@ -70,6 +70,13 @@
                 ++ map (d: "--device=${d}:${d}") cfg.devices;
             };
           }
+          (mkIf cfg.bluetooth {
+            hardware.bluetooth.enable = true;
+            virtualisation.oci-containers.containers.homeassistant = {
+              volumes = ["/run/dbus:/run/dbus:ro"];
+              extraOptions = ["--cap-add=NET_ADMIN" "--cap-add=NET_RAW"];
+            };
+          })
           (mkIf cfg.discovery {
             virtualisation.oci-containers.containers.homeassistant.networks = ["host"];
             networking.firewall.allowedUDPPorts = [5353 1900];
