@@ -27,6 +27,12 @@
   </head>
   <body class="neo-config bg-base-300 text-base-content min-h-dvh" data-theme="{{theme}}">
     <div class="max-w-7xl mx-auto" hx-ext="ws" ws-connect="/ws/status">
+      {{#if vm_copy}}
+        <div role="status" class="alert alert-info alert-soft mb-3 sm:mb-4 text-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+          <span>{{vm_copy}} Changes stay on this copy: its settings are never pushed to the original's repository.</span>
+        </div>
+      {{/if}}
       {{#if error}}
         <div role="alert" class="alert alert-error alert-soft mb-3 sm:mb-4 text-sm items-start">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true"><path d="M12 8v5M12 16.5v.01"/><path d="M10.3 3.9L2.6 17.5A2 2 0 004.3 20.5h15.4a2 2 0 001.7-3l-7.7-13.6a2 2 0 00-3.4 0z" stroke-linejoin="round"/></svg>

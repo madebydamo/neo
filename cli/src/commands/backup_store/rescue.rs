@@ -327,6 +327,7 @@ fn local_config(
         identities: vec![admin.to_path_buf()],
         known_hosts: work.join("known_hosts"),
         work: work.join("backup"),
+        own_ssh_config: false,
     };
     fs::create_dir_all(&access.work)?;
     let source = backup::detect(&access, Source::from_location(&dir.display().to_string())?)?;

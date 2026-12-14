@@ -64,9 +64,25 @@ pub(super) async fn configuration_shell(
             initial_content_html,
             assistant: crate::commands::web::agent::available(),
             guides: services.guides,
+            vm_copy: vm_copy_banner(&config.settings_path),
         }
     };
     Template::render("configuration", ctx)
+}
+
+fn vm_copy_banner(settings_path: &std::path::Path) -> Option<String> {
+    use crate::utils::settings::{bool_at, str_at};
+    let doc = crate::utils::settings::load(settings_path).ok()?;
+    if bool_at(&doc, &["core", "vmCopy", "enabled"]) != Some(true) {
+        return None;
+    }
+    let name = str_at(&doc, &["core", "hostname"]).unwrap_or("this server");
+    Some(
+        match str_at(&doc, &["core", "vmCopy", "vmHost"]).filter(|h| !h.is_empty()) {
+            Some(host) => format!("This is a copy of {name} running as a VM on {host}."),
+            None => format!("This is a copy of {name} running as a VM."),
+        },
+    )
 }
 
 /// Where a page sits in the configuration shell.
@@ -170,4 +186,27 @@ pub async fn configuration_core(
         detail: Some(section.to_string()),
     };
     page_or_partial(config, htmx, &meta, "option_pane", pane, slot).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::vm_copy_banner;
+    use crate::utils::fsutil::TempDir;
+
+    #[test]
+    fn a_vm_copy_says_so() {
+        let t = TempDir::new("neo-vm-banner").unwrap();
+        let p = t.join("settings.toml");
+        std::fs::write(&p, "[core]\nhostname = \"wohlen\"\n").unwrap();
+        assert_eq!(vm_copy_banner(&p), None);
+        std::fs::write(
+            &p,
+            "[core]\nhostname = \"wohlen\"\n\n[core.vmCopy]\nenabled = true\nvmHost = \"brugg\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            vm_copy_banner(&p).as_deref(),
+            Some("This is a copy of wohlen running as a VM on brugg.")
+        );
+    }
 }

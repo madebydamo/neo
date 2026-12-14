@@ -20,6 +20,7 @@ pub struct Access {
     pub identities: Vec<PathBuf>,
     pub known_hosts: PathBuf,
     pub work: PathBuf,
+    pub own_ssh_config: bool,
 }
 
 impl Access {
@@ -32,6 +33,10 @@ impl Access {
             Location::Ssh { options, .. } => options.clone(),
             Location::Disk => Vec::new(),
         };
+        if self.own_ssh_config {
+            args.extend(["-o".into(), "BatchMode=yes".into()]);
+            return args;
+        }
         args.extend([
             "-o".into(),
             "BatchMode=yes".into(),

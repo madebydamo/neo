@@ -10,6 +10,21 @@ pub(crate) struct Stores {
     pub routes: Vec<StoreRoute>,
     /// A key file of yours that opens the picked client.
     pub key: Option<PathBuf>,
+    pub sizes: Vec<(String, u64)>,
+}
+
+impl Stores {
+    pub fn size_of(&self, client: &str) -> Option<u64> {
+        let picked = self
+            .routes
+            .iter()
+            .find_map(|r| r.picked.as_ref().map(|p| p.client.as_str()));
+        let wanted = picked.unwrap_or(client);
+        self.sizes
+            .iter()
+            .find(|(c, _)| c == wanted)
+            .map(|(_, s)| *s)
+    }
 }
 
 /// Ask each login what its store holds, show it with your keys, and pick a
@@ -63,9 +78,15 @@ pub(crate) fn open_stores(
         }
         routes[i].picked = Some(picked);
     }
+    let sizes = listings
+        .iter()
+        .flat_map(|l| &l.clients)
+        .filter_map(|c| c.size_bytes.map(|s| (c.name.clone(), s)))
+        .collect();
     Ok(Stores {
         routes,
         key: found_key,
+        sizes,
     })
 }
 

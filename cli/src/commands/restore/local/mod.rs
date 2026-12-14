@@ -211,6 +211,7 @@ fn open_from_backup(
         identities: args.backup_key.iter().chain(admin_keys).cloned().collect(),
         known_hosts: dirs.work.join("known_hosts"),
         work: dirs.work.join("backup"),
+        own_ssh_config: false,
     };
     let (source, only) = match &args.from_backup {
         Some(spec) => (store::backup_source(spec, &dirs.work)?, true),
@@ -448,6 +449,9 @@ fn install_repo(
     } else {
         execute_command(git(&repo).args(["remote", "set-url", "origin", origin]))?;
     }
+    if args.vm_copy.is_some() {
+        refuse_pushes(&repo, &backup::hostname(doc))?;
+    }
     if restore_identity(&repo, &args.target, doc, args.key.as_deref())? {
         println!(
             "✓ Host key restored from the escrow: same identity, secrets decrypt on first boot"
@@ -468,6 +472,36 @@ fn install_repo(
     let _ = fs::remove_dir_all(&dirs.identity);
     let _ = fs::remove_dir_all(dirs.work.join("backup"));
     Ok(repo)
+}
+
+const VM_COPY_PUSH_URL: &str = "neo-vm-copy::";
+
+fn refuse_pushes(repo: &Path, hostname: &str) -> Result<()> {
+    let has_origin = git(repo)
+        .args(["remote", "get-url", "origin"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if has_origin {
+        execute_command(git(repo).args([
+            "config",
+            "remote.origin.pushurl",
+            &format!("{VM_COPY_PUSH_URL}{hostname}"),
+        ]))?;
+    }
+    let hooks = repo.join(".git/hooks");
+    fs::create_dir_all(&hooks)?;
+    let hook = hooks.join("pre-push");
+    fs::write(
+        &hook,
+        format!(
+            "#!/bin/sh\necho 'This config is a VM copy of {}; push from the real machine' >&2\nexit 1\n",
+            hostname.replace('\'', "")
+        ),
+    )?;
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+    Ok(())
 }
 
 fn install(args: &RestoreArgs, dirs: &Dirs, unlocked: &Unlocked) -> Result<()> {
@@ -531,4 +565,56 @@ fn finish(args: &RestoreArgs) -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::utils::fsutil::TempDir;
+
+    #[test]
+    fn a_vm_copy_pushes_nowhere() {
+        let t = TempDir::new("neo-vm-copy").unwrap();
+        let bare = t.join("origin.git");
+        execute_command(
+            Command::new("git")
+                .args(["init", "-q", "--bare"])
+                .arg(&bare),
+        )
+        .unwrap();
+        let repo = t.join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        fs::write(repo.join("settings.toml"), "x = 1\n").unwrap();
+        commit_uncommitted(&repo).unwrap();
+        execute_command(git(&repo).args(["remote", "add", "origin"]).arg(&bare)).unwrap();
+        refuse_pushes(&repo, "wohlen").unwrap();
+        let url = stdout_checked(
+            git(&repo).args(["config", "remote.origin.pushurl"]),
+            "git config",
+        )
+        .unwrap();
+        assert_eq!(url.trim(), "neo-vm-copy::wohlen");
+        let origin = git(&repo)
+            .args(["push", "-q", "origin", "HEAD"])
+            .output()
+            .unwrap();
+        assert!(!origin.status.success());
+        let other = git(&repo)
+            .arg("push")
+            .arg(&bare)
+            .arg("HEAD:x")
+            .output()
+            .unwrap();
+        assert!(!other.status.success());
+        assert!(
+            String::from_utf8_lossy(&other.stderr).contains("VM copy of wohlen"),
+            "{}",
+            String::from_utf8_lossy(&other.stderr)
+        );
+        assert!(git(&repo)
+            .args(["fetch", "-q", "origin"])
+            .status()
+            .unwrap()
+            .success());
+    }
 }

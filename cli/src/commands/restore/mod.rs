@@ -15,11 +15,15 @@ use crate::utils::secrets_yaml::{self, Backend, Node};
 use crate::utils::settings::{self, item_at, recorded_host_key};
 use crate::utils::ssh::key_body;
 
+mod alive;
 pub(crate) mod disks;
 pub(crate) mod local;
 pub(crate) mod remote;
 mod remote_store;
 pub(crate) mod store;
+mod vm;
+pub(crate) mod vm_host;
+mod vm_profile;
 
 pub(crate) const DEFAULT_TARGET: &str = "/mnt";
 
@@ -47,8 +51,8 @@ pub enum StoreVia {
 #[derive(clap::Args, Debug, Clone)]
 pub struct RestoreArgs {
     /// Config repository (git URL or local checkout; HEAD is restored).
-    /// Leave it out with --from-backup or --from-store to use the copy in the backup.
-    #[arg(required_unless_present_any = ["from_backup", "from_store"])]
+    /// Leave it out with --from-backup, --from-store or --backup-dir to use the copy in the backup.
+    #[arg(required_unless_present_any = ["from_backup", "from_store", "backup_dir"])]
     pub repo: Option<String>,
     /// Restore from this backup instead of the one in the settings:
     /// user@host:folder (relative to the home folder),
@@ -130,9 +134,63 @@ pub struct RestoreArgs {
     /// Delete --key and --backup-key when done.
     #[arg(long, hide = true)]
     pub shred_key: bool,
+    /// Restore into a new VM on --on instead of a machine (default name: the
+    /// config's server name).
+    #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "", requires = "on", conflicts_with_all = ["host", "keep_hardware", "disk", "additional_disk", "no_install", "data_from"])]
+    pub vm: Option<String>,
+    /// With --vm: the machine that runs the VM (user@host[:port], an
+    /// ssh_config alias, or local for this computer).
+    #[arg(long, value_name = "HOST", requires = "vm")]
+    pub on: Option<String>,
+    /// With --vm: where the original machine answers over SSH. The restore
+    /// refuses while it answers with its own host key.
+    #[arg(long, value_name = "LOGIN", requires = "vm")]
+    pub original: Option<String>,
+    /// With --vm: restore even when the original still answers, or when it
+    /// cannot be checked.
+    #[arg(long, requires = "vm")]
+    pub force: bool,
+    /// With --vm: memory of the VM (e.g. 8G).
+    #[arg(long, value_name = "SIZE", default_value = "8G", value_parser = vm::parse_size, requires = "vm")]
+    pub memory: u64,
+    /// With --vm: virtual CPUs of the VM.
+    #[arg(long, value_name = "N", default_value_t = 4, value_parser = clap::value_parser!(u32).range(1..), requires = "vm")]
+    pub cores: u32,
+    /// With --vm: size of the VM's disk (default: twice the backup, at least 128G).
+    #[arg(long, value_name = "SIZE", value_parser = vm::parse_size, requires = "vm")]
+    pub disk_size: Option<u64>,
+    /// With --vm: port on the VM host's 127.0.0.1 for the VM's SSH
+    /// (default: the first free one from 22220).
+    #[arg(long, value_name = "PORT", requires = "vm")]
+    pub ssh_port: Option<u16>,
+    /// With --vm: another port on the VM host's 127.0.0.1 forwarded into the
+    /// VM (HOST:GUEST, e.g. 8443:443). Repeat it per port.
+    #[arg(long, value_name = "HOST:GUEST", requires = "vm")]
+    pub forward: Vec<vm_host::PortForward>,
+    /// With --vm: a backup folder on the VM host, shared read-only into the
+    /// VM for the restore (files or encrypted backups).
+    #[arg(long, value_name = "PATH", requires = "vm", conflicts_with_all = ["from_backup", "from_store"])]
+    pub backup_dir: Option<String>,
+    /// With --vm: keep the VM's disk and key after a failed restore (neo vm rm removes them).
+    #[arg(long, requires = "vm")]
+    pub keep_on_failure: bool,
+    /// The restored repo is a VM copy of this name: pushes are refused.
+    #[arg(long, hide = true, value_name = "NAME")]
+    pub vm_copy: Option<String>,
 }
 
 pub fn restore(args: &RestoreArgs, dry_run: bool) -> Result<()> {
+    if args.vm.is_some() {
+        if dry_run {
+            println!(
+                "DRY-RUN: would restore {} into a VM on {}",
+                args.repo.as_deref().unwrap_or("-"),
+                args.on.as_deref().unwrap_or("-")
+            );
+            return Ok(());
+        }
+        return vm::run(args);
+    }
     if dry_run {
         println!(
             "DRY-RUN: would restore {} {}",

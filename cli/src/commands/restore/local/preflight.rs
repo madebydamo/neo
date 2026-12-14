@@ -275,6 +275,7 @@ pub(super) fn preflight(
         identities,
         known_hosts: dirs.work.join("known_hosts"),
         work: dirs.work.join("backup"),
+        own_ssh_config: false,
     };
     let mut plan = Plan {
         mounted,

@@ -102,6 +102,7 @@ pub fn extract_config(
         identities: backup_key.into_iter().chain(store_key).chain(key).collect(),
         known_hosts: work.join("known_hosts"),
         work: work.path().to_path_buf(),
+        own_ssh_config: false,
     };
     let source = backup::detect(&access, source)?;
     println!("Reading the {} …", source.describe());

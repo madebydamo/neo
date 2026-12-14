@@ -166,7 +166,7 @@ enum Commands {
     /// NixOS installer as root, or from another computer with --host
     /// (docs/RESTORE.md).
     #[command(arg_required_else_help = true)]
-    Restore(commands::restore::RestoreArgs),
+    Restore(Box<commands::restore::RestoreArgs>),
     /// Install Neo on a new server from this computer: a wizard writes the
     /// config repo, sets up the streamproxy edge when needed and installs
     /// with nixos-anywhere (docs/design/bootstrap.md).

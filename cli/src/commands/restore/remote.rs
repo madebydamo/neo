@@ -40,7 +40,7 @@ impl RestoreArgs {
     /// `neo restore` arguments for the target (not yet shell-quoted), the same for
     /// its preflight and its run. `run` adds what only applies to the run. A new
     /// field fails to compile here until it is forwarded or marked client-only.
-    fn forwarded_argv(&self, origin: &str) -> Vec<String> {
+    pub(super) fn forwarded_argv(&self, origin: &str) -> Vec<String> {
         let RestoreArgs {
             // Replaced: copied into the installer's work folder.
             repo: _,
@@ -48,6 +48,17 @@ impl RestoreArgs {
             // Client-only.
             host: _,
             neo: _,
+            vm: _,
+            on: _,
+            original: _,
+            force: _,
+            memory: _,
+            cores: _,
+            disk_size: _,
+            ssh_port: _,
+            forward: _,
+            backup_dir: _,
+            keep_on_failure: _,
             // Client-only: asked here and passed on as `store_routes`.
             from_store: _,
             client: _,
@@ -72,6 +83,7 @@ impl RestoreArgs {
             target,
             config,
             no_install,
+            vm_copy,
         } = self;
         let mut argv: Vec<String> = vec![
             "restore".into(),
@@ -98,6 +110,7 @@ impl RestoreArgs {
             data_from.as_ref().map(|p| p.display().to_string()),
         );
         opt("--from-backup", from_backup.clone());
+        opt("--vm-copy", vm_copy.clone());
         opt(
             "--store-routes",
             store_routes
@@ -433,7 +446,35 @@ fn pinned_neo(repo: &Path) -> String {
     }
 }
 
+pub(super) struct Prepared {
+    key: PathBuf,
+    stores: store::Stores,
+    from_backup: Option<String>,
+    backup_key: Option<PathBuf>,
+    tmp: TempDir,
+    pub(super) origin: String,
+}
+
+impl Prepared {
+    pub(super) fn repo(&self) -> PathBuf {
+        self.tmp.join("config")
+    }
+
+    pub(super) fn key(&self) -> &Path {
+        &self.key
+    }
+
+    pub(super) fn stores(&self) -> &store::Stores {
+        &self.stores
+    }
+}
+
 pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
+    let prepared = prepare(args)?;
+    run_prepared(args, host, prepared)
+}
+
+pub(super) fn prepare(args: &RestoreArgs) -> Result<Prepared> {
     let key = args
         .key
         .clone()
@@ -463,8 +504,6 @@ pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
     for k in std::iter::once(&key).chain(&fwd.backup_key) {
         fs::File::open(k).with_context(|| format!("open {}", k.display()))?;
     }
-    let target = Target::new(host, key.clone());
-    let host = target.login.user_host.as_str();
 
     // Stage it on the client: it has the credentials for a private repo. Without
     // a repo, take it out of the backup here (the admin key opens it).
@@ -499,6 +538,7 @@ pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
                 .collect(),
             known_hosts: tmp.join("known_hosts"),
             work: tmp.join("backup"),
+            own_ssh_config: false,
         };
         let source = backup::detect(&access, source.clone())?;
         println!(
@@ -517,6 +557,31 @@ pub fn run(args: &RestoreArgs, host: &str) -> Result<()> {
         (None, None) => remote_url(&local),
         (None, Some(r)) => default_origin(r),
     };
+    Ok(Prepared {
+        key,
+        stores,
+        from_backup: fwd.from_backup,
+        backup_key: fwd.backup_key,
+        tmp,
+        origin,
+    })
+}
+
+pub(super) fn run_prepared(args: &RestoreArgs, host: &str, prepared: Prepared) -> Result<()> {
+    let Prepared {
+        key,
+        stores,
+        from_backup,
+        backup_key,
+        tmp,
+        origin,
+    } = prepared;
+    let local = tmp.join("config");
+    let mut fwd = args.clone();
+    fwd.from_backup = from_backup;
+    fwd.backup_key = backup_key;
+    let target = Target::new(host, key.clone());
+    let host = target.login.user_host.as_str();
     let store_clients = clients_per_store(&local, &stores.routes);
     target.map_disks(args, &mut fwd, &local)?;
 
@@ -671,6 +736,18 @@ mod tests {
             neo: Some("github:me/neo".into()),
             origin: Some("ignored".into()),
             shred_key: true,
+            vm: Some("wohlen".into()),
+            on: Some("homeserver@brugg".into()),
+            original: Some("homeserver@wohlen".into()),
+            force: true,
+            memory: 16 << 30,
+            cores: 8,
+            disk_size: Some(256 << 30),
+            ssh_port: Some(22230),
+            forward: vec!["8443:443".parse().unwrap()],
+            backup_dir: Some("/srv/backup".into()),
+            keep_on_failure: true,
+            vm_copy: Some("wohlen".into()),
         }
     }
 
@@ -697,8 +774,11 @@ mod tests {
         assert_eq!(got.target, args.target);
         assert_eq!(got.config, args.config);
         assert!(got.keep_hardware && got.no_install);
+        assert_eq!(got.vm_copy.as_deref(), Some("wohlen"));
         // Client-only or added per stage.
         assert!(got.host.is_none() && got.neo.is_none());
+        assert!(got.vm.is_none() && got.on.is_none() && got.original.is_none());
+        assert!(got.backup_dir.is_none() && got.forward.is_empty() && !got.force);
         assert!(!got.check && !got.yes && !got.reboot && !got.shred_key);
     }
 
@@ -731,10 +811,28 @@ mod tests {
             "target",
             "config",
             "no_install",
+            "vm_copy",
         ];
         const REPLACED: &[&str] = &["repo", "key", "origin"];
         const BY_STAGE: &[&str] = &["check", "yes", "reboot", "shred_key"];
-        const CLIENT_ONLY: &[&str] = &["host", "neo", "from_store", "client", "store_via"];
+        const CLIENT_ONLY: &[&str] = &[
+            "host",
+            "neo",
+            "from_store",
+            "client",
+            "store_via",
+            "vm",
+            "on",
+            "original",
+            "force",
+            "memory",
+            "cores",
+            "disk_size",
+            "ssh_port",
+            "forward",
+            "backup_dir",
+            "keep_on_failure",
+        ];
         let cmd = RestoreArgs::augment_args(clap::Command::new("neo"));
         for arg in cmd.get_arguments() {
             let id = arg.get_id().as_str();

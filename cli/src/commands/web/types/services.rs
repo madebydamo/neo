@@ -94,6 +94,8 @@ pub struct ConfigurationPageContext {
     pub initial_content_html: Option<String>,
     pub assistant: bool,
     pub guides: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vm_copy: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

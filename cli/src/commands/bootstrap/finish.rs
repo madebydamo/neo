@@ -105,7 +105,7 @@ pub fn wait_for_ssh(login: &Login, timeout: Duration) -> bool {
 
 /// HTTP status of `url`, with the name pinned to `ip` when given (DNS may
 /// not have caught up on this computer).
-fn http_status(url: &str, host: &str, ip: Option<IpAddr>) -> Option<u16> {
+pub(crate) fn http_status(url: &str, host: &str, ip: Option<IpAddr>) -> Option<u16> {
     let mut c = Command::new("curl");
     c.args([
         "-sk",

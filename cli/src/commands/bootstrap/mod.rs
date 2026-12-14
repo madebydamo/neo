@@ -3,7 +3,7 @@
 
 pub mod answers;
 mod edge;
-mod finish;
+pub(crate) mod finish;
 pub(crate) mod probe;
 pub(crate) mod prompt;
 
@@ -395,6 +395,18 @@ pub fn bootstrap(
         neo: args.neo.clone(),
         origin: Some(String::new()),
         shred_key: false,
+        vm: None,
+        on: None,
+        original: None,
+        force: false,
+        memory: 8 << 30,
+        cores: 4,
+        disk_size: None,
+        ssh_port: None,
+        forward: Vec::new(),
+        backup_dir: None,
+        keep_on_failure: false,
+        vm_copy: None,
     };
     super::restore::remote::run(&restore, &install_host)?;
 
