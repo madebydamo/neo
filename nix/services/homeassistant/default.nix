@@ -16,12 +16,14 @@
       # this pool, so trusting the pool trusts SWAG whichever /24 it gets.
       configure = pkgs.writeShellApplication {
         name = "homeassistant-config";
-        runtimeInputs = [pkgs.coreutils pkgs.gnugrep];
+        runtimeInputs = [pkgs.coreutils pkgs.gnugrep pkgs.gawk pkgs.jq pkgs.docker];
         runtimeEnv = {
           NEO_CONFIG_DIR = appdata;
           NEO_UID = toString config.neo.core.uid;
           NEO_GID = toString config.neo.core.gid;
           NEO_TRUSTED_PROXY = lib.neo.docker.addressPool;
+          # 2026.12 keeps its HTTP settings in .storage/http instead of configuration.yaml
+          NEO_IMAGE = cfg.containers.homeassistant;
           NEO_PROMETHEUS =
             if config.neo.monitoring.collecting
             then "1"
