@@ -486,6 +486,38 @@ The dev build's `neo` input is `git+file:` on the laptop. The client builds the 
 installer never fetches that path. A later `neo update` in the VM writes the server input
 (`neo-cli.server.neoInput`, GitHub by default) into `flake.nix`.
 
+### 14.1 Retest with the client build (2026-12-14)
+
+Steps 1–4, 6 and 7 again, with the default `--memory 8G`, `--force` instead of `--original` (the
+dev VM kept running for its user) and a dev backup of 5.7 GiB (`files` and `encrypted`). The
+config was a copy of `build/` with the test settings, deployed to the dev VM with
+`switch-to-configuration`; `just launch` put the dev VM back afterwards.
+
+| Check | `--backup-dir ~/neo-vm-test/files` | settings' SSH destinations |
+|-------|------------------------------------|----------------------------|
+| Plan size | `backup 5.7 GiB` (`du` on the host) | `backup 5.7 GiB` (`du` over SSH) |
+| Plan data line | `files backup in … shared read-only into the VM`; the installer's plan names only `/run/neo-backup-share/neo`, no other destination is tried | `laptop (files …) (then 1 more if it fails)` |
+| Installer peak (used of 7.7 GiB) | 4.1 GiB (ARC 1.9) | 4.3 GiB (ARC 1.9) |
+| System copy | 1543 paths from the client (DNS was not up yet, see below) | 999 paths from cache.nixos.org, the rest from the client |
+| Data | rsync over 9p, about 8 MB/s, 13 min | rsync over SSH, 5.5 min |
+| After boot | `docker-swag`, `docker-tinyauth` active, web 302 through `--forward 8443:443` (after the fix below) | active, 302 |
+| Marker, branch `vm/devcopy`, `restore:` commit | yes | yes |
+| `disk.key` while running, marker and `BEGIN OPENSSH PRIVATE KEY` in the qcow2, `qemu-img info` | none, 0, 0, `encrypted: yes` | none, 0, 0, `encrypted: yes` |
+
+Found on the way:
+
+- **First boot races DHCP.** In the first run the container units started 27 s after boot, before
+  QEMU's DHCP gave the VM a DNS server. Every image pull failed with "Temporary failure in name
+  resolution", the units hit their start limit, and the restore's wait for the web UI gave up
+  after 20 minutes. `systemctl reset-failed` and a restart of Docker (a pull had left a ref
+  locked in containerd) brought everything up. The second run was not hit. The same race made
+  the installer's first `nix copy` fall back to copying every path from the client. Not fixed
+  here: container units of a machine whose images are not pulled yet need to wait for
+  name resolution.
+- **Negative control.** The dev VM's own plain image (`nixos-disko/main.qcow2`) did not contain
+  the 3000-character marker either, so it does not prove what a plain image would show; the
+  `encrypted: yes` of `qemu-img info` and the LUKS header are the evidence.
+
 ## 15. Work split
 
 Two agents, one interface. Neither touches the Phase 1 files
