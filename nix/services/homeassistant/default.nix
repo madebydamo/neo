@@ -1,6 +1,6 @@
 # Bridge networking on app-homeassistant, not host networking: the app stays
-# isolated from other services, at the cost of local discovery (mDNS, SSDP) and
-# USB radios. Devices added by address work.
+# isolated from other services, at the cost of local discovery (mDNS, SSDP).
+# Devices added by address and USB radios passed with `devices` work.
 {...}: {
   flake.modules.nixos.homeassistant = {
     config,
@@ -24,26 +24,40 @@
         };
         text = builtins.readFile ./config.sh;
       };
+      checkDevices = pkgs.writeShellApplication {
+        name = "homeassistant-devices";
+        runtimeEnv.NEO_DEVICES = concatStringsSep "\n" cfg.devices;
+        text = builtins.readFile ./devices.sh;
+      };
     in {
       config = mkIf cfg.enabled {
         neo.core.containerDirs.homeassistant = [appdata];
 
-        systemd.services.docker-homeassistant.preStart = mkAfter (getExe configure);
+        systemd.services.docker-homeassistant.preStart = mkAfter ''
+          ${getExe configure}
+          ${optionalString (cfg.devices != []) (getExe checkDevices)}
+        '';
 
         virtualisation.oci-containers.containers.homeassistant = {
           image = cfg.containers.homeassistant;
-          environment = lib.neo.linuxserverEnv config;
+          environment =
+            lib.neo.linuxserverEnv config
+            // optionalAttrs (cfg.devices != []) {
+              ATTACHED_DEVICES_PERMS = "${concatStringsSep " " cfg.devices} -type c";
+            };
           volumes = [
             "${appdata}:/config"
           ];
-          extraOptions = lib.neo.dockerHealthOptions {
-            # /manifest.json needs no login.
-            cmd = "curl -fsS -o /dev/null http://127.0.0.1:${toString cfg.port}/manifest.json";
-            interval = "30s";
-            timeout = "5s";
-            retries = 5;
-            startPeriod = "120s";
-          };
+          extraOptions =
+            lib.neo.dockerHealthOptions {
+              # /manifest.json needs no login.
+              cmd = "curl -fsS -o /dev/null http://127.0.0.1:${toString cfg.port}/manifest.json";
+              interval = "30s";
+              timeout = "5s";
+              retries = 5;
+              startPeriod = "120s";
+            }
+            ++ map (d: "--device=${d}:${d}") cfg.devices;
         };
       };
     };

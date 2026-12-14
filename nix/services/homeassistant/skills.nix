@@ -22,7 +22,9 @@
         - Appdata is mounted at `/config` (configuration.yaml, `.storage` with accounts and devices, the recorder database)
         - `PUID`/`PGID` come from `neo.core.uid`/`gid`, `TZ` from `neo.core.timeZone`
         - Before every start, `homeassistant-config` (preStart of `docker-homeassistant`) writes a starter `configuration.yaml` when none exists, or appends an `http:` block with `use_x_forwarded_for: true` and `trusted_proxies: [${lib.neo.docker.addressPool}]` when the file has no top-level `http:`. An existing `http:` block is never rewritten; the unit log warns when it lacks those settings
-        - Bridge networking, not host networking: no mDNS/SSDP discovery, no USB radios (Zigbee, Z-Wave, Bluetooth). Integrations configured by IP address or cloud work
+        - Bridge networking, not host networking: no mDNS/SSDP discovery, no Bluetooth. Integrations configured by IP address or cloud work
+        - `services.homeassistant.devices` (USB devices) passes each path as `--device=<path>:<path>`; prefer `/dev/serial/by-id/…` names. In Home Assistant pick the same path (ZHA for Zigbee). Z-Wave needs a Z-Wave JS server and Thread an OpenThread Border Router; Neo ships neither. `ATTACHED_DEVICES_PERMS` lists them, so the image's init adds its app user `abc` to each device's group
+        - A listed device that is missing stops the container from starting: preStart `homeassistant-devices` logs `device … is not plugged in`. After replugging a stick, restart `docker-homeassistant` (Docker copies the device node at start)
         - `GET /manifest.json` needs no login and is the Docker healthcheck. No path skips tinyauth
 
         ## Credentials
@@ -37,6 +39,7 @@
         4. After editing configuration.yaml, check it in Developer tools → YAML → Check configuration, then restart from the UI or `systemctl restart docker-homeassistant`
 
         ## Pitfalls
+        - Zigbee stick not found in Home Assistant: check `ls -l /dev/serial/by-id/` on the host, that the path is in USB devices, and `docker exec homeassistant ls -l <path>`
         - 400 Bad Request through the proxy: the `http:` block is missing `use_x_forwarded_for` or the trusted proxy range. The container log says "untrusted proxy"
         - Do not add proxy headers in SWAG: proxy.conf already sets Host and the WebSocket headers; a duplicate Host gives 400
         - Turning off Require login puts Home Assistant's login page on every ingress it allows. Prefer limiting ingress to tailscale/netbird for that

@@ -11,6 +11,19 @@
           options =
             {
               enabled = mkEnableOption "control lights, heating, plugs and sensors from one place, with automations that run at home" {rank = 0;};
+              devices =
+                mkOption {
+                  type = types.listOf (types.strMatching "/dev/[^:,[:space:]]+");
+                  default = [];
+                  description = "USB sticks and other devices of the server that Home Assistant may use, such as a Zigbee stick. While a ticked device is unplugged, Home Assistant does not start.";
+                }
+                // {
+                  rank = 20;
+                  ui = lib.neo.ui.mkUi {
+                    label = "USB devices";
+                    widget = "hostDevices";
+                  };
+                };
               port = mkOption {
                 type = types.port;
                 internal = true;
@@ -42,7 +55,8 @@
               notes = ''
                 The homeserver login is in front. The first time you open the app, it asks you to create the owner account.
                 The Home Assistant phone app cannot get past the homeserver login. To use it, turn off Require login for this app and rely on the Home Assistant account, ideally with two-factor sign-in turned on in your profile, or reach the app only over Tailscale or NetBird.
-                Home Assistant runs in its own isolated network. Devices you add by address work. Devices that are only found automatically on the home network, or that need a USB stick, are not found.
+                Home Assistant runs in its own isolated network. Devices you add by address work. Devices that are only found automatically on the home network are not found.
+                For Zigbee, plug the stick into the server and tick it under USB devices. Z-Wave and Thread sticks also need a separate program that Neo does not include yet. In Home Assistant, pick the stick by its long name with maker and model: it stays the same when you replug the stick. After you replug a stick, restart the app.
                 Neo adds the reverse proxy settings to the configuration file and otherwise leaves it to you. Clearing app data removes accounts, devices, automations and history.
               '';
               replaces = ["Google Home" "Amazon Alexa" "SmartThings"];
