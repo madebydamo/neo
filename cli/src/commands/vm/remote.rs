@@ -31,8 +31,6 @@ pub fn resolve(spec: &str) -> Result<Runner> {
     if spec.is_empty() {
         bail!("give the VM host: local, user@host[:port] or an ssh_config alias");
     }
-    let spec = crate::commands::restore::vm::host_spec(spec)?;
-    let spec = spec.as_str();
     Ok(Runner {
         label: spec.to_string(),
         login: (spec != LOCAL).then(|| Login::new(spec, None, false)),

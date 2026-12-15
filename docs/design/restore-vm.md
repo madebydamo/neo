@@ -1,16 +1,15 @@
 # Restore a machine into a VM (`neo restore --vm`)
 
 Status: design (2026-12-14). The restore side (C2 in §15: `neo restore --vm`, the VM profile,
-the alive check, `core.vmCopy`) is built; it reaches the VM runner and the cluster config only
-through `cli/src/commands/restore/vm_host.rs`. Extends [backup-restore.md](backup-restore.md) §4,
-[backup-store-ssh.md](backup-store-ssh.md) and [bootstrap.md](bootstrap.md). The client config
-(`~/.config/neo/config.toml`, machine entries with `ssh`, `repo`, `store`, `vmHost`) comes from
-[cluster-cli.md](cluster-cli.md).
+the alive check, `core.vmCopy`) is built; it reaches the VM runner only through
+`cli/src/commands/restore/vm_host.rs`. Extends [backup-restore.md](backup-restore.md) §4,
+[backup-store-ssh.md](backup-store-ssh.md) and [bootstrap.md](bootstrap.md). There is no client
+config: the repo, the backup source, the VM host and the original come from flags.
 
 ## Answer
 
 ```bash
-neo restore --vm wohlen --on brugg
+neo restore ./wohlen-config --vm wohlen --on homeserver@brugg --original homeserver@wohlen
 ```
 
 - One command on a laptop starts `wohlen` from its backup as a QEMU/KVM VM on `brugg`.
@@ -64,9 +63,9 @@ exist.
 
 | Flag | Default | Meaning |
 |------|---------|---------|
-| `--vm [NAME]` | the repo's `core.hostname` | Restore into a VM. With a cluster config, `NAME` is the machine entry; its `repo` and `store` fill the repo and `--from-store` when not given. |
-| `--on HOST` | required | A cluster machine with `vmHost = true`, `user@host[:port]`, an ssh_config alias, or `local`. |
-| `--original LOGIN` | the machine's cluster `ssh` | Where the alive check looks for the original. |
+| `--vm [NAME]` | the repo's `core.hostname` | Restore into a VM named `NAME`. The repo and the backup source come from the usual restore flags. |
+| `--on HOST` | required | `user@host[:port]`, an ssh_config alias, or `local`. |
+| `--original LOGIN` | none | Where the alive check looks for the original. |
 | `--force` | off | Restore (and later start) even when the original answers. |
 | `--memory SIZE` | `8G` | Guest RAM. Preflight refuses more than the host's `MemAvailable` minus 2 GiB. |
 | `--cores N` | `4` | Guest vCPUs, at most the host's CPU count. |
@@ -76,7 +75,7 @@ exist.
 | `--backup-dir PATH` | none | A backup folder on the VM host, shared read-only into the installer (§10). |
 | `--keep-on-failure` | off | Keep the image and both key copies after a failed restore. |
 
-Without a cluster config the same command works with explicit flags:
+Example:
 `neo restore ./wohlen-config --vm wohlen --on homeserver@brugg --original homeserver@wohlen`.
 
 **Disk size.** qcow2 is thin, so the virtual size costs nothing until the guest writes. The
@@ -125,7 +124,7 @@ runtime (§8) to the host with `nix copy` first.
 
 | # | Who | Where | What |
 |---|-----|-------|------|
-| 1 | client | laptop | Resolve the machine: cluster entry or flags. Stage the repo (or extract it from the backup, as `remote::run` does today). Read `core.hostname`, the recorded host key (`core.secrets.hostKey`), the disko settings. |
+| 1 | client | laptop | Read the flags. Stage the repo (or extract it from the backup, as `remote::run` does today). Read `core.hostname`, the recorded host key (`core.secrets.hostKey`), the disko settings. |
 | 2 | client | laptop | **Alive check** (§13). Stop here when the original answers, unless `--force`. |
 | 3 | client | laptop | Take the client lock `vm/<host>/<name>` (§12). |
 | 4 | client → host | host | `nix copy` neo and `neo-vm-runtime` to the host. `neo vm-host preflight`: `/dev/kvm` read/write, user lingering, free RAM, CPUs, free disk, a free SSH port, no VM with that name. |
@@ -290,16 +289,16 @@ Images on a Neo host share the root filesystem with `/nix`; see Open questions.
 
 | Command | Does |
 |---------|------|
-| `neo vm list [--on HOST]` | Every VM on HOST, or on all `vmHost` machines and `local`: name, phase, unit state, SSH port, uptime. |
+| `neo vm list [--on HOST]` | Every VM on HOST, or on `local` and every host with a folder in `~/.config/neo/vm/`: name, phase, unit state, SSH port, uptime. |
 | `neo vm start NAME [--on HOST] [--force]` | Alive check again, then decrypt the client key file and start in disk mode. |
 | `neo vm stop NAME [--now]` | QMP `system_powerdown`, wait up to 180 s, then QMP `quit`. `--now` quits at once. |
 | `neo vm rm NAME [--yes]` | Stop, remove the runtime directory, delete the image and the state directory, delete the client key file. |
 | `neo vm console NAME` | `ssh -t HOST socat -,raw,echo=0 UNIX-CONNECT:…/console.sock`. |
 | `neo vm ssh NAME [-- CMD]` | `ssh -J HOST -p <port> homeserver@127.0.0.1`, host key checked against the escrowed one. |
 
-`HOST` may be left out when only one host has a VM of that name. Until the cluster config
-lands, the client knows a host from its key files: `neo vm list` without `--on` asks `local`
-and every host with a folder in `~/.config/neo/vm/`.
+`HOST` may be left out when only one host has a VM of that name. The client knows a host from
+its key files: `neo vm list` without `--on` asks `local` and every host with a folder in
+`~/.config/neo/vm/`.
 
 ## 9. Hardware differences and the VM profile
 
@@ -397,7 +396,7 @@ take `system`: an activation of the host does not touch the VM.
 
 **Phase 2 check** (restore and every `neo vm start`):
 
-1. The address: `--original`, else the cluster `ssh` field, else the plan says "not checked" and
+1. The address: `--original`, else the plan says "not checked" and
    `--force` is required.
 2. `ssh-keyscan -T 10 -t ed25519` on that address (host and port from `ssh -G`, so an
    ssh_config alias works). When the key matches the recorded host key (`core.secrets.hostKey`,
@@ -522,10 +521,8 @@ Found on the way:
 
 ## 15. Work split
 
-Two agents, one interface. Neither touches the Phase 1 files
-(`cli/src/commands/{status,logs,service}.rs`, `cli/src/utils/units/`, `cli/src/cluster/`). Both
-read the cluster config only through the Phase 1 API (`Machine { ssh, repo, store, vm_host }`);
-until it lands, `--on` and `--original` take logins and `--vm` needs a repo or backup flags.
+Two agents, one interface. `--on` and `--original` take logins, and `--vm` needs a repo or
+backup flags.
 
 **C1: VM runner, LUKS image, `neo vm` lifecycle.**
 
@@ -557,7 +554,7 @@ until it lands, `--on` and `--original` take logins and `--vm` needs a repo or b
 
 | Item | Shape |
 |------|-------|
-| `vm::open(spec: &str) -> Result<Box<dyn VmHost>>` | `local`, a login or an alias (one resolver, `vm::remote::resolve`, for the cluster lookup to replace) |
+| `vm::open(spec: &str) -> Result<Box<dyn VmHost>>` | `local`, a login or an alias (one resolver, `vm::remote::resolve`) |
 | `VmHost::label(&self) -> &str` | `local` or the login, for messages and the client key path |
 | `VmHost::preflight(&self, &VmSpec) -> Result<HostFacts>` | `Err` lists every refusal (x86_64, Nix, `/dev/kvm`, lingering on a remote host, RAM, cores, name taken, `--backup-dir`, ports); warnings are printed |
 | `VmHost::create(&self, &VmSpec, &DiskKey) -> Result<Box<dyn Install>>` | §5 steps 4 (`nix copy`), 6 (the client key file: kept when it exists, else written for `key_recipients`; the same ciphertext goes next to the image), 7–9: starts installer mode, holds the host lock, opens the tunnel; with `admin_key` it also waits for `INSTALLER_TEST` |
@@ -570,7 +567,6 @@ until it lands, `--on` and `--original` take logins and `--vm` needs a repo or b
 | `DiskKey` | `new()`, `save(path, recipients)`, `load(path, identities)`, `decrypt(bytes, identities)`; `Debug` prints `DiskKey(…)` |
 | `vm::client_key_path(host, name)`, `vm::client_lock(host, name)` | `~/.config/neo/vm/<host>/<name>.key.age` (the host label percent-encoded, so `neo vm` can list the hosts again); the client lock `vm/<host>/<name>` |
 | helpers | `vm::parse_size("8G")`, `vm::key::recipients(admin_pub, &doc)`, `vm::key::admin_public_key(path)`, `LockSpec::vm(name)` |
-| `vm_host::machine(name) -> Result<Option<Machine>>` | the cluster entry (`ssh`, `repo`, `store`, `vm_host`) from the Phase 1 API |
 
 C2 tests with a fake `VmHost`. C1 tests with an ignored live test
 (`cargo test live_local_vm -- --ignored`, needs `/dev/kvm`, `age`, `NEO_VM_RUNTIME` and

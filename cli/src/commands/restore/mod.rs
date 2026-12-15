@@ -21,7 +21,7 @@ pub(crate) mod local;
 pub(crate) mod remote;
 mod remote_store;
 pub(crate) mod store;
-pub(crate) mod vm;
+mod vm;
 pub(crate) mod vm_host;
 mod vm_profile;
 

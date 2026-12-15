@@ -76,49 +76,6 @@ fn valid_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-fn first_login(m: &vm_host::Machine) -> Option<String> {
-    m.ssh.first().map(|s| ssh::with_user(s, "homeserver"))
-}
-
-fn with_machine(args: &RestoreArgs, name: Option<&str>) -> Result<RestoreArgs> {
-    let mut a = args.clone();
-    let Some(m) = name.map(vm_host::machine).transpose()?.flatten() else {
-        return Ok(a);
-    };
-    let no_source = a.from_backup.is_none() && a.backup_dir.is_none() && a.from_store.is_empty();
-    if a.repo.is_none() && no_source {
-        a.repo = m.repo.clone();
-    }
-    if no_source {
-        if let Some(store) = &m.store {
-            let login = match vm_host::machine(store)? {
-                Some(sm) => first_login(&sm).unwrap_or_else(|| store.clone()),
-                None => store.clone(),
-            };
-            a.from_store = vec![login];
-        }
-    }
-    if a.original.is_none() {
-        a.original = first_login(&m);
-    }
-    Ok(a)
-}
-
-pub(crate) fn host_spec(on: &str) -> Result<String> {
-    if on == LOCAL {
-        return Ok(LOCAL.into());
-    }
-    match vm_host::machine(on)? {
-        Some(m) if !m.vm_host => {
-            bail!("{on} may not run VMs: set vmHost = true on it in the cluster config")
-        }
-        Some(m) => {
-            first_login(&m).with_context(|| format!("{on} has no ssh login in the cluster config"))
-        }
-        None => Ok(on.to_string()),
-    }
-}
-
 fn host_name(spec: &str) -> String {
     if spec == LOCAL {
         return fs::read_to_string("/proc/sys/kernel/hostname")
@@ -514,8 +471,8 @@ pub(super) fn run(args: &RestoreArgs) -> Result<()> {
             bail!("with --vm, a backup folder is --backup-dir PATH: a folder on the VM host, shared into the VM");
         }
     }
-    let host = host_spec(on)?;
-    let mut base = with_machine(args, named)?;
+    let host = on.to_string();
+    let mut base = args.clone();
 
     let work = TempDir::new("neo-restore-vm")?;
     let admin_key = base
