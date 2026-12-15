@@ -220,7 +220,10 @@ fn open_from_backup(
         own_ssh_config: false,
     };
     let (source, only) = match &args.from_backup {
-        Some(spec) => (store::backup_source(spec, &dirs.work)?, true),
+        Some(spec) => (
+            store::backup_source(spec, &dirs.work, admin_keys.first().map(PathBuf::as_path))?,
+            true,
+        ),
         None => {
             let mut picked = None;
             for r in routes {
@@ -235,6 +238,7 @@ fn open_from_backup(
             }
         }
     };
+    access.warn_locked_keys();
     let source = backup::detect(&access, source)?;
     let repo = if args.repo.is_none() {
         let out = dirs.work.join("from-backup");

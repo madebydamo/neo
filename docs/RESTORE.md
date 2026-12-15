@@ -46,6 +46,8 @@ nix run github:madebydamo/neo#neo -- restore --from-backup user@backup.example.c
 
 `neo backup extract-config user@backup.example.com:myhome` only copies the repo out (push it somewhere first). For a [backup store](INSTALL.md#backup-store) the location is `https://<name in the store>@backup.example.com/<folder>`; your key must be in that server's list on the store.
 
+**Key with a passphrase: load it into your SSH agent first** (`ssh-add <key>`). Neo runs every SSH login to a backup in batch mode (also the ones restic and sftp start), so ssh cannot ask for the passphrase and the login fails with `Permission denied (publickey)`, although `--key` names the right file. The agent signs for that file; age still asks for the passphrase once when it opens `neo-backup.age`. A key without a passphrase needs no agent. Before the first login Neo warns about each key file that has a passphrase but is not in your agent, or that does not exist, and repeats the hint when the login is denied. With `--host` the new machine gets a copy of the key file and can use a key with a passphrase only through your forwarded agent (`--from-store`, direct way).
+
 A server that backs up to a [backup store](INSTALL.md#backup-store) is easiest to restore from the store's own page, `https://<subdomain>.<domain>` of the store: it lists every server with its last backup, the keys that may restore it, and the filled-in command for your computer or for a NixOS installer on the new machine. Its **From this server** tab runs the restore on the store itself: you give the new machine (`root@IP`) and paste your admin key, which is deleted after that job ([design](design/backup-store-rescue.md)).
 
 ### When the store's web address is down: `--from-store`
@@ -60,7 +62,8 @@ neo restore <repo> --from-store homeserver@brugg --host …         # repo given
 neo backup extract-config --from-store homeserver@brugg --client meilen --out meilen-config
 ```
 
-- `<login>` is anything `ssh` takes: `user@host`, `ssh://user@host:port` or an alias. Repeat `--from-store` for several stores.
+- `<login>` is anything `ssh` takes: `user@host`, `ssh://user@host:port` or an alias. Repeat `--from-store` for several stores. This login and the hop through it to the backup account use `--key` as well as your ssh_config and agent (a key with a passphrase: through your agent, see above).
+- The store on a server never holds that server's own backup: take brugg's from another store (`--from-store homeserver@meilen --client brugg`).
 - Neo compares the store's restore keys with yours (`--key`, `~/.ssh/*.pub`, your agent) and says per server "you can restore this with ~/.ssh/id_ed25519" or which keys it accepts. Without `--client` it takes the only server your keys open, or asks. An encrypted backup opens only with the key file, not with an agent key alone.
 - The store's host key comes through your authenticated login and is pinned; a wrong one stops the connection.
 - For scripts: `--from-backup ssh+store://meilen@homeserver@brugg/backup/meilen`.

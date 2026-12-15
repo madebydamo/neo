@@ -43,6 +43,77 @@ pub fn fingerprint(file: &Path, stdin: &[u8]) -> Option<String> {
         .map(str::to_string)
 }
 
+pub fn has_passphrase(file: &Path) -> bool {
+    Command::new("ssh-keygen")
+        .args(["-y", "-P", "", "-f"])
+        .arg(file)
+        .stdin(Stdio::null())
+        .output()
+        .is_ok_and(|o| {
+            !o.status.success() && String::from_utf8_lossy(&o.stderr).contains("passphrase")
+        })
+}
+
+fn agent_fingerprints() -> Vec<String> {
+    Command::new("ssh-add")
+        .args(["-l", "-E", "sha256"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter_map(|l| l.split_whitespace().nth(1).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn locked_keys(files: &[PathBuf]) -> Vec<PathBuf> {
+    let mut locked: Vec<PathBuf> = Vec::new();
+    for f in files {
+        if !locked.contains(f) && has_passphrase(f) {
+            locked.push(f.clone());
+        }
+    }
+    if locked.is_empty() {
+        return locked;
+    }
+    let agent = agent_fingerprints();
+    locked.retain(|f| fingerprint(f, b"").is_none_or(|fp| !agent.contains(&fp)));
+    locked
+}
+
+pub fn locked_keys_message(files: &[PathBuf]) -> Option<String> {
+    let locked = locked_keys(files);
+    if locked.is_empty() {
+        return None;
+    }
+    let shown: Vec<String> = locked.iter().map(|p| p.display().to_string()).collect();
+    let quoted: Vec<String> = shown
+        .iter()
+        .map(|p| crate::utils::command::shell_quote(p))
+        .collect();
+    let agent = std::env::var_os("SSH_AUTH_SOCK").is_some_and(|s| !s.is_empty());
+    let load = if agent {
+        format!("ssh-add {}", quoted.join(" "))
+    } else {
+        format!("eval \"$(ssh-agent)\" && ssh-add {}", quoted.join(" "))
+    };
+    let (what, it) = match shown.len() {
+        1 => (format!("{} has a passphrase", shown[0]), "it"),
+        _ => (format!("{} have a passphrase", shown.join(", ")), "them"),
+    };
+    let place = if agent {
+        "your SSH agent does not hold"
+    } else {
+        "no SSH agent runs here to hold"
+    };
+    Some(format!(
+        "{what} and {place} {it}. Neo logs in to the backup without prompts (BatchMode), so ssh cannot use {it} and the login fails with \"Permission denied (publickey)\". Load {it} first: {load}"
+    ))
+}
+
 pub fn with_user(spec: &str, user: &str) -> String {
     if spec.contains('@') {
         spec.to_string()

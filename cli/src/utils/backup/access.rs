@@ -24,6 +24,27 @@ pub struct Access {
 }
 
 impl Access {
+    pub fn warn_locked_keys(&self) {
+        if self.own_ssh_config {
+            return;
+        }
+        for k in self.identities.iter().filter(|k| !k.exists()) {
+            eprintln!("! {}: no such key file", k.display());
+        }
+        if let Some(m) = crate::utils::ssh::locked_keys_message(&self.identities) {
+            eprintln!("! {m}");
+        }
+    }
+
+    fn denied_hint(&self, why: &str) -> String {
+        if self.own_ssh_config || !why.contains("Permission denied") {
+            return String::new();
+        }
+        crate::utils::ssh::locked_keys_message(&self.identities)
+            .map(|m| format!("\n{m}"))
+            .unwrap_or_default()
+    }
+
     /// `ssh` with the keys and the settings' extraOptions. ssh takes the first
     /// value of an option, so the destination's own options come first: a
     /// store over SSH pins its host key (`StrictHostKeyChecking=yes`, its
@@ -36,6 +57,11 @@ impl Access {
         if self.own_ssh_config {
             args.extend(["-o".into(), "BatchMode=yes".into()]);
             return args;
+        }
+        for a in args.iter_mut() {
+            if let Some(login) = a.strip_prefix("ProxyJump=") {
+                *a = format!("ProxyCommand={}", self.jump_command(login));
+            }
         }
         args.extend([
             "-o".into(),
@@ -52,6 +78,16 @@ impl Access {
             args.push(k.display().to_string());
         }
         args
+    }
+
+    fn jump_command(&self, login: &str) -> String {
+        let mut argv: Vec<String> = Vec::new();
+        for k in self.identities.iter().filter(|k| k.exists()) {
+            argv.push("-i".into());
+            argv.push(k.display().to_string());
+        }
+        argv.extend(["-W".into(), "[%h]:%p".into(), login.to_string()]);
+        shell_join("ssh", argv)
     }
 
     pub(super) fn ssh_line(&self, source: &Source) -> String {
@@ -99,7 +135,11 @@ impl Access {
                 if out.status.success() {
                     return Ok(true);
                 }
-                let err = String::from_utf8_lossy(&out.stderr);
+                let err: String = String::from_utf8_lossy(&out.stderr)
+                    .lines()
+                    .filter(|l| !l.contains("Identity file"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 if err.contains("not found") || err.contains("No such file") {
                     return Ok(false);
                 }
@@ -112,10 +152,11 @@ impl Access {
                     .filter(|o| !o.status.success())
                     .map(|o| String::from_utf8_lossy(&o.stderr).trim().to_string())
                     .filter(|w| !w.is_empty());
-                match why {
-                    Some(w) => bail!("cannot reach the backup at {dest}: {w}"),
-                    None => bail!("cannot reach the backup at {dest}: {}", err.trim()),
-                }
+                let why = why.unwrap_or_else(|| err.trim().to_string());
+                bail!(
+                    "cannot reach the backup at {dest}: {why}{}",
+                    self.denied_hint(&why)
+                )
             }
         }
     }

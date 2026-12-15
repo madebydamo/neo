@@ -709,7 +709,7 @@ pub(super) fn prepare(args: &RestoreArgs) -> Result<Prepared> {
     )?;
     if let Some(spec) = &args.from_backup {
         // ssh+store:// works from here only: the new machine gets the way in.
-        if let Some(route) = store::spec_route(spec)? {
+        if let Some(route) = store::spec_route(spec, Some(&key))? {
             stores.routes.push(route);
             fwd.from_backup = None;
         }
@@ -721,6 +721,12 @@ pub(super) fn prepare(args: &RestoreArgs) -> Result<Prepared> {
     // Unreadable keys must show now, not after the kexec stopped the running system.
     for k in std::iter::once(&key).chain(&fwd.backup_key) {
         fs::File::open(k).with_context(|| format!("open {}", k.display()))?;
+        if crate::utils::ssh::has_passphrase(k) {
+            eprintln!(
+                "! {} has a passphrase. The new machine gets a copy of the file and logs in to the backup without prompts, so it can use the key only through your forwarded SSH agent (--from-store with the direct way, the key loaded with ssh-add). Otherwise the login fails with \"Permission denied (publickey)\": use a key without a passphrase for the login (--backup-key).",
+                k.display()
+            );
+        }
     }
 
     // Stage it on the client: it has the credentials for a private repo. Without

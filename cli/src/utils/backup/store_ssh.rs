@@ -206,9 +206,13 @@ pub fn apply_routes(
 }
 
 /// `ssh <login> neo backup-store list --json`, with the errors explained.
-pub fn fetch(login: &str) -> Result<StoreListing> {
+pub fn fetch(login: &str, key: Option<&Path>) -> Result<StoreListing> {
     println!("Asking {login} for its backup store …");
-    let out = Command::new("ssh")
+    let mut ssh = Command::new("ssh");
+    if let Some(k) = key.filter(|k| k.exists()) {
+        ssh.arg("-i").arg(k);
+    }
+    let out = ssh
         .arg(login)
         .args(["neo", "backup-store", "list", "--json"])
         .stdin(Stdio::inherit())

@@ -104,7 +104,8 @@ neo backup extract-config --from-store homeserver@brugg --client meilen <dir>
 
 `<login>` is anything `ssh` takes: `user@host`, `ssh://user@host:port`, an ssh_config alias.
 Neo passes it to the system `ssh` as it is, so the operator's `~/.ssh/config` (ProxyJump,
-ports, keys, Tailscale names) applies.
+ports, keys, Tailscale names) applies. `--key` is added with `-i` (without `IdentitiesOnly`), so
+the login also works when ssh_config names no key for it.
 
 ### 4.2 What the CLI does, step by step
 
@@ -136,6 +137,10 @@ ssh -o ProxyJump=<login> -p <sshPort> \
 
 - `<tmp>/known_hosts` holds the `hostKey` line from step 1, under `HostKeyAlias`. The outer hop
   uses the operator's own `known_hosts`.
+- ssh does not pass `-i` to a ProxyJump hop, so on this computer `Access` turns `ProxyJump=<login>`
+  into `ProxyCommand=ssh -i <keys> -W [%h]:%p <login>`: the hop logs in with `--key` like step 1.
+  The hop has no BatchMode, so it can still ask for a passphrase; the inner login cannot (see
+  `docs/RESTORE.md`, keys with a passphrase).
 - rsync, restic (sftp) and `zfs recv` take this as their ssh command, the same as the
   `Location::Ssh` with ProxyCommand that HTTPS gives today. `source.rs` models it as a
   `Location::Ssh` with these options, so the readers in `restore.rs` do not change.

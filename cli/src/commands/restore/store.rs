@@ -42,7 +42,7 @@ pub(crate) fn open_stores(
     let mut routes = Vec::new();
     let mut listings = Vec::new();
     for login in logins {
-        let listing = store_ssh::fetch(login)?;
+        let listing = store_ssh::fetch(login, key)?;
         store_ssh::show(&listing, &mine);
         routes.push(StoreRoute::new(
             &listing,
@@ -93,15 +93,15 @@ pub(crate) fn open_stores(
 /// `ssh+store://<client>@<login>/<folder>`: the store's route with that
 /// backup picked (asks the login for the store's address and host key).
 /// None for any other form.
-pub(crate) fn spec_route(spec: &str) -> Result<Option<StoreRoute>> {
+pub(crate) fn spec_route(spec: &str, key: Option<&Path>) -> Result<Option<StoreRoute>> {
     let Some((client, login, folder)) = store_ssh::parse_spec(spec)? else {
         return Ok(None);
     };
-    let listing = store_ssh::fetch(&login)?;
+    let listing = store_ssh::fetch(&login, key)?;
     let report = listing
         .client(&client)
         .with_context(|| format!("the store on {login} holds no client {client}"))?;
-    let mine = store_ssh::my_keys(&[]);
+    let mine = store_ssh::my_keys(&key.map(Path::to_path_buf).into_iter().collect::<Vec<_>>());
     println!(
         "  {}: {}",
         client,
@@ -118,8 +118,8 @@ pub(crate) fn spec_route(spec: &str) -> Result<Option<StoreRoute>> {
 
 /// `--from-backup`: `ssh+store://…` ([`spec_route`]) or any form
 /// [`Source::from_location`] takes.
-pub(crate) fn backup_source(spec: &str, work: &Path) -> Result<Source> {
-    match spec_route(spec)? {
+pub(crate) fn backup_source(spec: &str, work: &Path, key: Option<&Path>) -> Result<Source> {
+    match spec_route(spec, key)? {
         Some(route) => route.picked_source(work)?.context("no backup picked"),
         None => Source::from_location(spec),
     }

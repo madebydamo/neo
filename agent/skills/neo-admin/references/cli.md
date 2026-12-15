@@ -142,7 +142,7 @@ What a backup store holds, read over your normal SSH login to the store's server
 
 ### `neo backup extract-config <BACKUP> [--out DIR] [--key KEY] [--backup-key KEY]`
 
-Copy the config repo out of a backup (encrypted or plain files), e.g. when the server and its repo are gone. `BACKUP`: `user@host:folder`, `ssh://user@host:port/folder`, `https://name@store/folder` (backup store), `ssh+store://name@<login>/folder` (a backup store over SSH) or a local folder. Instead of `BACKUP`: `--from-store <LOGIN> [--client NAME]`. `--out` default `neo-config`. `--key`: admin ssh-ed25519 private key that opens the encrypted backup (default `~/.ssh/id_ed25519`). `--backup-key`: another key for the SSH login to the backup.
+Copy the config repo out of a backup (encrypted or plain files), e.g. when the server and its repo are gone. `BACKUP`: `user@host:folder`, `ssh://user@host:port/folder`, `https://name@store/folder` (backup store), `ssh+store://name@<login>/folder` (a backup store over SSH) or a local folder. Instead of `BACKUP`: `--from-store <LOGIN> [--client NAME]`. `--out` default `neo-config`. `--key`: admin ssh-ed25519 private key that opens the encrypted backup (default `~/.ssh/id_ed25519`). `--backup-key`: another key for the SSH login to the backup. A key with a passphrase must be in your SSH agent (`ssh-add`): every SSH login to the backup (restic and sftp too) runs with `BatchMode=yes` and fails with `Permission denied (publickey)` otherwise. The `--from-store` login uses `--key` as well as your ssh_config and agent.
 
 ### `neo restore [REPO] [options]`
 
@@ -159,7 +159,7 @@ Rebuild a machine from its config repo and its backup. **It erases the target di
 | `--disk <DISK>` | Disk to install onto (sets `disko.mainDisk`), e.g. `/dev/disk/by-id/…` |
 | `--additional-disk MOUNT=DISK` | Put the additional disk at that mount point onto this disk (`MOUNT=none` leaves it out, its files stay on the main disk). Repeat per disk. Without these, restore reads the target's disks and asks for each configured disk that is not there; with `--yes` a missing disk is an error that lists the target's disks |
 | `--disko zfs\|ext4` | Turn on Neo's disk layout with this format in the restored config (`disko.enabled`, `disko.filesystem`): moves a machine partitioned by hand onto it |
-| `--key <KEY>` | Admin ssh-ed25519 private key (default `~/.ssh/id_ed25519`) |
+| `--key <KEY>` | Admin ssh-ed25519 private key (default `~/.ssh/id_ed25519`). With a passphrase: `ssh-add` it first (backup logins run in batch mode) |
 | `--backup-key <KEY>` | Another key that may log in to the backup |
 | `--data backup\|none` | Data from the configured backup (default) or none (empty install) |
 | `--data-from <DIR>` | Read a plain-files backup from this folder on the target (a mounted disk) |

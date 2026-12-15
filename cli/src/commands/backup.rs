@@ -43,7 +43,7 @@ pub fn list(logins: &[String], key: Option<PathBuf>) -> Result<()> {
     let extra: Vec<PathBuf> = key.into_iter().collect();
     let mine = store_ssh::my_keys(&extra);
     for login in logins {
-        let listing = store_ssh::fetch(login)?;
+        let listing = store_ssh::fetch(login, extra.first().map(PathBuf::as_path))?;
         store_ssh::show(&listing, &mine);
         println!("  Restore one: neo restore --from-store {login} --client <name> --host root@<new machine>");
         println!();
@@ -83,7 +83,7 @@ pub fn extract_config(
     let key = key.or_else(default_key);
     let work = TempDir::new("neo-backup")?;
     let (source, store_key) = match from {
-        ConfigFrom::Backup(b) => (store::backup_source(b, work.path())?, None),
+        ConfigFrom::Backup(b) => (store::backup_source(b, work.path(), key.as_deref())?, None),
         ConfigFrom::Store { login, client } => {
             let stores = store::open_stores(
                 std::slice::from_ref(login),
@@ -104,6 +104,7 @@ pub fn extract_config(
         work: work.path().to_path_buf(),
         own_ssh_config: false,
     };
+    access.warn_locked_keys();
     let source = backup::detect(&access, source)?;
     println!("Reading the {} …", source.describe());
     let rel = backup::extract_config(&access, &source, out)?;
