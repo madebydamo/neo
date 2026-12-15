@@ -144,6 +144,15 @@
         for = "0s";
         summary = "{{ $labels.program }} on {{ $labels.host }} crashed and wrote a core dump ({{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ else }}one or more{{ end }} in the last hour). `coredumpctl` on that server shows the dumps.";
       })
+      (rule {
+        uid = "neo-alert-delivery-failed";
+        title = "Alerts do not reach anybody";
+        expr = ''sum by (host, integration) (increase(grafana_alerting_notifications_failed_total[1h]))'';
+        above = 0;
+        for = "15m";
+        severity = "critical";
+        summary = "Grafana on {{ $labels.host }} could not deliver {{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ else }}some{{ end }} alert notifications through {{ $labels.integration }} in the last hour. `docker logs grafana | grep 'Notify for alerts failed'` names the error.";
+      })
     ]
     ++ iso.alertRules;
 
