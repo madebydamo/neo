@@ -284,7 +284,7 @@
               };
 
               # Inbound webhooks (hermes/webhook.nix): other modules add routes,
-              # e.g. monitoring's Grafana alerts. Senders sign with the HMAC key
+              # e.g. monitoring's Grafana alerts. Senders authenticate with the key
               # in webhook.secretFile (generated, never in Nix).
               webhook = {
                 routes = mkOption {

@@ -159,7 +159,7 @@
         done
       '';
 
-      # Signed like Hermes' generic V1 webhook. No link: Telegram would preview Grafana's home page under every alert.
+      # No link: Telegram would preview Grafana's home page under every alert.
       alertTitle = ''{{ if eq .Status "firing" }}🔴 {{ .CommonLabels.alertname }}{{ else }}✅ Resolved: {{ .CommonLabels.alertname }}{{ end }}'';
       alertBody = ''{{ range .Alerts }}{{ if eq .Status "resolved" }}(resolved) {{ end }}{{ or .Annotations.summary .Labels.alertname }}{{ "\n" }}{{ end }}'';
       hermesReceiver = uid: {
@@ -169,10 +169,7 @@
         settings = {
           url = "http://host.docker.internal:${toString hermes.webhook.port}/webhooks/grafana";
           httpMethod = "POST";
-          hmacConfig = {
-            secret = "$__file{${hermesSecretPath}}";
-            header = "X-Webhook-Signature";
-          };
+          headers."X-Gitlab-Token" = "$__file{${hermesSecretPath}}";
           title = alertTitle;
           message = alertBody;
         };
@@ -405,7 +402,10 @@
 
         neo.services.hermes.webhook.routes = mkIf alertsOn {
           grafana =
-            {inherit deliver;}
+            {
+              inherit deliver;
+              signature = "gitlab";
+            }
             // (
               if cfg.assistantInvestigates && deliver != "log"
               then {
