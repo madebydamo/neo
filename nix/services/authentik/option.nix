@@ -159,10 +159,11 @@
               auth.available = false;
             }
             // lib.neo.mkContainerDefinitions {
-              # Pinned: Authentik upgrades run DB migrations and may only skip no major versions.
-              # Read the release notes before upgrading. Keep server and worker on the same tag.
-              authentik = "ghcr.io/goauthentik/server:2026.8.7";
-              "authentik-worker" = "ghcr.io/goauthentik/server:2026.8.7";
+              # Minor tag: the docker updater pulls its patch releases (security fixes, no breaking changes).
+              # A minor upgrade runs one-way DB migrations, may skip no release and has breaking changes:
+              # read the release notes first. Keep server and worker on the same tag.
+              authentik = "ghcr.io/goauthentik/server:2026.11";
+              "authentik-worker" = "ghcr.io/goauthentik/server:2026.11";
               "authentik-db" = "postgres:16-alpine";
             }
             // lib.neo.mkAppdata "${config.neo.core.volumes.appdata}/authentik"
