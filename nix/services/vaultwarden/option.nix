@@ -29,6 +29,13 @@
               sso = lib.neo.mkSsoOption {
                 description = "Sign in to Vaultwarden with your login page account, the same one as for your other apps. You still unlock your vault with your master password.";
               };
+              signups = mkOption {
+                type = types.bool;
+                default = true;
+                description = "Let people create their own account. With Require login on, they must sign in at the login page first; without it, anyone who finds the address can. Off, only people you invite from the admin page can join, and with Sign in with the login page on, everyone allowed to open Vaultwarden there.";
+                rank = 20;
+                ui = lib.neo.ui.mkUi {label = "Allow sign-up";};
+              };
               # SSO_ONLY: hides email + master password login.
               ssoOnly = mkOption {
                 type = types.bool;
@@ -45,10 +52,13 @@
             // lib.neo.mkReverseProxyOptions {
               subdomain = "vaultwarden";
               auth.publicPaths = [
-                "^/api/"
-                "^/identity/"
-                "^/notifications/"
-                "^/icons/"
+                "^/$"
+                "^/[^/]+\\.[a-z0-9]+$"
+                "^/(app|connectors|fonts|images|locales|scripts|videos|css|vw_static|\\.well-known)/"
+                "^/(api|events|icons|notifications|attachments)/"
+                "^/alive$"
+                "^/identity/(connect|sso)/"
+                "^/identity/accounts/(prelogin|webauthn)"
               ];
             }
             // lib.neo.mkContainerDefinitions {
@@ -70,6 +80,7 @@
               '';
               notes = ''
                 Bitwarden-compatible server written in Rust. Supports organizations, collections, policies, two-factor login (including hardware keys and WebAuthn), emergency access, Send and an admin page.
+                The web vault, Send links and the Bitwarden apps open without the login page; the admin page and sign-up stay behind it. To create an account, open /signup on the Vaultwarden address: it asks for the login page and then shows the sign-up form. Invited people also need a login page account to finish joining.
                 Sign in with the login page: the Bitwarden apps and the web vault show "Use single sign-on" after you enter your email. Everyone still sets a master password on the first sign-in, because only it unlocks the vault.
               '';
               replaces = ["1Password" "LastPass" "iCloud Keychain"];

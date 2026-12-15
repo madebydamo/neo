@@ -18,16 +18,16 @@ the [admin page password](option:vaultwarden.adminToken) and keep it somewhere
 safe. Apply the change.
 
 > [!check] Vaultwarden is running
-> {{service.vaultwarden.url}} opens the Bitwarden web vault after your
-> homeserver login.
+> {{service.vaultwarden.url}} opens the Bitwarden web vault.
 > ```neo-check
 > systemctl is-active docker-vaultwarden
 > ```
 
 ## 2. Create your account
 
-At {{service.vaultwarden.url}}, create an account with your email address and a
-**master password**. The master password unlocks all your other passwords.
+Open `{{service.vaultwarden.url}}/signup` and sign in with your homeserver
+login. The sign-up form of the web vault opens. Create an account with your
+email address and a **master password**. The master password unlocks all your other passwords.
 Choose a long one that you can remember, for example four random words.
 
 > [!warning]
@@ -36,7 +36,8 @@ Choose a long one that you can remember, for example four random words.
 > paper somewhere safe at home.
 
 Each family member creates their own account the same way, with their own
-master password.
+master password. They need a homeserver login for that. When everyone has an
+account, you can switch off [Allow sign-up](option:vaultwarden.signups).
 
 ## 3. Connect the apps
 

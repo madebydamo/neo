@@ -50,6 +50,7 @@
             {
               ROCKET_ADDRESS = "0.0.0.0";
               ROCKET_PORT = toString cfg.port;
+              SIGNUPS_ALLOWED = boolToString cfg.signups;
             }
             // optionalAttrs (publicUrl != null) {
               DOMAIN = publicUrl;
@@ -57,6 +58,7 @@
             // optionalAttrs sso {
               SSO_ENABLED = "true";
               SSO_ONLY = boolToString cfg.ssoOnly;
+              SSO_SIGNUPS_ALLOWED = "true";
               SSO_AUTHORITY = tinyauth.oidcIssuer;
               SSO_CLIENT_ID = client.clientId;
               # Default scopes (email profile); tinyauth issues refresh tokens without offline_access.

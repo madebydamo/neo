@@ -22,6 +22,13 @@
           ${lib.neo.authBlock config cfg}
         }
 
+        location = /signup {
+          ${upstream}
+          rewrite ^ / break;
+          add_header Refresh "0; url=/#/signup" always;
+          ${lib.neo.authBlock config cfg}
+        }
+
         location ~ (/vaultwarden)?/api {
           ${upstream}
         }
