@@ -176,28 +176,41 @@ nothing) → **inside** (apps, server shell, services).
    apps list. On a phone the places are tabs (Internet first) and only what
    the chosen place reaches is listed.
 3. Warnings left over: apps asking for login while tinyauth is off.
-4. Default for all apps: place buttons, login and SSO toggles, and
-   **Visitors by country and IP**: one summary line ("All countries",
-   "Only CH, DE", "Blocks RU, Asia · 2 IP rules"); **Change** opens the
-   editor (`access_geo.rs`, inline partial `geoEditor`). Countries and IP
-   ranges are chips with a remove button and a text field that takes several
-   entries at once (commas or spaces); continents are seven toggle chips.
-5. Quick filters (`static/access_filter.js`): rows carry tags
+4. Default for all apps: four tiles, each with a small heading, the current
+   value and one line of help. **Reachable from** (place buttons), **Login**
+   and **Sign-in account** (a toggle; the whole tile is its label), and
+   **Visitors by country and IP**: the summary ("All countries",
+   "Only CH, DE", "Blocks RU, Asia · 2 IP rules") with an **Edit** button.
+   The whole geo tile is one button and opens the geo dialog of the default.
+5. Geo dialog (inline partials `geoDialog` and `geoEditor`, `access_geo.rs`):
+   one native `<dialog>` per geo (the default and every app), opened with
+   `showModal` from the default tile or an app's geo chip. Title "Geo & IP
+   filter for <App>" (or "…: default for all apps"), a line saying what the
+   lists follow (`GeoView.note`), the five lists, and the current summary
+   next to **Done**. Countries and IP ranges are chips with a remove button
+   and a text field that takes several entries at once (commas or spaces);
+   continents are seven toggle chips. An app's lists carry "changed" /
+   "set by app" and **Use default**. Esc, the backdrop, × and Done close it,
+   and the focus goes back to the chip or tile. Each write re-renders the
+   whole page as before; `static/access_filter.js` notes the open dialog in
+   `htmx:beforeSwap` and opens it again when the new page starts, before
+   the first paint, then puts the focus back on the control used
+   (`data-neo-geo-focus` names a `data-neo-geo-input`). A page with a
+   refused entry also opens the dialog that holds it. A dialog, not an
+   inline panel: the editor is too large for a table row, the page does not
+   move, and the default and the apps work the same way.
+6. Quick filters (`static/access_filter.js`): rows carry tags
    (`app_tags`, `access_ports::port_tags`, `bucket-<group>`); apps that do not
    match hide, ports dim. The choice survives re-renders (sessionStorage).
-6. Apps: a row per app, places → geo chip → login page → account → who gets
+7. Apps: a row per app, places → geo chip → login page → account → who gets
    in; a place is red when the internet reaches the app without a login. The
-   geo chip shows the summary of what the app uses (its own lists, else the
-   default) and opens the same editor below the row, with "changed" /
-   "set by app" and **Use default** per list. Badges "changed" /
-   "set by app"; **Use defaults** removes the app's values, its geo lists
-   included. One geo editor is open at a time; which one survives the
-   re-render after a click (sessionStorage `neo.accessGeo`,
-   `static/access_filter.js`), and so does the focus of the field you typed
-   in.
-7. All ports in detail (closed; `access_ports.rs`): every port from its scope
+   geo chip is a button (border, hover, focus ring, chevron) with the summary
+   of what the app uses (its own lists, else the default); it opens the
+   app's geo dialog. Badges "changed" / "set by app"; **Use defaults**
+   removes the app's values, its geo lists included.
+8. All ports in detail (closed; `access_ports.rs`): every port from its scope
    through the firewall, with its protection.
-8. Logins: SSH keys (type, name, last characters), SSH access (`core.ssh.access`), password login, console
+9. Logins: SSH keys (type, name, last characters), SSH access (`core.ssh.access`), password login, console
    password, NetBird SSH; login page users, providers, groups, OIDC apps.
    The links open the System pane (`/configuration/core/core?focus=…`).
 
