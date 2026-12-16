@@ -182,23 +182,43 @@ nothing) → **inside** (apps, server shell, services).
    **Visitors by country and IP**: the summary ("All countries",
    "Only CH, DE", "Blocks RU, Asia · 2 IP rules") with an **Edit** button.
    The whole geo tile is one button and opens the geo dialog of the default.
-5. Geo dialog (inline partials `geoDialog` and `geoEditor`, `access_geo.rs`):
-   one native `<dialog>` per geo (the default and every app), opened with
-   `showModal` from the default tile or an app's geo chip. Title "Geo & IP
-   filter for <App>" (or "…: default for all apps"), a line saying what the
-   lists follow (`GeoView.note`), the five lists, and the current summary
-   next to **Done**. Countries and IP ranges are chips with a remove button
-   and a text field that takes several entries at once (commas or spaces);
-   continents are seven toggle chips. An app's lists carry "changed" /
-   "set by app" and **Use default**. Esc, the backdrop, × and Done close it,
-   and the focus goes back to the chip or tile. Each write re-renders the
-   whole page as before; `static/access_filter.js` notes the open dialog in
-   `htmx:beforeSwap` and opens it again when the new page starts, before
-   the first paint, then puts the focus back on the control used
-   (`data-neo-geo-focus` names a `data-neo-geo-input`). A page with a
-   refused entry also opens the dialog that holds it. A dialog, not an
-   inline panel: the editor is too large for a table row, the page does not
-   move, and the default and the apps work the same way.
+5. Geo dialog (`templates/access_geo.html.hbs`, partials
+   `partials/access_geo_*`, `access_geo.rs`, `static/access_geo.js`): one
+   shared native `<dialog id="access-geo-dialog">` next to `#access-page`,
+   not inside it, so no swap of the page (a toggle, an evaluation refresh)
+   touches it. The page renders it only when the request does not target
+   `#access-page` (`HX-Target`), so a page swap never brings a second one.
+   The default tile and every app's geo chip (`data-neo-geo-open`) load that
+   geo with `GET /access/geo?key=…` into the dialog and then `showModal`.
+   Title "Geo & IP filter for <App>" (or "…: default for all apps"), a line
+   saying what the lists follow (`GeoView.note`), the five lists as cards,
+   and the current summary next to **Done**. Countries and IP ranges are
+   chips with a remove button and a text field that takes several entries
+   at once (commas or spaces); continents are seven toggle chips. An app's
+   lists carry "changed" / "set by app" and **Use default**. Esc, the
+   backdrop, × and Done close it, and the focus goes back to the chip or
+   tile.
+
+   Writes never re-render the dialog. Each one posts `path`, `op`
+   (`add`, `remove`, `toggle`, `default`) and `value` to
+   `POST /access/geo/set` from its card (`data-neo-geo-card`), so the
+   server works on the list as it is now, not on a list the browser
+   computed earlier. The answer is the card's list part only
+   (`data-neo-geo-region`, swapped `outerHTML`) plus out-of-band its error
+   line, the note, the summary and the opener chip or tile on the page.
+   The text field and its form stay in place: the typed text is sent and
+   the field cleared at once, so the cursor stays and the next entry can be
+   typed while the first is saved. `hx-sync="closest dialog:queue all"`
+   runs the writes one after another, in order. A refused entry comes back
+   as the card's error; the script puts the text back into the field (before
+   anything typed since) and marks it. When the control used is gone, the
+   focus goes to the next chip of the list (else the last one, else the
+   field), to the same continent chip, or after **Use default** to the
+   field or the first continent. On close, after at least one write (once
+   the queued ones are done), `#access-page` is fetched once more, so the
+   counts, tags and the other apps that follow the default are right.
+   A dialog, not an inline panel: the editor is too large for a table row,
+   the page does not move, and the default and the apps work the same way.
 6. Quick filters (`static/access_filter.js`): rows carry tags
    (`app_tags`, `access_ports::port_tags`, `bucket-<group>`); apps that do not
    match hide, ports dim. The choice survives re-renders (sessionStorage).
@@ -219,15 +239,17 @@ for `apply_edit` (settings lock, secrets routing, like the form). Only the
 three defaults, the five `access.defaultGeo.<field>` lists and an app's
 `ingress` / `auth.enabled` / `sso` / `geo.<field>` are accepted. A value equal
 to what the setting follows becomes an unset (an empty list for a default geo
-list, the default's list for an app's). `op=add` sends the typed text as
-`value`: the entries are added to the list the field shows now (an app that
-followed the default keeps the default's entries as its own). Geo entries are
+list, the default's list for an app's). Geo lists also take `op`
+(`/access/geo/set` shares `ops_for`): `add` adds the typed entries in `value`
+to the list the field shows now (an app that followed the default keeps the
+default's entries as its own), `remove` and `toggle` take one entry, and
+`default` sets the list to what it follows, which unsets it. Geo entries are
 checked before the write: country codes two letters (upper-cased),
 continents AF, AN, AS, EU, NA, OC or SA, IP addresses and ranges as Nix
 `ipRange` accepts them and also valid addresses with a prefix that fits, and
 no range in both IP lists. Lists are stored sorted and without repeats. A
-refused entry comes back under its field with the typed text kept, not as a
-page error. The page reads the
+refused entry comes back under its field, not as a page error. The page
+reads the
 editable values from `settings.toml` and only the structure from the
 evaluation, so it shows a click's result before the next evaluation.
 
