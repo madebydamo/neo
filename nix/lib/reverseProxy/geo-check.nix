@@ -5,6 +5,7 @@
     ...
   }: let
     geo = (import ./geo.nix {inherit lib;}).libExtensions.geo.neo;
+    ingress = (import ./ingress.nix {inherit lib;}).libExtensions.ingress.neo;
 
     inherit (import ../../output/_check.nix {inherit lib;}) expectTrue expectEq;
 
@@ -62,6 +63,10 @@
           default $http_x_continent;
         }
       ${maps}
+      ${ingress.mkIngressMapsConf {
+        services = {};
+        netbirdRanges = ["100.70.0.0/16"];
+      }}
         set_real_ip_from 127.0.0.1;
         real_ip_header X-Real-IP;
         client_body_temp_path /tmp/nginx-geo/body;
@@ -128,6 +133,7 @@
       want neo.example.com 203.0.113.50 RU EU 404 ""
       want neo.example.com 198.51.100.4 CH EU 404 ""
       want neo.example.com 192.168.1.5 RU EU 200 p0
+      want neo.example.com 100.95.65.17 RU EU 200 p0
       want neo.example.com 203.0.113.7 RU EU 404 ""
       want neo.example.com 203.0.113.50 RU EU 200 p0 /_neo404/x
       want example.com 203.0.113.50 US NA 200 p0
@@ -137,6 +143,12 @@
       want pastebin.example.com 203.0.113.7 DE EU 200 p1
       want pastebin.example.com 198.51.100.4 CH EU 404 ""
       want pastebin.example.com 192.168.1.5 DE EU 200 p1
+      want pastebin.example.com 100.95.65.17 "" "" 200 p1
+      want pastebin.example.com fd7a:115c:a1e0::5 "" "" 200 p1
+      want pastebin.example.com 100.70.0.9 "" "" 200 p1
+      want pastebin.example.com fd00::5 "" "" 200 p1
+      want pastebin.example.com 127.0.0.2 "" "" 200 p1
+      want pastebin.example.com 100.63.0.1 "" "" 404 ""
       want pastes.example.com 203.0.113.50 CH EU 200 p1
       want pastes.example.com 203.0.113.50 DE EU 404 ""
       want vaultwarden.example.com 203.0.113.50 CH EU 200 p1

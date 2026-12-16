@@ -48,8 +48,8 @@
   fieldText = {
     countryWhitelist = {
       label = "Allowed countries";
-      default = "Two-letter country codes allowed to reach your apps, e.g. CH, DE. Empty allows all countries; otherwise only these (plus your home network).";
-      app = "Two-letter country codes allowed to open this app, e.g. CH, DE. Empty allows all countries; otherwise only these (plus your home network).";
+      default = "Two-letter country codes allowed to reach your apps, e.g. CH, DE. Empty allows all countries; otherwise only these (plus your home network, Tailscale and NetBird).";
+      app = "Two-letter country codes allowed to open this app, e.g. CH, DE. Empty allows all countries; otherwise only these (plus your home network, Tailscale and NetBird).";
       example = ["CH" "DE" "AT"];
     };
     countryBlacklist = {
@@ -72,8 +72,8 @@
     };
     ipBlacklist = {
       label = "Always block IPs";
-      default = "IP addresses or ranges that are always blocked, even from an allowed country or your home network.";
-      app = "IP addresses or ranges that can never open this app, even from an allowed country or your home network.";
+      default = "IP addresses or ranges that are always blocked, even from an allowed country, your home network, Tailscale or NetBird.";
+      app = "IP addresses or ranges that can never open this app, even from an allowed country, your home network, Tailscale or NetBird.";
       example = ["198.51.100.0/24"];
     };
   };
@@ -127,14 +127,6 @@
       map "$neo_geo_policy:$geoip2_data_continent_code" $continent-blacklist {
           default yes;
       ${denyBody "continentBlacklist"}}
-
-      geo $lan-ip {
-          default no;
-          10.0.0.0/8 yes;
-          172.16.0.0/12 yes;
-          192.168.0.0/16 yes;
-          127.0.0.1 yes;
-      }
     ''
     + ipGeos
     + ''
@@ -193,7 +185,7 @@ in {
       mkDbipConf = args: concatStrings [geoip2Conf "\n" (mkGeoMapsConf args)];
 
       geoAccessConf = ''
-        if ($lan-ip = yes) {
+        if ($ingress_class != web) {
             set $geo-whitelist yes;
             set $geo-blacklist yes;
             set $continent-blacklist yes;

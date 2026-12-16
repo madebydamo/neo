@@ -98,9 +98,14 @@ context):
 5. IP rules: one `geo $neo_ip_access_pN` per policy that has IP rules (nginx
    `geo` keeps longest-prefix match per policy), and
    `map $neo_geo_policy $neo_ip_access` picks the policy's variable.
-6. `geo-access.conf` (server or location context) did not change: LAN
-   bypasses country rules, IP allow beats country, IP deny beats LAN and the
-   whitelist, `/_neo404/` is exempt.
+6. `geo-access.conf` (server or location context): country and continent
+   rules apply only to ingress class `web` (`$ingress_class` from
+   `ingress-maps.conf`). Home network, Tailscale and NetBird visitors pass
+   them, because db-ip has no country for private, CGNAT or ULA addresses
+   and a CH-only app otherwise answered 404 to MagicDNS and Tailscale
+   clients (Dec 2026). IP allow beats country, IP deny beats every class
+   and the whitelist, `/_neo404/` is exempt. Whether Tailscale or NetBird may
+   open the app at all is the app's ingress, checked before geo.
 
 Hand-written vhosts, the root domain, Extra domain routes and the unknown-host
 404 carry no app host key and use p0. A vhost built with
