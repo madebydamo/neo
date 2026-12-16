@@ -33,11 +33,11 @@
   base = evalCfg {};
 
   changed = evalCfg {
+    neo.access.defaultGeo.countryWhitelist = ["CH" "DE"];
     neo.services = {
       swag = {
         email = lib.mkForce "certs@example.com";
         onlySubdomains = false;
-        geo.countryWhitelist = ["CH" "DE"];
         autoBan = {
           banTime = 900;
           ignoreIps = ["203.0.113.7"];
@@ -48,6 +48,7 @@
       pastebin = {
         enabled = true;
         customDomains = ["paste.example.org"];
+        geo.countryBlacklist = ["RU"];
       };
       # Uses lib.neo.secrets.swagSnippet (reloadUnits = ["docker-swag.service"]).
       dufs = {

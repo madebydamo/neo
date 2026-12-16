@@ -100,6 +100,25 @@
             summary = true;
           };
         };
+
+      defaultGeo =
+        mkOption {
+          type = types.submodule {options = lib.neo.mkGeoFieldOptions {};};
+          default = {};
+          description = "Allow or block visitors by country, continent or IP address, unless an app sets its own. Empty lists let everyone in; IP rules win over country rules.";
+        }
+        // {
+          rank = 40;
+          ui = ui.mkUi {
+            group = ui.mkGroup {
+              id = "geo";
+              label = "Geo & IP filter";
+              description = "Allow or block visitors by country, continent or IP range";
+              icon = ui.icons.map;
+              rank = 110;
+            };
+          };
+        };
     };
 
     config = {
@@ -109,6 +128,10 @@
         {
           assertion = !cfg.defaultSso || (tinyauth.enabled or false);
           message = "neo.access.defaultSso: signing in to apps with the login page account needs the login page (services.tinyauth.enabled).";
+        }
+        {
+          assertion = lib.neo.geoIpOverlap cfg.defaultGeo == [];
+          message = "neo.access.defaultGeo: ranges listed in both ipWhitelist and ipBlacklist: ${lib.concatStringsSep ", " (lib.neo.geoIpOverlap cfg.defaultGeo)}";
         }
       ];
     };

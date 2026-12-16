@@ -2,6 +2,7 @@
   neoUi = (import ../ui.nix {inherit lib;}).libExtensions.ui.neo.ui;
   inherit (neoUi.groups) access advanced;
   inherit ((import ./ingress.nix {inherit lib;}).libExtensions.ingress.neo) ingressVariants ingressChoiceLabels;
+  inherit ((import ./geo.nix {inherit lib;}).libExtensions.geo.neo) mkGeoFieldOptions;
   inherited = from: label: {
     inherits = {
       path = from;
@@ -154,6 +155,27 @@ in {
               };
             }
             // lib.optionalAttrs (ingress == null) (inherited "access.defaultIngress" "Default access");
+
+          geo =
+            mkOption {
+              type = types.submodule {
+                options = mkGeoFieldOptions {
+                  inherits = {
+                    from = "access.defaultGeo";
+                    label = "Default access";
+                  };
+                };
+              };
+              default = {};
+              description = "Allow or block visitors of this app by country, continent or IP address. Empty lists let everyone in; IP rules win over country rules.";
+            }
+            // {
+              rank = 107;
+              ui = neoUi.mkUi {
+                group = access;
+                label = "Geo & IP filter";
+              };
+            };
 
           proxyConf = mkOption {
             type = types.nullOr types.str;

@@ -8,13 +8,6 @@
     with {inherit (lib.neo) mkOption mkEnableOption;}; let
       # Single IPv4/IPv6 address or CIDR range (nginx geo syntax).
       ipRange = types.strMatching "([0-9]{1,3}(\\.[0-9]{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*)(/[0-9]{1,3})?";
-      geoGroup = lib.neo.ui.mkGroup {
-        id = "geo";
-        label = "Geo & IP filter";
-        description = "Allow or block visitors by country, continent or IP range";
-        icon = lib.neo.ui.icons.map;
-        rank = 110;
-      };
       autoBanGroup = lib.neo.ui.mkGroup {
         id = "autoban";
         label = "Auto ban";
@@ -111,60 +104,6 @@
                 internal = true;
                 default = 8443;
                 description = "Loopback port mapped to container 8443 (TLS + PROXY protocol for streamproxy/rathole). Overridden to 9982 with streamproxy.";
-              };
-              geo = mkOption {
-                type = types.submodule {
-                  options = {
-                    countryWhitelist = mkOption {
-                      type = types.listOf types.str;
-                      default = [];
-                      # ISO 3166-1 alpha-2 codes
-                      description = "Two-letter country codes allowed to reach your apps, e.g. CH, DE. Empty allows all countries; otherwise only these (plus your home network).";
-                      ui = lib.neo.ui.mkUi {label = "Allowed countries";};
-                      rank = 0;
-                      example = ["CH" "DE" "AT"];
-                    };
-                    countryBlacklist = mkOption {
-                      type = types.listOf types.str;
-                      default = [];
-                      # ISO 3166-1 alpha-2 codes
-                      description = "Two-letter country codes that are blocked, e.g. RU, CN. Empty blocks none. A visitor must pass both this and Allowed countries.";
-                      ui = lib.neo.ui.mkUi {label = "Blocked countries";};
-                      rank = 10;
-                      example = ["RU" "CN" "KP"];
-                    };
-                    continentBlacklist = mkOption {
-                      type = types.listOf types.str;
-                      default = [];
-                      description = "Continents that are blocked: AF, AS, EU, NA, OC, SA or AN. Empty blocks none.";
-                      ui = lib.neo.ui.mkUi {label = "Blocked continents";};
-                      rank = 20;
-                      example = ["AS" "AF"];
-                    };
-                    ipWhitelist = mkOption {
-                      type = types.listOf ipRange;
-                      default = [];
-                      description = "IP addresses or ranges (e.g. 203.0.113.0/24) that always get through, even from a blocked country. Useful for your phone's mobile network.";
-                      ui = lib.neo.ui.mkUi {label = "Always allow IPs";};
-                      rank = 30;
-                      example = ["104.28.253.0/24" "203.0.113.7"];
-                    };
-                    ipBlacklist = mkOption {
-                      type = types.listOf ipRange;
-                      default = [];
-                      # Overlap with ipWhitelist: the more specific range wins.
-                      description = "IP addresses or ranges that are always blocked, even from an allowed country or your home network.";
-                      ui = lib.neo.ui.mkUi {label = "Always block IPs";};
-                      rank = 40;
-                      example = ["198.51.100.0/24"];
-                    };
-                  };
-                };
-                default = {};
-                # GeoIP data from DB-IP. LAN bypasses country rules but not ipBlacklist.
-                description = "Allow or block visitors by country, continent or IP address. Empty lists let everyone in; IP rules win over country rules.";
-                rank = 50;
-                ui = lib.neo.ui.mkUi {group = geoGroup;};
               };
               autoBan = mkOption {
                 type = types.submodule {
@@ -297,7 +236,7 @@
               '';
               notes = ''
                 SWAG (nginx with Certbot) terminates TLS and proxies to the apps on the internal Docker network. Certificates come from Let's Encrypt or ZeroSSL for the domain, all subdomains and the Extra domain routes.
-                Loads the swag-dashboard and swag-dbip mods (GoAccess analytics and GeoIP). Country and IP allow/deny lists live under Geo & IP filter (empty = unrestricted; IP rules win over country rules); fail2ban jails and never-ban IPs under Auto ban (no jails = fail2ban off).
+                Loads the swag-dashboard and swag-dbip mods (GoAccess analytics and GeoIP). Country and IP allow/deny lists live in the default access settings under Geo & IP filter, and each app can set its own in its Access section (empty = unrestricted; IP rules win over country rules); fail2ban jails and never-ban IPs under Auto ban (no jails = fail2ban off).
                 CrowdSec (off by default) runs the CrowdSec engine next to SWAG on its nginx logs and adds the swag-crowdsec bouncer mod, which answers banned visitors with 403. Private addresses are never banned; the bouncer key is generated and registered automatically. Community blocklist sends attacking IPs, scenario and time to the CrowdSec Central API and pulls its blocklist. Runs alongside Auto ban. Unban: `docker exec crowdsec cscli decisions delete --ip <ip>`.
                 Images: lscr.io/linuxserver/swag:latest, crowdsecurity/crowdsec:latest.
               '';

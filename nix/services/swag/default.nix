@@ -161,7 +161,10 @@
           then ""
           else "${concatStringsSep "\n" appNetworks}\n";
         edgeConfFiles = {
-          "nginx/dbip.conf" = lib.neo.mkDbipConf cfg.geo;
+          "nginx/dbip.conf" = lib.neo.mkDbipConf {
+            defaultGeo = config.neo.access.defaultGeo;
+            services = appServices;
+          };
           "nginx/geo-access.conf" = lib.neo.geoAccessConf;
           "fail2ban/jail.local" = jailLocal;
           "nginx/listen-https.conf" = lib.neo.listenHttpsConf;
@@ -310,11 +313,12 @@
                   ${duplicateSubdomainMessage}
                 '';
               }
-              {
-                assertion = intersectLists cfg.geo.ipWhitelist cfg.geo.ipBlacklist == [];
-                message = "neo.services.swag.geo: ranges listed in both ipWhitelist and ipBlacklist: ${concatStringsSep ", " (intersectLists cfg.geo.ipWhitelist cfg.geo.ipBlacklist)}";
-              }
-            ];
+            ]
+            ++ mapAttrsToList (name: svc: {
+              assertion = lib.neo.geoIpOverlap (svc.geo or {}) == [];
+              message = "neo.services.${name}.geo: ranges listed in both ipWhitelist and ipBlacklist: ${concatStringsSep ", " (lib.neo.geoIpOverlap (svc.geo or {}))}";
+            })
+            appServices;
 
           systemd.services.swag-config = {
             description = "Sync SWAG configuration, attach app networks, and reload nginx";
