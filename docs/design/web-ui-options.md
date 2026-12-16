@@ -24,7 +24,8 @@ Rank bands for the top level of `neo.services.<name>`: in
 
 - The service pane shows **General** (ungrouped options, always open), then
   collapsible **groups**.
-- `ui.group = lib.neo.ui.groups.access` (or `mkGroup { id; label; description;
+- `ui.group = lib.neo.ui.groups.access` (built-ins: `access`, `geo`,
+  `assistant`, `advanced`; or `mkGroup { id; label; description;
   icon; rank; }`) on an option puts it and all its descendants in that section.
 - Generated option sets already do this: `mkReverseProxyOptions` /
   `mkVpnOptions` → access, `mkSkillOptions` → assistant,

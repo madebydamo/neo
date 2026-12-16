@@ -68,14 +68,16 @@ bridge (on by default), it is not an OIDC client.
 
 `neo.access.defaultGeo` (rank 40, group **Geo & IP filter**) has five lists:
 `countryWhitelist`, `countryBlacklist`, `continentBlacklist`, `ipWhitelist`,
-`ipBlacklist`. Each app's `geo` (rank 107, Access group) has the same five,
+`ipBlacklist`. Each app's `geo` (rank 107, its own collapsed **Geo & IP
+filter** section in the service pane, `ui.groups.geo`) has the same five,
 declared by `lib.neo.mkGeoFieldOptions` in both places. Each app field is a
 `fromModule` inherited option of `access.defaultGeo.<field>`, so an app that
 sets only Allowed countries still follows the default blocked countries and
 IP rules. Until 2026-12 the lists were `services.swag.geo`, one set for the
 whole server; migration `018-access-default-geo` moves them to
 `[access.defaultGeo]`. An overlap of `ipWhitelist` and `ipBlacklist` is an
-assertion, for the default and for each app.
+assertion, for the default and for each app whose IP lists differ from the
+default (an app that follows the default does not repeat its message).
 
 nginx (`nix/lib/reverseProxy/geo.nix`, written as `nginx/dbip.conf` in http
 context):
@@ -174,16 +176,25 @@ nothing) → **inside** (apps, server shell, services).
    apps list. On a phone the places are tabs (Internet first) and only what
    the chosen place reaches is listed.
 3. Warnings left over: apps asking for login while tinyauth is off.
-4. Default for all apps: place buttons, login and SSO toggles. The geo lists
-   are not on this page yet: the default is on the options pane
-   `/configuration/core/access` (where the "from Default access" chip of an
-   app's geo field links), an app's own lists in its Access section.
+4. Default for all apps: place buttons, login and SSO toggles, and
+   **Visitors by country and IP**: one summary line ("All countries",
+   "Only CH, DE", "Blocks RU, Asia · 2 IP rules"); **Change** opens the
+   editor (`access_geo.rs`, inline partial `geoEditor`). Countries and IP
+   ranges are chips with a remove button and a text field that takes several
+   entries at once (commas or spaces); continents are seven toggle chips.
 5. Quick filters (`static/access_filter.js`): rows carry tags
    (`app_tags`, `access_ports::port_tags`, `bucket-<group>`); apps that do not
    match hide, ports dim. The choice survives re-renders (sessionStorage).
-6. Apps: a row per app, places → login page → account → who gets in; a place
-   is red when the internet reaches the app without a login. Badges
-   "changed" / "set by app"; **Use defaults** removes the app's values.
+6. Apps: a row per app, places → geo chip → login page → account → who gets
+   in; a place is red when the internet reaches the app without a login. The
+   geo chip shows the summary of what the app uses (its own lists, else the
+   default) and opens the same editor below the row, with "changed" /
+   "set by app" and **Use default** per list. Badges "changed" /
+   "set by app"; **Use defaults** removes the app's values, its geo lists
+   included. One geo editor is open at a time; which one survives the
+   re-render after a click (sessionStorage `neo.accessGeo`,
+   `static/access_filter.js`), and so does the focus of the field you typed
+   in.
 7. All ports in detail (closed; `access_ports.rs`): every port from its scope
    through the firewall, with its protection.
 8. Logins: SSH keys (type, name, last characters), SSH access (`core.ssh.access`), password login, console
@@ -192,16 +203,22 @@ nothing) → **inside** (apps, server shell, services).
 
 Each click posts `path` + JSON `value` to `/access/set`, which builds a patch
 for `apply_edit` (settings lock, secrets routing, like the form). Only the
-three defaults and an app's `ingress` / `auth.enabled` / `sso` are accepted. A
-value equal to what the setting follows becomes an unset. The page reads the
+three defaults, the five `access.defaultGeo.<field>` lists and an app's
+`ingress` / `auth.enabled` / `sso` / `geo.<field>` are accepted. A value equal
+to what the setting follows becomes an unset (an empty list for a default geo
+list, the default's list for an app's). `op=add` sends the typed text as
+`value`: the entries are added to the list the field shows now (an app that
+followed the default keeps the default's entries as its own). Geo entries are
+checked before the write: country codes two letters (upper-cased),
+continents AF, AN, AS, EU, NA, OC or SA, IP addresses and ranges as Nix
+`ipRange` accepts them and also valid addresses with a prefix that fits, and
+no range in both IP lists. Lists are stored sorted and without repeats. A
+refused entry comes back under its field with the typed text kept, not as a
+page error. The page reads the
 editable values from `settings.toml` and only the structure from the
 evaluation, so it shows a click's result before the next evaluation.
 
 ## Later
-
-- Geo & IP filter on the Access page: the default lists next to the other
-  defaults, an app's own lists in its row, and **Use defaults** also removing
-  the app's `geo`.
 
 - SSO for the candidate apps above.
 - Per-app user access (tinyauth `access` / `groupAccess`) edited from the apps
