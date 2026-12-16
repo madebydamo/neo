@@ -453,7 +453,7 @@ config.neo.services.${name}.proxyConf = lib.mkDefault ''
 |---------|-----|
 | `listen-https.conf` | plain listener and the PROXY-protocol listener for traffic through streamproxy/rathole; applies the **ingress** setting ("Reachable from") and the Neo 404 page |
 | `ssl.conf` | Certificates |
-| `geo-access.conf` | Country / IP allow and block lists from the SWAG settings |
+| `geo-access.conf` | Country / IP allow and block lists: the app's own (`geo` from `mkReverseProxyOptions`) or the default (`access.defaultGeo`), chosen by the request's host name |
 | `proxy.conf` | Forwarding headers, WebSocket upgrade, timeouts |
 | `resolver.conf` | Needed when `proxy_pass` uses a variable (container names resolve at request time, so SWAG starts even if the container is down) |
 | `authBlock` / `authLocations` | tinyauth gate; both render empty when `auth.enabled` is false or tinyauth is off |

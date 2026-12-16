@@ -58,10 +58,54 @@ build limits got `emptyMeans`.
 | `defaultIngress` | all four places | each app's Reachable from (`mkReverseProxyOptions`) |
 | `defaultLogin` | `true` | each app's Require login, if the app lets the user choose and does not fix it |
 | `defaultSso` | `false` | each app's `sso` (`lib.neo.mkSsoOption`); needs tinyauth (assertion) |
+| `defaultGeo` | empty lists (everyone) | each field of each app's `geo` (`mkReverseProxyOptions`), field by field |
 
 An app that must not follow passes the value to `mkReverseProxyOptions`
 (`ingress = ["local"]`, `auth.enabled = false`). Docmost keeps its own SSO
 bridge (on by default), it is not an OIDC client.
+
+### Geo & IP filter
+
+`neo.access.defaultGeo` (rank 40, group **Geo & IP filter**) has five lists:
+`countryWhitelist`, `countryBlacklist`, `continentBlacklist`, `ipWhitelist`,
+`ipBlacklist`. Each app's `geo` (rank 107, Access group) has the same five,
+declared by `lib.neo.mkGeoFieldOptions` in both places. Each app field is a
+`fromModule` inherited option of `access.defaultGeo.<field>`, so an app that
+sets only Allowed countries still follows the default blocked countries and
+IP rules. Until 2026-12 the lists were `services.swag.geo`, one set for the
+whole server; migration `018-access-default-geo` moves them to
+`[access.defaultGeo]`. An overlap of `ipWhitelist` and `ipBlacklist` is an
+assertion, for the default and for each app.
+
+nginx (`nix/lib/reverseProxy/geo.nix`, written as `nginx/dbip.conf` in http
+context):
+
+1. The `geoip2` block reads `dbip-country-lite.mmdb` from the swag-dbip mod
+   into `$geoip2_data_country_iso_code` and `$geoip2_data_continent_code`.
+2. Policies: p0 is `defaultGeo`; every distinct other geo of a proxied app
+   (`getProxiedServices`, the same set as the ingress maps) gets p1, p2, ….
+   Lists are compared upper-cased, sorted and without repeats, so equal apps
+   share one policy.
+3. `map $host $neo_geo_policy { default p0; <host key> pN; }`, with the
+   ingress host keys (`~*^<subdomain>(\.|$)` and the custom domains). Apps
+   on p0 need no line.
+4. `$geo-whitelist`, `$geo-blacklist` and `$continent-blacklist` are maps on
+   `"$neo_geo_policy:<code>"`: `pN:CH yes` / `pN:RU no` are exact keys;
+   a policy with Allowed countries adds `~^pN: no`, which exact keys beat.
+   A policy without Allowed countries falls to `default yes`.
+5. IP rules: one `geo $neo_ip_access_pN` per policy that has IP rules (nginx
+   `geo` keeps longest-prefix match per policy), and
+   `map $neo_geo_policy $neo_ip_access` picks the policy's variable.
+6. `geo-access.conf` (server or location context) did not change: LAN
+   bypasses country rules, IP allow beats country, IP deny beats LAN and the
+   whitelist, `/_neo404/` is exempt.
+
+Hand-written vhosts, the root domain, Extra domain routes and the unknown-host
+404 carry no app host key and use p0. A vhost built with
+`mkSwagServer { geo = false; }` includes `geo-access.conf` only where it wants
+it (NetBird server). Checks: `geo-policies` (the maps, `nginx -t` and real
+requests with a stub for the geoip2 variables), `geo-access` (module
+inheritance and the written `dbip.conf`).
 
 `settings.toml`: `[access]` (a top-level table like `disko`, see
 `util::TOP_SECTIONS`).
@@ -130,7 +174,10 @@ nothing) → **inside** (apps, server shell, services).
    apps list. On a phone the places are tabs (Internet first) and only what
    the chosen place reaches is listed.
 3. Warnings left over: apps asking for login while tinyauth is off.
-4. Default for all apps: place buttons, login and SSO toggles.
+4. Default for all apps: place buttons, login and SSO toggles. The geo lists
+   are not on this page yet: the default is on the options pane
+   `/configuration/core/access` (where the "from Default access" chip of an
+   app's geo field links), an app's own lists in its Access section.
 5. Quick filters (`static/access_filter.js`): rows carry tags
    (`app_tags`, `access_ports::port_tags`, `bucket-<group>`); apps that do not
    match hide, ports dim. The choice survives re-renders (sessionStorage).
@@ -151,6 +198,10 @@ editable values from `settings.toml` and only the structure from the
 evaluation, so it shows a click's result before the next evaluation.
 
 ## Later
+
+- Geo & IP filter on the Access page: the default lists next to the other
+  defaults, an app's own lists in its row, and **Use defaults** also removing
+  the app's `geo`.
 
 - SSO for the candidate apps above.
 - Per-app user access (tinyauth `access` / `groupAccess`) edited from the apps
