@@ -342,6 +342,7 @@ pub(super) struct GeoFieldView {
 pub(super) struct GeoView {
     key: String,
     pub summary: String,
+    pub note: String,
     restricts: bool,
     pub changed: bool,
     fixed: bool,
@@ -414,12 +415,34 @@ pub(super) fn view(
         .collect();
     GeoView {
         key,
+        note: note(&fields, follows),
         summary: summary(lists),
         restricts: restricts(lists),
         changed: fields.iter().any(|f| f.changed),
         fixed: fields.iter().any(|f| f.fixed && !f.changed),
         fields,
     }
+}
+
+fn note(fields: &[GeoFieldView], follows: Option<&Lists>) -> String {
+    let Some(d) = follows else {
+        return "Every app uses these lists until you change a list for that app.".into();
+    };
+    let mut parts = Vec::new();
+    if fields.iter().any(|f| f.changed) {
+        parts.push("Lists marked changed are set for this app only.");
+    }
+    if fields.iter().any(|f| f.fixed && !f.changed) {
+        parts.push("Lists marked set by app are chosen by the app itself.");
+    }
+    if parts.is_empty() {
+        return format!("This app follows the default for all apps: {}.", summary(d));
+    }
+    format!(
+        "{} The others follow the default for all apps: {}.",
+        parts.join(" "),
+        summary(d)
+    )
 }
 
 #[cfg(test)]
@@ -486,6 +509,52 @@ mod tests {
         assert_eq!(summary(&l), "Blocks CN, KP, RU +1 · 2 IP rules");
         let l: Lists = [vec![], vec![], vec![], s(&["1.2.3.4"]), vec![]];
         assert_eq!(summary(&l), "All countries · 1 IP rule");
+    }
+
+    #[test]
+    fn the_note_says_what_the_lists_follow() {
+        let none: Lists = Default::default();
+        let set: [Option<Vec<String>>; 5] = Default::default();
+        let d = view(
+            "default".into(),
+            "access.defaultGeo",
+            &none,
+            &set,
+            None,
+            |_| false,
+        );
+        assert!(d.note.starts_with("Every app uses these lists"));
+        let dflt: Lists = [vec![], s(&["RU"]), vec![], vec![], vec![]];
+        let a = view(
+            "app-x".into(),
+            "services.x.geo",
+            &dflt,
+            &set,
+            Some(&dflt),
+            |_| false,
+        );
+        assert_eq!(
+            a.note,
+            "This app follows the default for all apps: Blocks RU."
+        );
+        let mut own = set.clone();
+        own[0] = Some(s(&["CH"]));
+        let l: Lists = [s(&["CH"]), s(&["RU"]), vec![], vec![], vec![]];
+        let b = view(
+            "app-x".into(),
+            "services.x.geo",
+            &l,
+            &own,
+            Some(&dflt),
+            |i| i == 4,
+        );
+        assert!(b
+            .note
+            .starts_with("Lists marked changed are set for this app only."));
+        assert!(b.note.ends_with("default for all apps: Blocks RU."));
+        assert!(b
+            .note
+            .contains("chosen by the app itself. The others follow"));
     }
 
     #[test]

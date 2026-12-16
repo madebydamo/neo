@@ -35,11 +35,10 @@
   }
 
   var STORE_KEY = 'neo.accessFilter';
-  var GEO_KEY = 'neo.accessGeo';
 
   function geoInputKey(form) {
-    var input = form && form.querySelector ? form.querySelector('[data-neo-geo-input]') : null;
-    return input ? input.getAttribute('data-neo-geo-input') : null;
+    var el = form && form.querySelector ? form.querySelector('[data-neo-geo-focus]') : null;
+    return el ? el.getAttribute('data-neo-geo-focus') : null;
   }
 
   function findGeoInput(el, key) {
@@ -51,13 +50,35 @@
     return found;
   }
 
+  function geoDialog(el, key) {
+    if (!el || !key) return null;
+    var found = null;
+    el.querySelectorAll('dialog[data-neo-geo-dialog]').forEach(function (d) {
+      if (!found && d.getAttribute('data-neo-geo-dialog') === key) found = d;
+    });
+    return found;
+  }
+
+  function openGeoKey(el) {
+    var d = el && el.querySelector ? el.querySelector('dialog[data-neo-geo-dialog][open]') : null;
+    return d ? d.getAttribute('data-neo-geo-dialog') : null;
+  }
+
+  function openGeoDialog(el, key) {
+    var d = geoDialog(el, key);
+    if (!d) return false;
+    if (!d.open && typeof d.showModal === 'function') d.showModal();
+    return true;
+  }
+
+  var reopenGeo = null;
+
   function accessFilter() {
     var session = root.NeoUtil ? root.NeoUtil.store('session') : null;
     return {
       filter: 'all',
       // Place selected in the map (a phone lists only what it reaches).
       origin: null,
-      geoOpen: null,
       init() {
         var phone = false;
         try {
@@ -70,9 +91,15 @@
         var saved = session ? session.getJson(STORE_KEY, null) : null;
         // Drop a filter whose chip is gone.
         if (saved && this.$root.querySelector('[data-neo-filter="' + saved + '"]')) this.filter = saved;
-        var geo = session ? session.getJson(GEO_KEY, null) : null;
-        if (typeof geo === 'string' && this.$root.querySelector('[data-neo-geo="' + geo + '"]')) this.geoOpen = geo;
         var self = this;
+        var geo = reopenGeo;
+        reopenGeo = null;
+        if (!geo) {
+          var invalid = this.$root.querySelector('dialog[data-neo-geo-dialog] [aria-invalid="true"]');
+          var holder = invalid && invalid.closest ? invalid.closest('dialog') : null;
+          geo = holder ? holder.getAttribute('data-neo-geo-dialog') : null;
+        }
+        if (geo) openGeoDialog(this.$root, geo);
         // Before the first paint, so the rows do not show and then vanish.
         applyFilter(self.$root, self.filter);
         this.$nextTick(function () {
@@ -93,12 +120,18 @@
       reaches(el) {
         return reachedFrom(el.getAttribute('data-neo-from'), this.origin);
       },
-      toggleGeo(key) {
-        this.geoOpen = this.geoOpen === key ? null : key;
-        if (session) session.setJson(GEO_KEY, this.geoOpen);
+      openGeo(key) {
+        openGeoDialog(this.$root, key);
       },
-      geoShown(key) {
-        return this.geoOpen === key;
+      geoClosed(e) {
+        var d = e && e.target;
+        if (!d || !d.isConnected || !this.$root.isConnected) return;
+        var key = d.getAttribute('data-neo-geo-dialog');
+        var opener = null;
+        this.$root.querySelectorAll('[data-neo-geo-open]').forEach(function (b) {
+          if (!opener && b.getAttribute('data-neo-geo-open') === key) opener = b;
+        });
+        if (opener) opener.focus({ preventScroll: true });
       },
       pick(f) {
         this.filter = this.filter === f ? 'all' : f;
@@ -120,6 +153,7 @@
       var t = e.detail && e.detail.target;
       kept = t && t.id === 'access-page' ? root.scrollY : null;
       keptInput = kept !== null ? geoInputKey(e.detail.requestConfig && e.detail.requestConfig.elt) : null;
+      reopenGeo = kept !== null && e.detail.shouldSwap !== false ? openGeoKey(t) : null;
     });
     document.addEventListener('htmx:afterSettle', function (e) {
       var t = e.detail && e.detail.target;
@@ -139,6 +173,8 @@
     reachedFrom: reachedFrom,
     geoInputKey: geoInputKey,
     findGeoInput: findGeoInput,
+    openGeoKey: openGeoKey,
+    openGeoDialog: openGeoDialog,
     accessFilter: accessFilter,
   };
   root.NeoAccessFilter = NeoAccessFilter;

@@ -1462,7 +1462,14 @@ mod tests {
         assert!(html.contains("Blocks RU"));
         assert!(html.contains(r#"data-neo-geo="default""#));
         assert!(html.contains(r#"data-neo-geo="app-immich""#));
-        assert!(html.contains(r#"toggleGeo('app-gitea')"#));
+        assert!(html.contains(r#"openGeo('app-gitea')"#));
+        assert!(html.contains(
+            r#"<dialog class="modal modal-bottom sm:modal-middle" data-neo-geo-dialog="app-immich""#
+        ));
+        assert!(html.contains("Geo &amp; IP filter for Immich"));
+        assert!(html.contains("Geo &amp; IP filter: default for all apps"));
+        assert!(html.contains("the default for all apps: Blocks RU."));
+        assert!(!html.contains("geo-panel-"));
         assert!(html.contains(r#"value="Switzerland""#));
         assert!(html.contains("not a two-letter country code"));
         assert!(html.contains(r#"name="path" value="services.immich.geo.continentBlacklist""#));
