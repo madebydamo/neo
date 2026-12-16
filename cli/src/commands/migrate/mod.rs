@@ -184,6 +184,10 @@ const MIGRATIONS: &[(&str, Step)] = &[
         "017-backup-retention",
         Step::Custom(m017_backup_retention::migrate),
     ),
+    (
+        "018-access-default-geo",
+        Step::Renames(&[("services.swag.geo", "access.defaultGeo")]),
+    ),
 ];
 
 fn profile_has_key(doc: &DocumentMut, profile: &str, key: &str) -> bool {
@@ -375,6 +379,73 @@ xaiApiKey = "secret-xai"
             );
         }
         assert!(out.contains("keep-me"), "hermes secrets must remain");
+    }
+
+    #[test]
+    fn migration_018_moves_swag_geo_to_access_default_geo() {
+        let raw = r#"
+[access]
+defaultLogin = false
+
+[services.swag]
+enabled = true
+domain = "example.com"
+
+# Only visitors from home countries.
+[services.swag.geo]
+countryWhitelist = ["CH", "DE"]
+ipBlacklist = ["198.51.100.0/24"]
+"#;
+        let mut doc: DocumentMut = raw.parse().unwrap();
+        assert!(apply_migrations(&mut doc));
+        let swag = doc["services"]["swag"].as_table().unwrap();
+        assert!(!swag.contains_key("geo"));
+        assert_eq!(swag["domain"].as_str(), Some("example.com"));
+        let access = doc["access"].as_table().unwrap();
+        assert_eq!(access["defaultLogin"].as_bool(), Some(false));
+        let geo = &access["defaultGeo"];
+        let countries: Vec<&str> = geo["countryWhitelist"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(countries, ["CH", "DE"]);
+        assert_eq!(
+            geo["ipBlacklist"]
+                .as_array()
+                .unwrap()
+                .get(0)
+                .unwrap()
+                .as_str(),
+            Some("198.51.100.0/24")
+        );
+        let reparsed: DocumentMut = doc.to_string().parse().unwrap();
+        assert!(reparsed["access"]["defaultGeo"]["countryWhitelist"].is_array());
+        assert!(!apply_migrations(&mut doc));
+    }
+
+    #[test]
+    fn migration_018_moves_dotted_and_inline_geo() {
+        for raw in [
+            "[services.swag]\ngeo.countryBlacklist = [\"RU\"]\n",
+            "[services.swag]\ngeo = { countryBlacklist = [\"RU\"] }\n",
+        ] {
+            let mut doc: DocumentMut = raw.parse().unwrap();
+            apply_migrations(&mut doc);
+            assert!(doc["services"]["swag"].get("geo").is_none(), "{raw}");
+            let reparsed: DocumentMut = doc.to_string().parse().unwrap();
+            assert_eq!(
+                reparsed["access"]["defaultGeo"]["countryBlacklist"]
+                    .as_array()
+                    .unwrap()
+                    .get(0)
+                    .unwrap()
+                    .as_str(),
+                Some("RU"),
+                "{raw}"
+            );
+        }
     }
 
     #[test]
