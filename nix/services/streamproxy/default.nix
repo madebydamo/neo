@@ -76,7 +76,7 @@
         wantedBy = ["multi-user.target"];
 
         serviceConfig = {
-          ExecStart = "${pkgs.socat}/bin/socat TCP-LISTEN:${toString port},fork,reuseaddr TCP:${streamproxyIp}:${toString port}";
+          ExecStart = "${pkgs.socat}/bin/socat TCP-LISTEN:${toString port},bind=127.0.0.1,fork,reuseaddr TCP:${streamproxyIp}:${toString port}";
           Restart = "always";
           RestartSec = 2;
           DynamicUser = true;
