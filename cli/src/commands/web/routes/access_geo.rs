@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use toml_edit::DocumentMut;
 
 use crate::commands::web::settings::toml_item_to_json;
@@ -308,39 +307,33 @@ pub(super) fn ip_overlap(l: &Lists, i: usize, value: &[String]) -> Result<(), St
 }
 
 #[derive(Serialize, Default)]
-pub(super) struct GeoItem {
-    text: String,
-    value: String,
-}
-
-#[derive(Serialize, Default)]
 pub(super) struct GeoChoice {
     id: &'static str,
     label: &'static str,
     on: bool,
-    value: String,
 }
 
 #[derive(Serialize, Default)]
 pub(super) struct GeoFieldView {
     id: &'static str,
+    dom: String,
     label: &'static str,
     help: &'static str,
     placeholder: &'static str,
     kind: &'static str,
     pub path: String,
-    items: Vec<GeoItem>,
+    items: Vec<String>,
     choices: Vec<GeoChoice>,
     changed: bool,
     fixed: bool,
-    reset: Option<String>,
-    pub draft: Option<String>,
+    can_reset: bool,
     pub error: Option<String>,
 }
 
 #[derive(Serialize, Default)]
 pub(super) struct GeoView {
-    key: String,
+    pub key: String,
+    pub title: Option<String>,
     pub summary: String,
     pub note: String,
     restricts: bool,
@@ -364,39 +357,22 @@ pub(super) fn view(
             let list = &lists[i];
             let fixed = follows.is_some() && is_fixed(i);
             let changed = follows.is_some() && set[i].is_some();
-            let without =
-                |x: &str| json!(list.iter().filter(|y| *y != x).collect::<Vec<_>>()).to_string();
             GeoFieldView {
                 id: f.id,
+                dom: format!("geo-{key}-{}", f.id),
                 label: f.label,
                 help: f.help,
                 placeholder: f.placeholder,
                 kind: f.kind.id(),
                 path: format!("{base}.{}", f.id),
-                items: list
-                    .iter()
-                    .map(|x| GeoItem {
-                        text: x.clone(),
-                        value: without(x),
-                    })
-                    .collect(),
+                items: list.clone(),
                 choices: if f.kind == Kind::Continent {
                     CONTINENTS
                         .iter()
-                        .map(|(id, label)| {
-                            let on = list.iter().any(|x| x == id);
-                            let mut next = list.clone();
-                            if on {
-                                next.retain(|x| x != id);
-                            } else {
-                                next.push(id.to_string());
-                            }
-                            GeoChoice {
-                                id,
-                                label,
-                                on,
-                                value: json!(canonical(Kind::Continent, &next)).to_string(),
-                            }
+                        .map(|(id, label)| GeoChoice {
+                            id,
+                            label,
+                            on: list.iter().any(|x| x == id),
                         })
                         .collect()
                 } else {
@@ -404,17 +380,14 @@ pub(super) fn view(
                 },
                 changed,
                 fixed,
-                reset: match follows {
-                    Some(d) if changed && !fixed => Some(json!(d[i]).to_string()),
-                    _ => None,
-                },
-                draft: None,
+                can_reset: changed && !fixed,
                 error: None,
             }
         })
         .collect();
     GeoView {
         key,
+        title: None,
         note: note(&fields, follows),
         summary: summary(lists),
         restricts: restricts(lists),

@@ -2,6 +2,7 @@
 use std::sync::Arc;
 
 use rocket::form::Form;
+use rocket::http::Status;
 use rocket::{get, post, FromForm, State};
 use rocket_dyn_templates::{Metadata, Template};
 use serde::{Deserialize, Serialize};
@@ -390,6 +391,7 @@ struct AccessContext {
     relay: bool,
     save_error: Option<String>,
     assistant: bool,
+    geo_dialog: bool,
     #[serde(flatten)]
     eval_error: EvalErrorUi,
     eval: EvalMark,
@@ -593,14 +595,16 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
             let title = humanize(&a.name);
             let geo_view = a.geo.as_ref().map(|g| {
                 let set = geo::set_at(doc, &format!("{base}.geo"));
-                geo::view(
+                let mut v = geo::view(
                     format!("app-{}", a.name),
                     &format!("{base}.geo"),
                     &geo::app_lists(g, &set, &d.geo),
                     &set,
                     Some(&d.geo),
                     |i| geo::fixed(g, i),
-                )
+                );
+                v.title = Some(title.clone());
+                v
             });
             let geo_changed = a.geo.as_ref().is_some_and(|g| {
                 let set = geo::set_at(doc, &format!("{base}.geo"));
@@ -770,30 +774,7 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
     }
 }
 
-pub(super) struct GeoDraft {
-    path: String,
-    text: String,
-    error: String,
-}
-
-fn place_draft(ctx: &mut AccessContext, draft: GeoDraft) {
-    let views = std::iter::once(&mut ctx.defaults.geo)
-        .chain(ctx.apps.iter_mut().filter_map(|a| a.geo.as_mut()));
-    for v in views {
-        if let Some(f) = v.fields.iter_mut().find(|f| f.path == draft.path) {
-            f.draft = Some(draft.text);
-            f.error = Some(draft.error);
-            return;
-        }
-    }
-    ctx.save_error = Some(draft.error);
-}
-
-async fn context(
-    config: &AppConfig,
-    error: Option<String>,
-    draft: Option<GeoDraft>,
-) -> AccessContext {
+async fn context(config: &AppConfig, error: Option<String>) -> AccessContext {
     let (r, eval) = config.eval.access().await;
     let mut ctx = match r {
         Ok(report) => match load_settings_doc(&config.settings_path) {
@@ -814,9 +795,6 @@ async fn context(
     if error.is_some() {
         ctx.save_error = error;
     }
-    if let Some(d) = draft {
-        place_draft(&mut ctx, d);
-    }
     ctx.eval = eval;
     ctx
 }
@@ -827,7 +805,8 @@ pub async fn configuration_access(
     htmx: Htmx,
     meta: Metadata<'_>,
 ) -> Template {
-    let ctx = context(config, None, None).await;
+    let mut ctx = context(config, None).await;
+    ctx.geo_dialog = htmx.target() != Some("access-page");
     let slot = ShellSlot {
         url: "/configuration/access",
         tab: "settings",
@@ -842,7 +821,7 @@ pub struct AccessSet {
     /// JSON; empty follows the default again. With `op=add` the typed geo entries.
     #[field(default = String::new())]
     value: String,
-    /// `follow`: remove the app's places, login, SSO and geo values (path = `services.<app>`). `add`: add typed entries to a geo list.
+    /// `follow`: remove the app's places, login, SSO and geo values (path = `services.<app>`). Geo lists: `add` typed entries, `remove` or `toggle` the entry in `value`, `default` to follow the default again.
     #[field(default = String::new())]
     op: String,
 }
@@ -918,17 +897,42 @@ fn geo_ops(
             )
         }
     };
-    let entries = if form.op == "add" {
-        let mut l = current[i].clone();
-        l.extend(geo::parse_entries(kind, &form.value)?);
-        l
-    } else {
-        let value: Value = serde_json::from_str(&form.value).map_err(|_| "Invalid value")?;
-        places_value(Some(value))
-            .ok_or("Expected a list")?
-            .iter()
-            .map(|x| geo::check(kind, x))
-            .collect::<Result<Vec<_>, _>>()?
+    let entries = match form.op.as_str() {
+        "add" => {
+            let mut l = current[i].clone();
+            l.extend(geo::parse_entries(kind, &form.value)?);
+            l
+        }
+        "remove" => {
+            let gone = geo::canonical(kind, std::slice::from_ref(&form.value));
+            current[i]
+                .iter()
+                .filter(|x| !gone.contains(x))
+                .cloned()
+                .collect()
+        }
+        "toggle" => {
+            let entry = geo::check(kind, &form.value)?;
+            let mut l = current[i].clone();
+            if l.contains(&entry) {
+                l.retain(|x| *x != entry);
+            } else {
+                l.push(entry);
+            }
+            l
+        }
+        "default" => follows
+            .clone()
+            .ok_or("This list is chosen by the app itself")?,
+        "" => {
+            let value: Value = serde_json::from_str(&form.value).map_err(|_| "Invalid value")?;
+            places_value(Some(value))
+                .ok_or("Expected a list")?
+                .iter()
+                .map(|x| geo::check(kind, x))
+                .collect::<Result<Vec<_>, _>>()?
+        }
+        _ => return Err("Unknown change".into()),
     };
     let value = geo::canonical(kind, &entries);
     geo::ip_overlap(&current, i, &value)?;
@@ -981,9 +985,6 @@ fn ops_for(
     let field = field_of(&form.path).ok_or("This setting cannot be changed here")?;
     let d = defaults_of(doc);
     if let Field::Geo(i) = field {
-        if !form.op.is_empty() && form.op != "add" {
-            return Err("Unknown change".into());
-        }
         return geo_ops(report, doc, form, i, &d);
     }
     if !form.op.is_empty() {
@@ -1045,19 +1046,64 @@ async fn apply(config: &AppConfig, form: &AccessSet) -> Result<(), String> {
 
 #[post("/access/set", data = "<form>")]
 pub async fn access_set(config: &State<Arc<AppConfig>>, form: Form<AccessSet>) -> Template {
-    let (error, draft) = match apply(config, &form).await {
-        Ok(()) => (None, None),
-        Err(error) if form.op == "add" => (
-            None,
-            Some(GeoDraft {
-                path: form.path.clone(),
-                text: form.value.clone(),
-                error,
-            }),
-        ),
-        Err(error) => (Some(error), None),
+    let error = apply(config, &form).await.err();
+    Template::render("access", context(config, error).await)
+}
+
+fn geo_key(path: &str) -> Option<String> {
+    if path.starts_with("access.defaultGeo.") {
+        return Some("default".into());
+    }
+    let (app, key) = path.strip_prefix("services.")?.split_once('.')?;
+    key.starts_with("geo.").then(|| format!("app-{app}"))
+}
+
+fn into_geo(ctx: AccessContext, key: &str) -> Result<GeoView, String> {
+    let fallback = ctx
+        .save_error
+        .clone()
+        .unwrap_or_else(|| "This app has no geo & IP filter.".into());
+    std::iter::once(ctx.defaults.geo)
+        .chain(ctx.apps.into_iter().filter_map(|a| a.geo))
+        .find(|g| g.key == key && !g.fields.is_empty())
+        .ok_or(fallback)
+}
+
+#[get("/access/geo?<key>")]
+pub async fn access_geo(config: &State<Arc<AppConfig>>, key: &str) -> Template {
+    let ctx = if service_name_ok(key.strip_prefix("app-").unwrap_or(key)) {
+        into_geo(context(config, None).await, key)
+    } else {
+        Err("Unknown app".into())
     };
-    Template::render("access", context(config, error, draft).await)
+    Template::render(
+        "access_geo",
+        match ctx {
+            Ok(geo) => json!({ "geo": geo }),
+            Err(error) => json!({ "error": error }),
+        },
+    )
+}
+
+#[post("/access/geo/set", data = "<form>")]
+pub async fn access_geo_set(
+    config: &State<Arc<AppConfig>>,
+    form: Form<AccessSet>,
+) -> Result<Template, Status> {
+    let key = geo_key(&form.path).ok_or(Status::BadRequest)?;
+    let error = apply(config, &form).await.err();
+    let mut geo = into_geo(context(config, None).await, &key).map_err(|_| Status::NotFound)?;
+    let field = geo
+        .fields
+        .iter_mut()
+        .find(|f| f.path == form.path)
+        .ok_or(Status::NotFound)?;
+    field.error = error;
+    let field = serde_json::to_value(&*field).map_err(|_| Status::InternalServerError)?;
+    Ok(Template::render(
+        "access_geo_write",
+        json!({ "geo": geo, "field": field }),
+    ))
 }
 
 #[cfg(test)]
@@ -1310,12 +1356,16 @@ mod tests {
         assert_eq!(ops_for(&report(), &doc, &f).unwrap().len(), 7);
     }
 
-    fn add(path: &str, text: &str) -> AccessSet {
+    fn geo_op(op: &str, path: &str, value: &str) -> AccessSet {
         AccessSet {
             path: path.into(),
-            value: text.into(),
-            op: "add".into(),
+            value: value.into(),
+            op: op.into(),
         }
+    }
+
+    fn add(path: &str, text: &str) -> AccessSet {
+        geo_op("add", path, text)
     }
 
     fn set_value(ops: &[PatchOp]) -> Option<&Value> {
@@ -1392,6 +1442,72 @@ mod tests {
     }
 
     #[test]
+    fn geo_remove_toggle_and_default_work_on_what_the_field_shows() {
+        let doc: DocumentMut = "[access.defaultGeo]\ncountryBlacklist = [\"RU\"]\n\
+            continentBlacklist = [\"AS\"]\n\
+            [services.immich.geo]\ncountryBlacklist = [\"CN\", \"KP\", \"RU\"]\n"
+            .parse()
+            .unwrap();
+        let r = report();
+        let ops = |f: AccessSet| ops_for(&r, &doc, &f).unwrap();
+        assert_eq!(
+            set_value(&ops(geo_op(
+                "remove",
+                "services.immich.geo.countryBlacklist",
+                "kp"
+            ))),
+            Some(&json!(["CN", "RU"]))
+        );
+        assert!(matches!(
+            &ops(geo_op(
+                "default",
+                "services.immich.geo.countryBlacklist",
+                ""
+            ))[0],
+            PatchOp::Unset { .. }
+        ));
+        assert_eq!(
+            set_value(&ops(geo_op(
+                "toggle",
+                "services.immich.geo.continentBlacklist",
+                "EU"
+            ))),
+            Some(&json!(["AS", "EU"]))
+        );
+        assert_eq!(
+            set_value(&ops(geo_op(
+                "toggle",
+                "services.immich.geo.continentBlacklist",
+                "AS"
+            ))),
+            Some(&json!([]))
+        );
+        assert!(matches!(
+            &ops(geo_op(
+                "toggle",
+                "access.defaultGeo.continentBlacklist",
+                "AS"
+            ))[0],
+            PatchOp::Unset { .. }
+        ));
+        let err = |f: AccessSet| ops_for(&r, &doc, &f).unwrap_err();
+        assert!(err(geo_op(
+            "toggle",
+            "access.defaultGeo.continentBlacklist",
+            "XX"
+        ))
+        .contains("continent"));
+        assert!(
+            err(geo_op("default", "services.gitea.geo.countryWhitelist", ""))
+                .contains("chosen by the app")
+        );
+        assert!(
+            err(geo_op("swap", "services.immich.geo.countryBlacklist", ""))
+                .contains("Unknown change")
+        );
+    }
+
+    #[test]
     fn geo_refuses_bad_entries_with_a_readable_reason() {
         let doc: DocumentMut = "[access.defaultGeo]\nipBlacklist = [\"198.51.100.0/24\"]\n"
             .parse()
@@ -1443,38 +1559,83 @@ mod tests {
     }
 
     #[test]
-    fn page_renders_geo_defaults_rows_and_a_rejected_entry() {
+    fn page_renders_one_shared_geo_dialog_and_the_openers() {
         let hb = crate::commands::web::util::test_templates::handlebars();
         let doc: DocumentMut = "[access.defaultGeo]\ncountryBlacklist = [\"RU\"]\n"
             .parse()
             .unwrap();
         let mut ctx = build(&report(), &doc);
-        place_draft(
-            &mut ctx,
-            GeoDraft {
-                path: "services.immich.geo.countryWhitelist".into(),
-                text: "Switzerland".into(),
-                error: "not a two-letter country code".into(),
-            },
-        );
         let html = hb.render("access", &ctx).unwrap();
         assert!(html.contains("Visitors by country and IP"));
         assert!(html.contains("Blocks RU"));
-        assert!(html.contains(r#"data-neo-geo="default""#));
-        assert!(html.contains(r#"data-neo-geo="app-immich""#));
-        assert!(html.contains(r#"openGeo('app-gitea')"#));
-        assert!(html.contains(
-            r#"<dialog class="modal modal-bottom sm:modal-middle" data-neo-geo-dialog="app-immich""#
-        ));
+        assert!(html.contains(r#"id="geo-open-default" data-neo-geo-open="default""#));
+        assert!(html.contains(r#"id="geo-open-app-immich""#));
+        assert!(html.contains(r#"data-neo-geo-open="app-gitea""#));
+        assert!(!html.contains("<dialog"));
+        ctx.geo_dialog = true;
+        let html = hb.render("access", &ctx).unwrap();
+        assert_eq!(html.matches("<dialog").count(), 1);
+        assert!(html.contains(r#"<dialog id="access-geo-dialog""#));
+        assert!(html.contains(r#"id="access-geo-body""#));
+    }
+
+    #[test]
+    fn geo_dialog_renders_one_card_per_list() {
+        let hb = crate::commands::web::util::test_templates::handlebars();
+        let doc: DocumentMut = "[access.defaultGeo]\ncountryBlacklist = [\"RU\"]\n"
+            .parse()
+            .unwrap();
+        let immich = into_geo(build(&report(), &doc), "app-immich").unwrap();
+        let html = hb.render("access_geo", &json!({ "geo": immich })).unwrap();
         assert!(html.contains("Geo &amp; IP filter for Immich"));
-        assert!(html.contains("Geo &amp; IP filter: default for all apps"));
         assert!(html.contains("the default for all apps: Blocks RU."));
-        assert!(!html.contains("geo-panel-"));
-        assert!(html.contains(r#"value="Switzerland""#));
-        assert!(html.contains("not a two-letter country code"));
-        assert!(html.contains(r#"name="path" value="services.immich.geo.continentBlacklist""#));
-        assert!(html.contains(r#"value="[&quot;AS&quot;]""#));
+        assert_eq!(html.matches("data-neo-geo-card").count(), 5);
+        assert!(html.contains(r#"data-neo-geo-path="services.immich.geo.continentBlacklist""#));
+        assert!(html.contains(r#"hx-sync="closest dialog:queue all""#));
+        assert!(html.contains(r#"data-neo-geo-op="toggle" data-neo-geo-value="AS""#));
+        assert!(html.contains(r#"data-neo-geo-op="remove" data-neo-geo-value="RU""#));
+        assert!(html.contains(r#"id="geo-app-immich-ipWhitelist-input""#));
+        assert!(html.contains(r#"id="geo-sum-app-immich""#));
+        let gitea = into_geo(build(&report(), &doc), "app-gitea").unwrap();
+        let html = hb.render("access_geo", &json!({ "geo": gitea })).unwrap();
         assert!(html.contains("set by app"));
-        assert!(html.contains(r#"data-neo-geo-input="access.defaultGeo.ipWhitelist""#));
+        let html = hb
+            .render("access_geo", &json!({ "error": "Unknown app" }))
+            .unwrap();
+        assert!(html.contains("Unknown app") && !html.contains("data-neo-geo-card"));
+        assert!(into_geo(build(&report(), &doc), "app-nobody").is_err());
+    }
+
+    #[test]
+    fn a_geo_write_returns_its_list_and_the_parts_that_follow_it() {
+        let hb = crate::commands::web::util::test_templates::handlebars();
+        let doc: DocumentMut = "[services.immich.geo]\ncountryWhitelist = [\"CH\"]\n"
+            .parse()
+            .unwrap();
+        let mut geo = into_geo(build(&report(), &doc), "app-immich").unwrap();
+        geo.fields[0].error = Some("not a two-letter country code".into());
+        let field = serde_json::to_value(&geo.fields[0]).unwrap();
+        let html = hb
+            .render("access_geo_write", &json!({ "geo": geo, "field": field }))
+            .unwrap();
+        assert!(html.starts_with(r#"<div id="geo-app-immich-countryWhitelist""#));
+        assert!(html.contains("Use default"));
+        assert!(html.contains(
+            r#"<p id="geo-app-immich-countryWhitelist-err" class="text-[11px] text-error" data-neo-geo-error role="alert" hx-swap-oob="true" >not a two-letter"#
+        ));
+        assert!(html.contains(r#"<p id="geo-note-app-immich""#));
+        assert!(html.contains(r#"<span id="geo-sum-app-immich""#));
+        assert!(html.contains(r#"<div id="geo-open-app-immich" class="flex items-center gap-1 min-w-0" hx-swap-oob="true">"#));
+        assert_eq!(html.matches("hx-swap-oob").count(), 4);
+        assert!(!html.contains("data-neo-geo-card"));
+        assert_eq!(
+            geo_key("access.defaultGeo.ipWhitelist").as_deref(),
+            Some("default")
+        );
+        assert_eq!(
+            geo_key("services.immich.geo.ipWhitelist").as_deref(),
+            Some("app-immich")
+        );
+        assert_eq!(geo_key("services.immich.ingress"), None);
     }
 }

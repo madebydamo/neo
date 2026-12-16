@@ -1,0 +1,26 @@
+{{#if title}}
+<div id="geo-open-{{key}}" class="flex items-center gap-1 min-w-0" {{#if oob}}hx-swap-oob="true"{{/if}}>
+  <button type="button" data-neo-geo-open="{{key}}" aria-haspopup="dialog"
+          class="inline-flex items-center gap-1 h-6 pl-2 pr-1 rounded-full border bg-base-100 shadow-xs text-[11px] font-medium min-w-0 max-w-[14rem] cursor-pointer transition-colors outline-none focus-visible:ring-2 ring-primary hover:bg-base-200 hover:border-base-content/40 {{#if restricts}}border-base-content/30 text-base-content/85{{else}}border-base-300 text-base-content/60{{/if}}"
+          aria-label="{{title}}: geo and IP filter, {{summary}}. Opens a dialog."
+          title="Geo &amp; IP filter: {{summary}}{{#unless changed}} (the default){{/unless}}. Click to change it for this app.">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"><path d="M10 18s-5.5-4.8-5.5-9.3a5.5 5.5 0 0111 0C15.5 13.2 10 18 10 18z"/><circle cx="10" cy="8.5" r="2"/></svg><span class="truncate">{{summary}}</span>
+    <svg viewBox="0 0 20 20" fill="currentColor" class="w-3 h-3 shrink-0 opacity-60" aria-hidden="true"><path fill-rule="evenodd" d="M7.2 14.8a.75.75 0 010-1.06L10.94 10 7.2 6.26a.75.75 0 111.06-1.06l4.27 4.27a.75.75 0 010 1.06l-4.27 4.27a.75.75 0 01-1.06 0z" clip-rule="evenodd"/></svg>
+  </button>
+  {{#if changed}}<span class="badge badge-outline badge-xs" title="Set for this app; does not follow the default">changed</span>
+  {{else}}{{#if fixed}}<span class="badge badge-ghost badge-xs" title="This app decides this itself">set by app</span>{{/if}}{{/if}}
+</div>
+{{else}}
+<button type="button" id="geo-open-{{key}}" data-neo-geo-open="{{key}}" aria-haspopup="dialog" {{#if oob}}hx-swap-oob="true"{{/if}}
+        class="group rounded-lg border border-base-300 bg-base-200/40 p-3 flex flex-col gap-2 min-w-0 text-left cursor-pointer transition-colors hover:border-base-content/30 hover:bg-base-200 outline-none focus-visible:ring-2 ring-primary">
+  <span class="flex items-center justify-between gap-3 w-full">
+    <span class="text-[11px] font-semibold uppercase tracking-wider text-base-content/55">Visitors by country and IP</span>
+    <span class="text-base-content/50"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" class="w-3.5 h-3.5 shrink-0" aria-hidden="true"><path d="M10 18s-5.5-4.8-5.5-9.3a5.5 5.5 0 0111 0C15.5 13.2 10 18 10 18z"/><circle cx="10" cy="8.5" r="2"/></svg></span>
+  </span>
+  <span class="text-sm font-medium truncate w-full">{{summary}}</span>
+  <span class="mt-auto flex items-center justify-between gap-2 w-full">
+    <span class="text-xs text-base-content/55">Allow or block countries and IP ranges.</span>
+    <span class="btn btn-xs btn-outline border-base-300 bg-base-100 gap-0.5 shrink-0 group-hover:border-base-content/40">Edit<svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5 -mr-1" aria-hidden="true"><path fill-rule="evenodd" d="M7.2 14.8a.75.75 0 010-1.06L10.94 10 7.2 6.26a.75.75 0 111.06-1.06l4.27 4.27a.75.75 0 010 1.06l-4.27 4.27a.75.75 0 01-1.06 0z" clip-rule="evenodd"/></svg></span>
+  </span>
+</button>
+{{/if}}

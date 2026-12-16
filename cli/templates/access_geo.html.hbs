@@ -1,0 +1,43 @@
+{{#with geo}}
+<div class="flex items-start justify-between gap-3 px-4 sm:px-6 py-3 border-b border-base-300 shrink-0" data-neo-geo-key="{{key}}">
+  <div class="min-w-0">
+    <h3 id="access-geo-title" class="font-semibold text-lg leading-tight">{{#if title}}Geo &amp; IP filter for {{title}}{{else}}Geo &amp; IP filter: default for all apps{{/if}}</h3>
+    {{> partials/access_geo_note}}
+  </div>
+  <form method="dialog">
+    <button type="submit" class="btn btn-sm btn-ghost btn-square" aria-label="Close">{{> partials/icon_close}}</button>
+  </form>
+</div>
+<div class="px-4 sm:px-6 py-4 min-h-0 flex-1 overflow-auto bg-base-200/40 space-y-3">
+  <div class="grid gap-3 sm:grid-cols-2">
+    {{#each fields}}
+      <div class="rounded-lg border border-base-300 bg-base-100 p-3 space-y-2 min-w-0 {{#if (eq kind "continent")}}sm:col-span-2{{/if}}"
+           data-neo-geo-card data-neo-geo-path="{{path}}" hx-target="find [data-neo-geo-region]" hx-swap="outerHTML" hx-sync="closest dialog:queue all">
+        {{> partials/access_geo_field}}
+        {{#unless (eq kind "continent")}}
+          <form class="flex gap-1.5" data-neo-geo-add>
+            <input type="text" id="{{dom}}-input" name="value" placeholder="{{placeholder}}" autocomplete="off" spellcheck="false" enterkeyhint="done"
+                   class="input input-sm flex-1 min-w-0 font-mono {{#if error}}input-error{{/if}}" data-neo-geo-input
+                   aria-label="Add to {{label}}" aria-describedby="{{dom}}-err" {{#if error}}aria-invalid="true"{{/if}}>
+            <button type="submit" class="btn btn-sm" data-neo-lock="system:sh">Add</button>
+          </form>
+        {{/unless}}
+        {{> partials/access_geo_error}}
+      </div>
+    {{/each}}
+  </div>
+  <p class="text-[11px] text-base-content/55">Your home network always passes the country rules. Always block IPs wins over everything else.</p>
+</div>
+<div class="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-t border-base-300 shrink-0">
+  {{> partials/access_geo_summary}}
+  <form method="dialog"><button type="submit" class="btn btn-sm btn-primary">Done</button></form>
+</div>
+{{else}}
+<div class="flex items-start justify-between gap-3 px-4 sm:px-6 py-3">
+  <h3 id="access-geo-title" class="font-semibold text-lg leading-tight">Geo &amp; IP filter</h3>
+  <form method="dialog">
+    <button type="submit" class="btn btn-sm btn-ghost btn-square" aria-label="Close">{{> partials/icon_close}}</button>
+  </form>
+</div>
+<p class="px-4 sm:px-6 pb-4 text-sm text-error" role="alert">{{error}}</p>
+{{/with}}

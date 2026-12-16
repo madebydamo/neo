@@ -1,0 +1,35 @@
+<div id="{{dom}}" class="space-y-2" data-neo-geo-region>
+  <div class="flex flex-wrap items-center gap-1.5 min-h-6">
+    <span class="text-xs font-medium">{{label}}</span>
+    {{#if fixed}}<span class="badge badge-ghost badge-xs" title="This app decides this itself">set by app</span>
+    {{else}}{{#if changed}}<span class="badge badge-outline badge-xs" title="Set for this app; does not follow the default">changed</span>{{/if}}{{/if}}
+    {{#if can_reset}}
+      <button type="button" data-neo-geo-op="default" data-neo-lock="system:sh" class="ml-auto btn btn-ghost btn-xs font-normal text-base-content/70"
+              title="Remove this app's list and follow the default again">Use default</button>
+    {{/if}}
+  </div>
+  <p class="text-[11px] text-base-content/55 leading-snug">{{help}}</p>
+  {{#if (eq kind "continent")}}
+    <div class="flex flex-wrap gap-1" role="group" aria-label="{{label}}">
+      {{#each choices}}
+        <button type="button" data-neo-geo-op="toggle" data-neo-geo-value="{{id}}" data-neo-lock="system:sh"
+                class="inline-flex items-center h-7 px-2.5 rounded-full border text-xs font-medium transition-colors outline-none focus-visible:ring-2 ring-primary {{#if on}}bg-error/12 border-error/40 text-error{{else}}border-dashed border-base-300 text-base-content/50 hover:text-base-content/80{{/if}}"
+                aria-pressed="{{#if on}}true{{else}}false{{/if}}"
+                title="{{label}}: {{#if on}}blocked. Click to allow.{{else}}allowed. Click to block.{{/if}}">{{label}}</button>
+      {{/each}}
+    </div>
+  {{else}}
+    <ul class="flex flex-wrap gap-1 min-h-6" aria-label="{{label}}">
+      {{#each items}}
+        <li class="inline-flex items-center h-6 pl-2 pr-0.5 rounded-full bg-base-200 text-[11px] font-mono">
+          {{this}}
+          <button type="button" data-neo-geo-op="remove" data-neo-geo-value="{{this}}" data-neo-lock="system:sh"
+                  class="w-5 h-5 rounded-full flex items-center justify-center text-base-content/50 hover:text-error hover:bg-base-300 outline-none focus-visible:ring-2 ring-primary"
+                  aria-label="Remove {{this}}" title="Remove {{this}}">&times;</button>
+        </li>
+      {{else}}
+        <li class="inline-flex items-center h-6 text-[11px] text-base-content/45 italic">None</li>
+      {{/each}}
+    </ul>
+  {{/if}}
+</div>
