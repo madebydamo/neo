@@ -109,15 +109,7 @@
         }
         // {
           rank = 40;
-          ui = ui.mkUi {
-            group = ui.mkGroup {
-              id = "geo";
-              label = "Geo & IP filter";
-              description = "Allow or block visitors by country, continent or IP range";
-              icon = ui.icons.map;
-              rank = 110;
-            };
-          };
+          ui = ui.mkUi {group = ui.groups.geo;};
         };
     };
 

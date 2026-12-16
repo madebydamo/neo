@@ -83,6 +83,13 @@
       icon = icons.globe;
       rank = 100;
     };
+    geo = mkGroup {
+      id = "geo";
+      label = "Geo & IP filter";
+      description = "Allow or block visitors by country, continent or IP range";
+      icon = icons.map;
+      rank = 110;
+    };
     assistant = mkGroup {
       id = "assistant";
       label = "AI assistant";

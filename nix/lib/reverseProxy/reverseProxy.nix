@@ -172,7 +172,7 @@ in {
             // {
               rank = 107;
               ui = neoUi.mkUi {
-                group = access;
+                group = neoUi.groups.geo;
                 label = "Geo & IP filter";
               };
             };

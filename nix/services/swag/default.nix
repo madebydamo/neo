@@ -9,6 +9,12 @@
       config = let
         cfg = config.neo.services.swag;
         appServices = lib.neo.getProxiedServices config;
+        ownIpRules = svc: let
+          d = config.neo.access.defaultGeo;
+        in
+          lib.sort lib.lessThan (svc.geo.ipWhitelist or [])
+          != lib.sort lib.lessThan d.ipWhitelist
+          || lib.sort lib.lessThan (svc.geo.ipBlacklist or []) != lib.sort lib.lessThan d.ipBlacklist;
         proxiedApps = filterAttrs (_: svc: lib.neo.serviceProxyConf config svc != null) appServices;
         # Without swag itself: its own networks must not feed this list.
         appNetworks = let
@@ -315,7 +321,7 @@
               }
             ]
             ++ mapAttrsToList (name: svc: {
-              assertion = lib.neo.geoIpOverlap (svc.geo or {}) == [];
+              assertion = !(ownIpRules svc) || lib.neo.geoIpOverlap (svc.geo or {}) == [];
               message = "neo.services.${name}.geo: ranges listed in both ipWhitelist and ipBlacklist: ${concatStringsSep ", " (lib.neo.geoIpOverlap (svc.geo or {}))}";
             })
             appServices;

@@ -178,6 +178,16 @@
           from = inheritsFrom subs.sso;
         }
         else null;
+      geo =
+        if subs ? geo
+        then let
+          geoSubs = subs.geo.type.getSubOptions [];
+        in
+          lib.genAttrs lib.neo.geoFields (f: {
+            value = svc.geo.${f} or [];
+            from = inheritsFrom (geoSubs.${f} or {});
+          })
+        else null;
       ownLogin = meta.ownLogin or null;
       who = whoMayOpen name;
     };
