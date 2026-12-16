@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use toml_edit::DocumentMut;
 
+use super::access_geo::{self as geo, GeoView, ReportGeo};
 use super::pages::{page_or_partial, ShellSlot};
 use crate::commands::web::guides::{option_url, service_url};
 use crate::commands::web::nix::errors::eval_error_ui;
@@ -82,6 +83,8 @@ pub struct ReportApp {
     pub own_login: Option<String>,
     #[serde(default)]
     pub who: ReportWho,
+    #[serde(default)]
+    pub geo: Option<ReportGeo>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -314,6 +317,7 @@ struct Defaults {
     login: Toggle,
     sso: Toggle,
     sso_blocked: bool,
+    geo: GeoView,
 }
 
 #[derive(Serialize, Default)]
@@ -337,6 +341,7 @@ struct AppRow {
     login_state: Setting,
     sso: Option<Toggle>,
     sso_state: Setting,
+    geo: Option<GeoView>,
     own_login: Option<String>,
     public_paths: usize,
     who: String,
@@ -429,6 +434,7 @@ struct Effective {
     places: Vec<String>,
     login: bool,
     sso: bool,
+    geo: geo::Lists,
 }
 
 fn defaults_of(doc: &DocumentMut) -> Effective {
@@ -438,6 +444,7 @@ fn defaults_of(doc: &DocumentMut) -> Effective {
             .unwrap_or_else(all_places),
         login: bool_at(doc, &["access", "defaultLogin"]).unwrap_or(DEFAULT_LOGIN),
         sso: bool_at(doc, &["access", "defaultSso"]).unwrap_or(DEFAULT_SSO),
+        geo: geo::defaults_of(doc),
     }
 }
 
@@ -541,6 +548,14 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
             ..Default::default()
         },
         sso_blocked: !lp.enabled && !d.sso,
+        geo: geo::view(
+            "default".into(),
+            "access.defaultGeo",
+            &d.geo,
+            &geo::set_at(doc, "access.defaultGeo"),
+            None,
+            |_| false,
+        ),
     };
 
     let mut warnings = Vec::new();
@@ -576,9 +591,25 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
                     None
                 };
             let title = humanize(&a.name);
+            let geo_view = a.geo.as_ref().map(|g| {
+                let set = geo::set_at(doc, &format!("{base}.geo"));
+                geo::view(
+                    format!("app-{}", a.name),
+                    &format!("{base}.geo"),
+                    &geo::app_lists(g, &set, &d.geo),
+                    &set,
+                    Some(&d.geo),
+                    |i| geo::fixed(g, i),
+                )
+            });
+            let geo_changed = a.geo.as_ref().is_some_and(|g| {
+                let set = geo::set_at(doc, &format!("{base}.geo"));
+                (0..geo::FIELDS.len()).any(|i| set[i].is_some() && !geo::fixed(g, i))
+            });
             let any_changed = (set_places.is_some() && !places_fixed)
                 || (set_login.is_some() && !login_fixed)
-                || (set_sso.is_some() && a.sso.as_ref().is_some_and(|s| s.from.is_some()));
+                || (set_sso.is_some() && a.sso.as_ref().is_some_and(|s| s.from.is_some()))
+                || geo_changed;
             let open_paths = login_on && !a.auth.public_paths.is_empty();
             let tags = exposure_tags(
                 internet,
@@ -631,6 +662,7 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
                     changed: set_sso.is_some(),
                     fixed: a.sso.as_ref().is_some_and(|s| s.from.is_none()),
                 },
+                geo: geo_view,
                 any_changed,
                 own_login: a.own_login.clone(),
                 public_paths: if login_on {
@@ -738,7 +770,30 @@ fn build(report: &AccessReport, doc: &DocumentMut) -> AccessContext {
     }
 }
 
-async fn context(config: &AppConfig, error: Option<String>) -> AccessContext {
+pub(super) struct GeoDraft {
+    path: String,
+    text: String,
+    error: String,
+}
+
+fn place_draft(ctx: &mut AccessContext, draft: GeoDraft) {
+    let views = std::iter::once(&mut ctx.defaults.geo)
+        .chain(ctx.apps.iter_mut().filter_map(|a| a.geo.as_mut()));
+    for v in views {
+        if let Some(f) = v.fields.iter_mut().find(|f| f.path == draft.path) {
+            f.draft = Some(draft.text);
+            f.error = Some(draft.error);
+            return;
+        }
+    }
+    ctx.save_error = Some(draft.error);
+}
+
+async fn context(
+    config: &AppConfig,
+    error: Option<String>,
+    draft: Option<GeoDraft>,
+) -> AccessContext {
     let (r, eval) = config.eval.access().await;
     let mut ctx = match r {
         Ok(report) => match load_settings_doc(&config.settings_path) {
@@ -759,6 +814,9 @@ async fn context(config: &AppConfig, error: Option<String>) -> AccessContext {
     if error.is_some() {
         ctx.save_error = error;
     }
+    if let Some(d) = draft {
+        place_draft(&mut ctx, d);
+    }
     ctx.eval = eval;
     ctx
 }
@@ -769,7 +827,7 @@ pub async fn configuration_access(
     htmx: Htmx,
     meta: Metadata<'_>,
 ) -> Template {
-    let ctx = context(config, None).await;
+    let ctx = context(config, None, None).await;
     let slot = ShellSlot {
         url: "/configuration/access",
         tab: "settings",
@@ -781,10 +839,10 @@ pub async fn configuration_access(
 #[derive(FromForm)]
 pub struct AccessSet {
     path: String,
-    /// JSON; empty follows the default again.
+    /// JSON; empty follows the default again. With `op=add` the typed geo entries.
     #[field(default = String::new())]
     value: String,
-    /// `follow`: remove the app's places, login and SSO values (path = `services.<app>`).
+    /// `follow`: remove the app's places, login, SSO and geo values (path = `services.<app>`). `add`: add typed entries to a geo list.
     #[field(default = String::new())]
     op: String,
 }
@@ -792,6 +850,7 @@ pub struct AccessSet {
 enum Field {
     Places,
     Bool,
+    Geo(usize),
 }
 
 fn field_of(path: &str) -> Option<Field> {
@@ -799,6 +858,9 @@ fn field_of(path: &str) -> Option<Field> {
         "access.defaultIngress" => return Some(Field::Places),
         "access.defaultLogin" | "access.defaultSso" => return Some(Field::Bool),
         _ => {}
+    }
+    if let Some(f) = path.strip_prefix("access.defaultGeo.") {
+        return geo::field_index(f).map(Field::Geo);
     }
     let rest = path.strip_prefix("services.")?;
     let (svc, key) = rest.split_once('.')?;
@@ -808,12 +870,73 @@ fn field_of(path: &str) -> Option<Field> {
     match key {
         "ingress" => Some(Field::Places),
         "auth.enabled" | "sso" => Some(Field::Bool),
-        _ => None,
+        k => geo::field_index(k.strip_prefix("geo.")?).map(Field::Geo),
     }
 }
 
 fn split(path: &str) -> Vec<String> {
     path.split('.').map(str::to_string).collect()
+}
+
+fn set_or_unset(path: &str, value: Value, follows: Option<&Value>) -> PatchOp {
+    let path = split(path);
+    if follows == Some(&value) {
+        PatchOp::Unset {
+            path,
+            secret: false,
+        }
+    } else {
+        PatchOp::Set { path, value }
+    }
+}
+
+fn geo_ops(
+    report: &AccessReport,
+    doc: &DocumentMut,
+    form: &AccessSet,
+    i: usize,
+    d: &Effective,
+) -> Result<Vec<PatchOp>, String> {
+    let kind = geo::FIELDS[i].kind;
+    let (current, follows) = match form.path.strip_prefix("services.") {
+        None => (d.geo.clone(), Some(Vec::new())),
+        Some(rest) => {
+            let app = rest
+                .split_once('.')
+                .map(|(a, _)| a)
+                .ok_or("Unknown setting")?;
+            let a = report
+                .apps
+                .iter()
+                .find(|x| x.name == app)
+                .ok_or("Unknown app")?;
+            let g = a.geo.as_ref().ok_or("This app has no geo & IP filter")?;
+            let set = geo::set_at(doc, &format!("services.{app}.geo"));
+            (
+                geo::app_lists(g, &set, &d.geo),
+                (!geo::fixed(g, i)).then(|| d.geo[i].clone()),
+            )
+        }
+    };
+    let entries = if form.op == "add" {
+        let mut l = current[i].clone();
+        l.extend(geo::parse_entries(kind, &form.value)?);
+        l
+    } else {
+        let value: Value = serde_json::from_str(&form.value).map_err(|_| "Invalid value")?;
+        places_value(Some(value))
+            .ok_or("Expected a list")?
+            .iter()
+            .map(|x| geo::check(kind, x))
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    let value = geo::canonical(kind, &entries);
+    geo::ip_overlap(&current, i, &value)?;
+    Ok(vec![set_or_unset(
+        &form.path,
+        json!(value),
+        follows.map(|f| json!(f)).as_ref(),
+    )])
 }
 
 /// A value equal to what the setting would follow anyway is removed instead.
@@ -839,6 +962,13 @@ fn ops_for(
         if a.sso.as_ref().is_some_and(|s| s.from.is_some()) {
             ops.push(format!("services.{app}.sso"));
         }
+        if let Some(g) = &a.geo {
+            for (i, f) in geo::FIELDS.iter().enumerate() {
+                if !geo::fixed(g, i) {
+                    ops.push(format!("services.{app}.geo.{}", f.id));
+                }
+            }
+        }
         return Ok(ops
             .into_iter()
             .map(|p| PatchOp::Unset {
@@ -849,6 +979,16 @@ fn ops_for(
     }
 
     let field = field_of(&form.path).ok_or("This setting cannot be changed here")?;
+    let d = defaults_of(doc);
+    if let Field::Geo(i) = field {
+        if !form.op.is_empty() && form.op != "add" {
+            return Err("Unknown change".into());
+        }
+        return geo_ops(report, doc, form, i, &d);
+    }
+    if !form.op.is_empty() {
+        return Err("Unknown change".into());
+    }
     let value: Value = serde_json::from_str(&form.value).map_err(|_| "Invalid value")?;
     let value = match field {
         Field::Places => {
@@ -858,10 +998,9 @@ fn ops_for(
             }
             json!(ordered(&list))
         }
-        Field::Bool => json!(value.as_bool().ok_or("Expected on or off")?),
+        Field::Bool | Field::Geo(_) => json!(value.as_bool().ok_or("Expected on or off")?),
     };
 
-    let d = defaults_of(doc);
     let follows: Option<Value> = match form.path.as_str() {
         "access.defaultIngress" => Some(json!(all_places())),
         "access.defaultLogin" => Some(json!(DEFAULT_LOGIN)),
@@ -888,35 +1027,37 @@ fn ops_for(
             }
         }
     };
-    let path = split(&form.path);
-    Ok(vec![if follows.as_ref() == Some(&value) {
-        PatchOp::Unset {
-            path,
-            secret: false,
-        }
-    } else {
-        PatchOp::Set { path, value }
-    }])
+    Ok(vec![set_or_unset(&form.path, value, follows.as_ref())])
+}
+
+async fn apply(config: &AppConfig, form: &AccessSet) -> Result<(), String> {
+    let (r, _) = config.eval.access().await;
+    let report = r.map_err(|e| format!("The overview could not be evaluated: {e:#}"))?;
+    let doc = load_settings_doc(&config.settings_path).map_err(|e| e.message().to_string())?;
+    let ops = ops_for(&report, &doc, form)?;
+    if ops.is_empty() {
+        return Ok(());
+    }
+    apply_edit(config, Edit::Patch { ops })
+        .await
+        .map_err(|e| e.message().to_string())
 }
 
 #[post("/access/set", data = "<form>")]
 pub async fn access_set(config: &State<Arc<AppConfig>>, form: Form<AccessSet>) -> Template {
-    let (r, _) = config.eval.access().await;
-    let error = match r {
-        Err(e) => Some(format!("The overview could not be evaluated: {e:#}")),
-        Ok(report) => match load_settings_doc(&config.settings_path) {
-            Err(e) => Some(e.message().to_string()),
-            Ok(doc) => match ops_for(&report, &doc, &form) {
-                Err(msg) => Some(msg),
-                Ok(ops) if ops.is_empty() => None,
-                Ok(ops) => apply_edit(config, Edit::Patch { ops })
-                    .await
-                    .err()
-                    .map(|e| e.message().to_string()),
-            },
-        },
+    let (error, draft) = match apply(config, &form).await {
+        Ok(()) => (None, None),
+        Err(error) if form.op == "add" => (
+            None,
+            Some(GeoDraft {
+                path: form.path.clone(),
+                text: form.value.clone(),
+                error,
+            }),
+        ),
+        Err(error) => (Some(error), None),
     };
-    Template::render("access", context(config, error).await)
+    Template::render("access", context(config, error, draft).await)
 }
 
 #[cfg(test)]
@@ -936,6 +1077,7 @@ mod tests {
                         from: Some("access.defaultLogin".into()),
                         ..Default::default()
                     },
+                    geo: Some(geo_report(&[])),
                     ..Default::default()
                 },
                 ReportApp {
@@ -949,11 +1091,30 @@ mod tests {
                         ..Default::default()
                     },
                     own_login: Some("Gitea accounts".into()),
+                    geo: Some(geo_report(&[("countryWhitelist", &["CH"])])),
                     ..Default::default()
                 },
             ],
             ..Default::default()
         }
+    }
+
+    fn geo_report(fixed: &[(&str, &[&str])]) -> ReportGeo {
+        geo::FIELDS
+            .iter()
+            .map(|f| {
+                let own = fixed.iter().find(|(id, _)| *id == f.id);
+                (
+                    f.id.to_string(),
+                    geo::ReportGeoField {
+                        value: own
+                            .map(|(_, v)| v.iter().map(|x| x.to_string()).collect())
+                            .unwrap_or_default(),
+                        from: own.is_none().then(|| format!("access.defaultGeo.{}", f.id)),
+                    },
+                )
+            })
+            .collect()
     }
 
     fn form(path: &str, value: &str) -> AccessSet {
@@ -1124,12 +1285,189 @@ mod tests {
             value: String::new(),
             op: "follow".into(),
         };
-        assert!(ops_for(&report(), &doc, &f).unwrap().is_empty());
+        let ops = ops_for(&report(), &doc, &f).unwrap();
+        let paths: Vec<String> = ops
+            .iter()
+            .map(|o| match o {
+                PatchOp::Unset { path, .. } => path.join("."),
+                PatchOp::Set { .. } => panic!("follow only unsets"),
+            })
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "services.gitea.geo.countryBlacklist",
+                "services.gitea.geo.continentBlacklist",
+                "services.gitea.geo.ipWhitelist",
+                "services.gitea.geo.ipBlacklist",
+            ]
+        );
         let f = AccessSet {
             path: "services.immich".into(),
             value: String::new(),
             op: "follow".into(),
         };
-        assert_eq!(ops_for(&report(), &doc, &f).unwrap().len(), 2);
+        assert_eq!(ops_for(&report(), &doc, &f).unwrap().len(), 7);
+    }
+
+    fn add(path: &str, text: &str) -> AccessSet {
+        AccessSet {
+            path: path.into(),
+            value: text.into(),
+            op: "add".into(),
+        }
+    }
+
+    fn set_value(ops: &[PatchOp]) -> Option<&Value> {
+        match ops.first()? {
+            PatchOp::Set { value, .. } => Some(value),
+            PatchOp::Unset { .. } => None,
+        }
+    }
+
+    #[test]
+    fn geo_paths_are_the_five_lists() {
+        assert!(matches!(
+            field_of("access.defaultGeo.countryWhitelist"),
+            Some(Field::Geo(0))
+        ));
+        assert!(matches!(
+            field_of("services.immich.geo.ipBlacklist"),
+            Some(Field::Geo(4))
+        ));
+        assert!(field_of("access.defaultGeo.cityBlacklist").is_none());
+        assert!(field_of("services.immich.geo").is_none());
+        assert!(field_of("services.bad/name.geo.ipBlacklist").is_none());
+    }
+
+    #[test]
+    fn geo_adds_to_what_the_field_shows_and_unsets_what_equals_the_default() {
+        let doc: DocumentMut = "[access.defaultGeo]\ncountryBlacklist = [\"RU\"]\n"
+            .parse()
+            .unwrap();
+        let ops = ops_for(
+            &report(),
+            &doc,
+            &add("services.immich.geo.countryBlacklist", "cn, kp"),
+        )
+        .unwrap();
+        assert_eq!(set_value(&ops), Some(&json!(["CN", "KP", "RU"])));
+        let ops = ops_for(
+            &report(),
+            &doc,
+            &form("services.immich.geo.countryBlacklist", r#"["ru"]"#),
+        )
+        .unwrap();
+        assert!(matches!(&ops[0], PatchOp::Unset { .. }));
+        let ops = ops_for(
+            &report(),
+            &doc,
+            &form("access.defaultGeo.countryBlacklist", "[]"),
+        )
+        .unwrap();
+        assert!(
+            matches!(&ops[0], PatchOp::Unset { path, .. } if path.join(".") == "access.defaultGeo.countryBlacklist")
+        );
+        let ops = ops_for(
+            &report(),
+            &doc,
+            &add("access.defaultGeo.continentBlacklist", "as"),
+        )
+        .unwrap();
+        assert_eq!(set_value(&ops), Some(&json!(["AS"])));
+        let ops = ops_for(
+            &report(),
+            &doc,
+            &form("services.gitea.geo.countryWhitelist", "[]"),
+        )
+        .unwrap();
+        assert_eq!(set_value(&ops), Some(&json!([])));
+        let ops = ops_for(
+            &report(),
+            &doc,
+            &add("services.gitea.geo.countryWhitelist", "DE"),
+        )
+        .unwrap();
+        assert_eq!(set_value(&ops), Some(&json!(["CH", "DE"])));
+    }
+
+    #[test]
+    fn geo_refuses_bad_entries_with_a_readable_reason() {
+        let doc: DocumentMut = "[access.defaultGeo]\nipBlacklist = [\"198.51.100.0/24\"]\n"
+            .parse()
+            .unwrap();
+        let r = report();
+        let err = |f: AccessSet| ops_for(&r, &doc, &f).unwrap_err();
+        assert!(
+            err(add("access.defaultGeo.countryWhitelist", "Switzerland"))
+                .contains("two-letter country code")
+        );
+        assert!(err(add("access.defaultGeo.continentBlacklist", "XX")).contains("continent"));
+        assert!(err(add("access.defaultGeo.ipWhitelist", "10.0.0.0/40")).contains("IP address"));
+        assert!(err(add("access.defaultGeo.ipWhitelist", "198.51.100.0/24"))
+            .contains("Always block IPs"));
+        assert!(
+            err(add("services.immich.geo.ipWhitelist", "198.51.100.0/24"))
+                .contains("Always block IPs")
+        );
+        assert!(
+            err(form("access.defaultGeo.countryWhitelist", r#"["CHE"]"#)).contains("two-letter")
+        );
+        assert!(err(add("services.nobody.geo.ipWhitelist", "1.2.3.4")).contains("Unknown app"));
+        assert!(err(add("services.immich.ingress", "local")).contains("Unknown change"));
+    }
+
+    #[test]
+    fn geo_shows_the_default_until_the_app_sets_its_own() {
+        let doc: DocumentMut = "[access.defaultGeo]\ncountryWhitelist = [\"CH\", \"DE\"]\n\
+            [services.immich.geo]\nipBlacklist = [\"198.51.100.7\"]\n"
+            .parse()
+            .unwrap();
+        let ctx = build(&report(), &doc);
+        let geo = |name: &str| {
+            ctx.apps
+                .iter()
+                .find(|a| a.name == name)
+                .unwrap()
+                .geo
+                .as_ref()
+                .unwrap()
+        };
+        assert_eq!(ctx.defaults.geo.summary, "Only CH, DE");
+        assert_eq!(geo("immich").summary, "Only CH, DE · 1 IP rule");
+        assert!(geo("immich").changed);
+        let immich = ctx.apps.iter().find(|a| a.name == "immich").unwrap();
+        assert!(immich.any_changed && immich.tags.contains("changed"));
+        assert_eq!(geo("gitea").summary, "Only CH");
+        assert!(!geo("gitea").changed);
+    }
+
+    #[test]
+    fn page_renders_geo_defaults_rows_and_a_rejected_entry() {
+        let hb = crate::commands::web::util::test_templates::handlebars();
+        let doc: DocumentMut = "[access.defaultGeo]\ncountryBlacklist = [\"RU\"]\n"
+            .parse()
+            .unwrap();
+        let mut ctx = build(&report(), &doc);
+        place_draft(
+            &mut ctx,
+            GeoDraft {
+                path: "services.immich.geo.countryWhitelist".into(),
+                text: "Switzerland".into(),
+                error: "not a two-letter country code".into(),
+            },
+        );
+        let html = hb.render("access", &ctx).unwrap();
+        assert!(html.contains("Visitors by country and IP"));
+        assert!(html.contains("Blocks RU"));
+        assert!(html.contains(r#"data-neo-geo="default""#));
+        assert!(html.contains(r#"data-neo-geo="app-immich""#));
+        assert!(html.contains(r#"toggleGeo('app-gitea')"#));
+        assert!(html.contains(r#"value="Switzerland""#));
+        assert!(html.contains("not a two-letter country code"));
+        assert!(html.contains(r#"name="path" value="services.immich.geo.continentBlacklist""#));
+        assert!(html.contains(r#"value="[&quot;AS&quot;]""#));
+        assert!(html.contains("set by app"));
+        assert!(html.contains(r#"data-neo-geo-input="access.defaultGeo.ipWhitelist""#));
     }
 }

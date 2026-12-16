@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { tagsMatch, applyFilter, reachedFrom } = require('./access_filter.js');
+const { tagsMatch, applyFilter, reachedFrom, geoInputKey, findGeoInput, accessFilter } = require('./access_filter.js');
 
 test('"all" and an empty filter match every row', () => {
   assert.equal(tagsMatch('', 'all'), true);
@@ -51,4 +51,29 @@ test('a node is reached from the picked place, or from anywhere when none is pic
   assert.equal(reachedFrom('local netbird', 'netbird'), true);
   assert.equal(reachedFrom('local netbird', 'web'), false);
   assert.equal(reachedFrom('', 'web'), false);
+});
+
+test('an add form names its geo input, and the new page finds it again', () => {
+  const input = { getAttribute: (n) => (n === 'data-neo-geo-input' ? 'access.defaultGeo.countryWhitelist' : null) };
+  const form = { querySelector: (sel) => (sel === '[data-neo-geo-input]' ? input : null) };
+  assert.equal(geoInputKey(form), 'access.defaultGeo.countryWhitelist');
+  assert.equal(geoInputKey({ querySelector: () => null }), null);
+  assert.equal(geoInputKey(null), null);
+  const other = { getAttribute: () => 'services.immich.geo.countryWhitelist' };
+  const page = { querySelectorAll: () => [other, input] };
+  assert.equal(findGeoInput(page, 'access.defaultGeo.countryWhitelist'), input);
+  assert.equal(findGeoInput(page, 'services.gitea.geo.ipWhitelist'), null);
+  assert.equal(findGeoInput(page, null), null);
+});
+
+test('one geo editor is open at a time, and a second click closes it', () => {
+  const c = accessFilter();
+  assert.equal(c.geoShown('default'), false);
+  c.toggleGeo('default');
+  assert.equal(c.geoShown('default'), true);
+  c.toggleGeo('app-immich');
+  assert.equal(c.geoShown('default'), false);
+  assert.equal(c.geoShown('app-immich'), true);
+  c.toggleGeo('app-immich');
+  assert.equal(c.geoOpen, null);
 });

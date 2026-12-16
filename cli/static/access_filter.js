@@ -35,6 +35,21 @@
   }
 
   var STORE_KEY = 'neo.accessFilter';
+  var GEO_KEY = 'neo.accessGeo';
+
+  function geoInputKey(form) {
+    var input = form && form.querySelector ? form.querySelector('[data-neo-geo-input]') : null;
+    return input ? input.getAttribute('data-neo-geo-input') : null;
+  }
+
+  function findGeoInput(el, key) {
+    if (!el || !key) return null;
+    var found = null;
+    el.querySelectorAll('[data-neo-geo-input]').forEach(function (input) {
+      if (!found && input.getAttribute('data-neo-geo-input') === key) found = input;
+    });
+    return found;
+  }
 
   function accessFilter() {
     var session = root.NeoUtil ? root.NeoUtil.store('session') : null;
@@ -42,6 +57,7 @@
       filter: 'all',
       // Place selected in the map (a phone lists only what it reaches).
       origin: null,
+      geoOpen: null,
       init() {
         var phone = false;
         try {
@@ -54,6 +70,8 @@
         var saved = session ? session.getJson(STORE_KEY, null) : null;
         // Drop a filter whose chip is gone.
         if (saved && this.$root.querySelector('[data-neo-filter="' + saved + '"]')) this.filter = saved;
+        var geo = session ? session.getJson(GEO_KEY, null) : null;
+        if (typeof geo === 'string' && this.$root.querySelector('[data-neo-geo="' + geo + '"]')) this.geoOpen = geo;
         var self = this;
         // Before the first paint, so the rows do not show and then vanish.
         applyFilter(self.$root, self.filter);
@@ -75,6 +93,13 @@
       reaches(el) {
         return reachedFrom(el.getAttribute('data-neo-from'), this.origin);
       },
+      toggleGeo(key) {
+        this.geoOpen = this.geoOpen === key ? null : key;
+        if (session) session.setJson(GEO_KEY, this.geoOpen);
+      },
+      geoShown(key) {
+        return this.geoOpen === key;
+      },
       pick(f) {
         this.filter = this.filter === f ? 'all' : f;
       },
@@ -90,20 +115,32 @@
   // A change re-renders #access-page: keep the page where it was.
   if (typeof document !== 'undefined' && document.addEventListener) {
     var kept = null;
+    var keptInput = null;
     document.addEventListener('htmx:beforeSwap', function (e) {
       var t = e.detail && e.detail.target;
       kept = t && t.id === 'access-page' ? root.scrollY : null;
+      keptInput = kept !== null ? geoInputKey(e.detail.requestConfig && e.detail.requestConfig.elt) : null;
     });
     document.addEventListener('htmx:afterSettle', function (e) {
       var t = e.detail && e.detail.target;
       if (kept !== null && t && (t.id === 'access-page' || !t.isConnected)) {
         root.scrollTo(0, kept);
         kept = null;
+        var input = findGeoInput(document, keptInput);
+        keptInput = null;
+        if (input) input.focus({ preventScroll: true });
       }
     });
   }
 
-  var NeoAccessFilter = { tagsMatch: tagsMatch, applyFilter: applyFilter, reachedFrom: reachedFrom };
+  var NeoAccessFilter = {
+    tagsMatch: tagsMatch,
+    applyFilter: applyFilter,
+    reachedFrom: reachedFrom,
+    geoInputKey: geoInputKey,
+    findGeoInput: findGeoInput,
+    accessFilter: accessFilter,
+  };
   root.NeoAccessFilter = NeoAccessFilter;
   root.accessFilter = accessFilter;
   if (typeof module === 'object' && module.exports) {
