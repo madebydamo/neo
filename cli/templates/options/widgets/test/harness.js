@@ -51,6 +51,7 @@ function createDocument(seed) {
   const doc = {
     elements,
     addEventListener() {},
+    removeEventListener() {},
     getElementById(id) {
       if (elements.has(id)) return elements.get(id);
       return null;
