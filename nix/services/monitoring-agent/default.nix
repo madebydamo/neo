@@ -23,6 +23,7 @@
       swagLogsOn = swag.enabled;
 
       proxied = lib.neo.getProxiedServices config;
+      webApps = filterAttrs (_: svc: lib.neo.serviceProxyConf config svc != null) proxied;
 
       vhosts =
         concatLists (mapAttrsToList (name: svc:
@@ -54,7 +55,7 @@
           address = appUrl name svc;
           module = appModule name;
         })
-        (filterAttrs (_: svc: elem "web" (svc.ingress or [])) proxied));
+        (filterAttrs (_: svc: elem "web" (svc.ingress or [])) webApps));
 
       # Apps not open to the web: checked at SWAG's TLS listener with their host name as SNI and Host (class local); NetBird/Tailscale-only apps are not checked.
       selfTargets = optionals (haveDomain && swag.enabled) (mapAttrsToList (name: svc: {
@@ -64,7 +65,7 @@
           vhost = "${svc.subdomain}.${domain}";
           url = appUrl name svc;
         })
-        (filterAttrs (_: svc: !(elem "web" (svc.ingress or [])) && elem "local" (svc.ingress or [])) proxied));
+        (filterAttrs (_: svc: !(elem "web" (svc.ingress or [])) && elem "local" (svc.ingress or [])) webApps));
       extraTargets =
         map (url: {
           name = url;
