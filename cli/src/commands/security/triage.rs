@@ -199,6 +199,7 @@ fn rule_verdict(g: &Group) -> Option<Verdict> {
         by: "rule".into(),
         at: now_secs(),
         note: None,
+        services: Vec::new(),
     };
     match (g.origin, g.status.as_deref()) {
         (Origin::Nix, Some("err_not_vulnerable_based_on_repology")) => Some(v(
@@ -275,12 +276,16 @@ fn batches(groups: &[Group], order: &[usize]) -> Vec<Vec<usize>> {
     out
 }
 
+fn fits(v: &Verdict, g: &Group) -> bool {
+    v.services == g.services()
+}
+
 fn earlier_verdict(verdicts: &Verdicts, g: &Group) -> Option<(String, Verdict)> {
     let prefix = package_key(g.origin, &g.vuln_id, &g.package);
     verdicts
         .range(prefix.clone()..)
         .take_while(|(k, _)| k.starts_with(&prefix))
-        .filter(|(k, v)| *k != &g.key && v.is_ai())
+        .filter(|(k, v)| *k != &g.key && v.is_ai() && fits(v, g))
         .max_by_key(|(k, v)| (v.at, (*k).clone()))
         .map(|(k, v)| (key_version(k).to_string(), v.clone()))
 }
@@ -316,6 +321,20 @@ pub fn mark_new(groups: &mut [Group], previous: Option<&Report>) {
     }
 }
 
+fn queue(cfg: &Config, groups: &[Group], stale: &[bool], decisions: &Decisions) -> Vec<usize> {
+    let mut open: Vec<usize> = (0..groups.len())
+        .filter(|&i| groups[i].verdict.is_none() || stale[i])
+        .collect();
+    open.sort_by_key(|&i| {
+        (
+            stale[i],
+            !decisions::wants_review(decisions, &groups[i]),
+            review_order(cfg, &groups[i]),
+        )
+    });
+    open
+}
+
 /// Rules and cached verdicts, then the AI for open groups (up to the budget).
 /// Saves the report after every review so the page shows progress.
 pub fn review(
@@ -327,7 +346,8 @@ pub fn review(
     dir: &Path,
     save: &dyn Fn(&Report, &Verdicts) -> Result<()>,
 ) -> Result<()> {
-    for g in report.groups.iter_mut() {
+    let mut stale = vec![false; report.groups.len()];
+    for (i, g) in report.groups.iter_mut().enumerate() {
         // Operator verdicts come from decisions.json, never from the cache.
         let cached = verdicts.get(&g.key).filter(|v| !redo_ai && !v.is_user());
         g.verdict = rule_verdict(g).or_else(|| cached.cloned());
@@ -335,6 +355,8 @@ pub fn review(
             g.verdict = Some(v);
         } else if decisions::wants_review(decisions, g) {
             g.verdict = None;
+        } else {
+            stale[i] = g.verdict.as_ref().is_some_and(|v| v.is_ai() && !fits(v, g));
         }
         // An update changed the package version but the finding is still
         // reported: the AI verdict for the earlier version goes along as context.
@@ -358,15 +380,7 @@ pub fn review(
     let Some(client) = client else {
         return Ok(());
     };
-    let mut open: Vec<usize> = (0..report.groups.len())
-        .filter(|&i| report.groups[i].verdict.is_none())
-        .collect();
-    open.sort_by_key(|&i| {
-        (
-            !decisions::wants_review(decisions, &report.groups[i]),
-            review_order(cfg, &report.groups[i]),
-        )
-    });
+    let open = queue(cfg, &report.groups, &stale, decisions);
     let batches = batches(&report.groups, &open);
     let total = batches.len();
     let mut failures = 0;
@@ -394,7 +408,16 @@ pub fn review(
                         .iter()
                         .find(|(id, _)| id.eq_ignore_ascii_case(&g.vuln_id))
                         .or_else(|| (batch.len() == 1).then(|| &answers[0]))
-                        .map(|(_, v)| guard(cfg, g, v.clone()));
+                        .map(|(_, v)| {
+                            guard(
+                                cfg,
+                                g,
+                                Verdict {
+                                    services: g.services(),
+                                    ..v.clone()
+                                },
+                            )
+                        });
                     if let Some(v) = v {
                         verdicts.insert(g.key.clone(), v.clone());
                         report.groups[i].verdict = Some(v);
@@ -488,6 +511,7 @@ mod tests {
             by: "ai:x".into(),
             at: 0,
             note: None,
+            services: Vec::new(),
         };
         assert_eq!(guard(&cfg, &groups[0], v.clone()).status, Status::Attention);
         let sure = Verdict {
@@ -535,6 +559,7 @@ mod tests {
                 by: "ai:x".into(),
                 at: 1,
                 note: None,
+                services: vec!["web".into()],
             },
         );
         let mut d = Decisions::new();
@@ -566,6 +591,111 @@ mod tests {
         assert!(report.groups[1].verdict.is_none());
         let prev = report.groups[1].previous.as_ref().unwrap();
         assert_eq!(prev.note.as_deref(), Some("0.9"));
+    }
+
+    fn ai_verdict(services: &[&str], summary: &str) -> Verdict {
+        Verdict {
+            status: Status::Attention,
+            confidence: "high".into(),
+            summary: summary.into(),
+            explanation: "e".into(),
+            action: "a".into(),
+            by: "ai:x".into(),
+            at: 1,
+            note: None,
+            services: services.iter().map(|s| (*s).to_string()).collect(),
+        }
+    }
+
+    fn in_services(mut h: Located, services: &[&str]) -> Located {
+        h.target.services = services.iter().map(|s| (*s).to_string()).collect();
+        h
+    }
+
+    #[test]
+    fn verdicts_for_other_services_are_reviewed_again() {
+        let (groups, _) = group(
+            vec![
+                in_services(
+                    hit("CVE-1", "libgs10", Severity::High, "a"),
+                    &["changedetection"],
+                ),
+                in_services(
+                    hit("CVE-2", "libgs10", Severity::High, "a"),
+                    &["changedetection"],
+                ),
+                in_services(
+                    hit("CVE-3", "libgs10", Severity::High, "a"),
+                    &["changedetection"],
+                ),
+                in_services(
+                    hit("CVE-4", "libgs10", Severity::High, "a"),
+                    &["changedetection"],
+                ),
+            ],
+            Severity::Low,
+        );
+        let mut verdicts = Verdicts::new();
+        verdicts.insert(
+            groups[0].key.clone(),
+            ai_verdict(&["changedetection", "karakeep"], "Ghostscript in Karakeep"),
+        );
+        verdicts.insert(
+            groups[1].key.clone(),
+            ai_verdict(&[], "Ghostscript in Karakeep"),
+        );
+        verdicts.insert(
+            groups[2].key.clone(),
+            ai_verdict(&["changedetection"], "fits"),
+        );
+        let cfg: Config = serde_json::from_str("{}").unwrap();
+        let mut report = Report {
+            groups,
+            ..Default::default()
+        };
+        review(
+            &cfg,
+            &mut report,
+            &mut verdicts,
+            false,
+            &Decisions::new(),
+            &std::env::temp_dir(),
+            &|_, _| Ok(()),
+        )
+        .unwrap();
+        let g = &report.groups;
+        assert!(g[..3].iter().all(|g| g.verdict.is_some()));
+        assert!(g[3].verdict.is_none());
+        let stale: Vec<bool> = g
+            .iter()
+            .map(|g| g.verdict.as_ref().is_some_and(|v| !fits(v, g)))
+            .collect();
+        assert_eq!(stale, [true, true, false, false]);
+        assert_eq!(queue(&cfg, g, &stale, &Decisions::new()), [3, 0, 1]);
+    }
+
+    #[test]
+    fn earlier_verdicts_only_from_the_same_services() {
+        let (groups, _) = group(
+            vec![in_services(
+                hit("CVE-1", "libbrotli1", Severity::High, "a"),
+                &["dawarich"],
+            )],
+            Severity::Low,
+        );
+        let mut verdicts = Verdicts::new();
+        verdicts.insert(
+            group_key(Origin::Image, "CVE-1", "libbrotli1", "0.8"),
+            ai_verdict(&["dawarich", "immich"], "Immich and Dawarich"),
+        );
+        assert!(earlier_verdict(&verdicts, &groups[0]).is_none());
+        verdicts.insert(
+            group_key(Origin::Image, "CVE-1", "libbrotli1", "0.9"),
+            ai_verdict(&["dawarich"], "Dawarich"),
+        );
+        let (version, v) = earlier_verdict(&verdicts, &groups[0]).unwrap();
+        assert_eq!(version, "0.9");
+        assert_eq!(v.summary, "Dawarich");
     }
 
     #[test]

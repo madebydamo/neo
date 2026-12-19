@@ -210,6 +210,8 @@ unrelated project with the same name, CVEs in parts of a base image the app neve
 backported by the distribution or nixpkgs, issues that need local access on a single-user machine. \
 You get one package and one or more vulnerabilities reported in it. Judge each vulnerability on its own: \
 does it matter on THIS server, given the evidence?\n\n\
+Only the services listed under 'services' use this package (empty: no app, only the system). \
+Name only those services in your texts, never another app, even if you saw this package in one before.\n\n\
 Answer with only one JSON object, no other text, with one entry per vulnerability:\n\
 {\"verdicts\": [{\"vulnerability\": the id as given,\n \"status\": \"attention\" | \"waiting\" | \"harmless\",\n \
 \"confidence\": \"low\" | \"medium\" | \"high\",\n \"summary\": one plain sentence for a non-expert,\n \
@@ -233,6 +235,14 @@ but do not change anything and do not install or update anything.",
     s
 }
 
+fn services(g: &Group) -> Vec<String> {
+    let mut out = g.services();
+    out.extend(g.evidence.services.iter().cloned());
+    out.sort();
+    out.dedup();
+    out
+}
+
 fn user_prompt(batch: &[(&Group, Option<Value>)]) -> String {
     let Some((g, _)) = batch.first() else {
         return String::new();
@@ -240,6 +250,7 @@ fn user_prompt(batch: &[(&Group, Option<Value>)]) -> String {
     let package = json!({
         "package": g.package,
         "installed_version": g.version,
+        "services": services(g),
         "found_in": match g.origin { super::model::Origin::Nix => "NixOS system closure (nixpkgs)", super::model::Origin::Image => "Docker image" },
         "package_type": g.pkg_class,
         "package_paths": g.pkg_paths.iter().take(5).collect::<Vec<_>>(),
@@ -336,6 +347,7 @@ fn parse_verdicts(content: &str) -> Result<Vec<(String, Verdict)>> {
                     by: String::new(),
                     at: now_secs(),
                     note: None,
+                    services: Vec::new(),
                 },
             ))
         })
@@ -363,6 +375,24 @@ mod tests {
         assert_eq!(v[0].0, "CVE-1");
         assert_eq!(v[0].1.status, Status::Harmless);
         assert_eq!(v[0].1.confidence, "high");
+    }
+
+    #[test]
+    fn prompt_names_the_services_and_forbids_others() {
+        let g: Group = serde_json::from_value(json!({
+            "id": "x", "key": "k", "origin": "image", "vuln_id": "CVE-1",
+            "package": "libgs10", "version": "10.0", "severity": "high",
+            "cvss": null, "fixed_version": null, "status": null, "title": null,
+            "description": null, "url": null, "scanners": ["trivy"],
+            "pkg_class": "os-pkgs", "pkg_paths": [],
+            "targets": [{"name": "img", "containers": ["c"], "services": ["changedetection"]}],
+            "evidence": {"loaded_by": [], "load_checked": false, "exposure": [], "notes": []},
+            "verdict": null,
+        }))
+        .unwrap();
+        let p = user_prompt(&[(&g, None)]);
+        assert!(p.contains("\"services\": [\n    \"changedetection\"\n  ]"));
+        assert!(system_prompt(true).contains("never another app"));
     }
 
     #[test]

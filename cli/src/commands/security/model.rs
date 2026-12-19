@@ -118,6 +118,8 @@ pub struct Verdict {
     /// Shown with the verdict, e.g. an accept carried over from another version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<String>,
 }
 
 impl Verdict {

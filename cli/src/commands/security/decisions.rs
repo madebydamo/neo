@@ -63,6 +63,7 @@ fn accepted(reason: &str, at: u64, note: Option<String>) -> Verdict {
         by: "user".into(),
         at,
         note,
+        services: Vec::new(),
     }
 }
 

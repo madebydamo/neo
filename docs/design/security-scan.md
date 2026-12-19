@@ -42,8 +42,13 @@ containers → image, URL, ingress, tinyauth) to a JSON file
 4. **Rules.** Repology says not vulnerable → harmless. Trivy `will_not_fix` →
    waiting. No AI needed.
 5. **Cache and decisions.** AI verdicts are cached in `verdicts.json` (the
-   scan's), keyed by origin|vuln|package|version, and reused until
-   `neo security triage --all`. The operator's decisions live in
+   scan's), keyed by origin|vuln|package|version, with the services the AI was
+   told about, and reused until `neo security triage --all`. A verdict is reused
+   only while the group is in the same services: its texts name those apps, and
+   an image update can drop an app from the group (Ghostscript left Karakeep
+   but stayed in changedetection's browser). A verdict for other services (or
+   saved before services were recorded, for a group in services) stays shown
+   and is reviewed again after the findings without a verdict. The operator's decisions live in
    `decisions.json`, written by the page's buttons (as homeserver) and
    `neo security accept|reset`, only read by the scan, and laid over every read
    of the report, so a decision taken during a running check is not lost:
@@ -52,15 +57,15 @@ containers → image, URL, ingress, tinyauth) to a JSON file
      the note "accepted for version X; still reported in Y").
    - **Review again** / **Undo** hides older verdicts and queues a review-only
      run (request `triage`) in which those findings go first.
-   An AI verdict for an earlier version goes to the review of the new version as
-   `previous_verdict`.
+   An AI verdict for an earlier version in the same services goes to the review
+   of the new version as `previous_verdict`.
    Findings whose vulnerability × package (any version) was not in the previous
    report are marked **new** (badge and filter).
 6. **AI review** of the open groups, most severe / internet-facing / loaded
    first, up to `ai.maxReviews` requests per run. One OpenAI-compatible chat
    completion per batch (up to 8 findings of the same package, version and
-   places, which share their evidence) with the evidence and each OSV record in
-   the prompt; the answer is a JSON verdict per vulnerability (`attention` / `waiting` / `harmless`, confidence, summary,
+   places, which share their evidence) with the evidence, the group's services
+   (the texts may name only those) and each OSV record in the prompt; the answer is a JSON verdict per vulnerability (`attention` / `waiting` / `harmless`, confidence, summary,
    explanation, action). Nothing depends on tool calls, so it works with
    Hermes' API server (which runs its own agent and may inspect the system
    read-only) and plain model endpoints alike. Guard: a critical finding in an
