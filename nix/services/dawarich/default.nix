@@ -15,33 +15,6 @@
         ["localhost" "127.0.0.1" "::1" publicHost] ++ cfg.customDomains
       ));
       inherit (cfg) dbPassword;
-      appVolumes = [
-        "${appdata}/public:/var/app/public"
-        "${appdata}/watched:/var/app/tmp/imports/watched"
-        "${appdata}/storage:/var/app/storage"
-      ];
-      # Shared by the web process and the worker. Sidekiq adds its own concurrency.
-      commonEnv = {
-        RAILS_ENV = "production";
-        RAILS_LOG_TO_STDOUT = "true";
-        SELF_HOSTED = "true";
-        STORE_GEODATA = "true";
-        APPLICATION_PROTOCOL = "https";
-        APPLICATION_HOSTS = applicationHosts;
-        # Absolute links in mail (invites, password reset). No scheme, no slash.
-        DOMAIN = publicHost;
-        TIME_ZONE = config.neo.core.timeZone;
-        REDIS_URL = "redis://dawarich-redis:6379";
-        DATABASE_HOST = "dawarich-db";
-        DATABASE_PORT = "5432";
-        DATABASE_USERNAME = dbUser;
-        DATABASE_NAME = dbName;
-      };
-      # Secret part of commonEnv: rendered env file per container (neo.core.secrets).
-      commonSecretEnv = {
-        SECRET_KEY_BASE = cfg.secretKeyBase;
-        DATABASE_PASSWORD = dbPassword;
-      };
     in {
       config = mkIf cfg.enabled (mkMerge [
         (lib.neo.mkPostgresSidecar config {
@@ -68,16 +41,13 @@
           cmd = [
             "redis-server"
             "--save"
-            "900"
+            "3600"
             "1"
-            "--save"
-            "300"
-            "10"
             "--appendonly"
             "no"
           ];
           health = {
-            cmd = "redis-cli --raw incr ping";
+            cmd = "redis-cli -e ping";
             interval = "10s";
             timeout = "10s";
             retries = 5;
@@ -99,10 +69,6 @@
                 assertion = publicHost != "";
                 message = "neo.services.dawarich: subdomain and services.swag.domain must be set when enabled.";
               }
-              {
-                assertion = cfg.containers.dawarich == cfg.containers."dawarich-sidekiq";
-                message = "neo.services.dawarich: containers.dawarich and containers.dawarich-sidekiq must be the same image tag.";
-              }
             ];
 
           neo.core.containerDirs.dawarich = [
@@ -111,26 +77,44 @@
             "${appdata}/watched"
           ];
 
-          neo.core.secrets.containerEnv = {
-            dawarich = commonSecretEnv;
-            dawarich-sidekiq = commonSecretEnv;
+          neo.core.secrets.containerEnv.dawarich = {
+            SECRET_KEY_BASE = cfg.secretKeyBase;
+            DATABASE_PASSWORD = dbPassword;
           };
 
-          virtualisation.oci-containers.containers = {
-            dawarich = {
-              image = cfg.containers.dawarich;
-              # Image ENTRYPOINT is `bundle exec`. The web script migrates, seeds, then execs the command.
-              entrypoint = "web-entrypoint.sh";
-              cmd = ["bin/rails" "server" "-p" (toString cfg.port) "-b" "::"];
-              dependsOn = ["dawarich-db" "dawarich-redis"];
-              environment =
-                commonEnv
-                // {
-                  # One Puma worker. Upstream's household default.
-                  WEB_CONCURRENCY = "1";
-                };
-              volumes = appVolumes;
-              extraOptions = lib.neo.dockerHealthOptions {
+          virtualisation.oci-containers.containers.dawarich = {
+            image = cfg.containers.dawarich;
+            # Image ENTRYPOINT is `bundle exec`. The web script migrates, seeds, then execs the command.
+            entrypoint = "web-entrypoint.sh";
+            cmd = ["bin/rails" "server" "-p" (toString cfg.port) "-b" "::"];
+            dependsOn = ["dawarich-db" "dawarich-redis"];
+            environment = {
+              RAILS_ENV = "production";
+              RAILS_LOG_TO_STDOUT = "true";
+              SELF_HOSTED = "true";
+              STORE_GEODATA = "true";
+              APPLICATION_PROTOCOL = "https";
+              APPLICATION_HOSTS = applicationHosts;
+              # Absolute links in mail (invites, password reset). No scheme, no slash.
+              DOMAIN = publicHost;
+              TIME_ZONE = config.neo.core.timeZone;
+              REDIS_URL = "redis://dawarich-redis:6379";
+              DATABASE_HOST = "dawarich-db";
+              DATABASE_PORT = "5432";
+              DATABASE_USERNAME = dbUser;
+              DATABASE_NAME = dbName;
+              SIDEKIQ_EMBEDDED = "true";
+              WEB_CONCURRENCY = "0";
+              BACKGROUND_PROCESSING_CONCURRENCY = "2";
+            };
+            volumes = [
+              "${appdata}/public:/var/app/public"
+              "${appdata}/watched:/var/app/tmp/imports/watched"
+              "${appdata}/storage:/var/app/storage"
+            ];
+            extraOptions =
+              ["--stop-timeout=60"]
+              ++ lib.neo.dockerHealthOptions {
                 # APPLICATION_PROTOCOL=https turns on force_ssl, so plain HTTP is a 301.
                 # The header is what SWAG sends. Without it wget follows https://127.0.0.1 and fails.
                 cmd = "wget -qO - --header=X-Forwarded-Proto:https http://127.0.0.1:${toString cfg.port}/api/v1/health";
@@ -139,20 +123,6 @@
                 retries = 30;
                 startPeriod = "60s";
               };
-            };
-
-            dawarich-sidekiq = {
-              image = cfg.containers."dawarich-sidekiq";
-              # Script waits for Postgres, then runs Sidekiq. It ignores cmd.
-              entrypoint = "sidekiq-entrypoint.sh";
-              dependsOn = ["dawarich" "dawarich-db" "dawarich-redis"];
-              environment =
-                commonEnv
-                // {
-                  BACKGROUND_PROCESSING_CONCURRENCY = "3";
-                };
-              volumes = appVolumes;
-            };
           };
         }
       ]);

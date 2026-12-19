@@ -29,7 +29,7 @@ Apply the change. The first start prepares the database and takes a few minutes.
 
 > [!check] Dawarich is running
 > ```neo-check
-> systemctl is-active docker-dawarich docker-dawarich-sidekiq docker-dawarich-db docker-dawarich-redis
+> systemctl is-active docker-dawarich docker-dawarich-db docker-dawarich-redis
 > docker exec swag curl -sS -m 10 -H 'X-Forwarded-Proto: https' http://dawarich:3000/api/v1/health   # {"status":"ok"}
 > ```
 

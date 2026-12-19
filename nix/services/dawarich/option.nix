@@ -50,9 +50,7 @@
             }
             // lib.neo.mkContainerDefinitions {
               # Pinned: upstream says to read release notes before upgrading.
-              # Keep dawarich and dawarich-sidekiq on the same tag.
-              dawarich = "freikin/dawarich:1.15.3";
-              "dawarich-sidekiq" = "freikin/dawarich:1.15.3";
+              dawarich = "freikin/dawarich:1.26.0";
               "dawarich-db" = "postgis/postgis:17-3.5-alpine";
               "dawarich-redis" = "redis:8-alpine";
             }
@@ -71,9 +69,9 @@
                 Your phone sends its location to your own server instead of to Google.
               '';
               notes = ''
-                Runs the upstream stack: the Rails app, a Sidekiq worker, PostGIS for the points and Redis for jobs and live updates.
+                Runs the upstream stack: the Rails app with its background jobs, PostGIS for the points and Redis for jobs and live updates.
                 Phone apps and trackers (OwnTracks, Overland, Traccar, the Dawarich apps) post to /api/ with a Dawarich API key, so that path skips tinyauth. The web UI stays behind tinyauth, then Dawarich's own login.
-                The image tag is pinned. Read the release notes before upgrading, and change the app and Sidekiq image together.
+                The image tag is pinned. Read the release notes before upgrading.
                 Create your account with Sign up on the Dawarich login page.
               '';
               replaces = ["Google Maps Timeline"];

@@ -188,6 +188,10 @@ const MIGRATIONS: &[(&str, Step)] = &[
         "018-access-default-geo",
         Step::Renames(&[("services.swag.geo", "access.defaultGeo")]),
     ),
+    (
+        "019-dawarich-drop-sidekiq",
+        Step::Renames(&[("services.dawarich.containers.dawarich-sidekiq", "")]),
+    ),
 ];
 
 fn profile_has_key(doc: &DocumentMut, profile: &str, key: &str) -> bool {
@@ -231,9 +235,9 @@ type KeyRename = (&'static str, &'static str);
 fn remove_dotted(doc: &mut DocumentMut, path: &str) -> Option<Item> {
     let parts: Vec<&str> = path.split('.').filter(|p| !p.is_empty()).collect();
     let (leaf, dirs) = parts.split_last()?;
-    let mut cur = doc.as_table_mut();
+    let mut cur: &mut dyn toml_edit::TableLike = doc.as_table_mut();
     for p in dirs {
-        cur = cur.get_mut(p)?.as_table_mut()?;
+        cur = cur.get_mut(p)?.as_table_like_mut()?;
     }
     cur.remove(leaf)
 }
@@ -466,5 +470,25 @@ xaiApiKey = "secret-xai"
             .and_then(|s| s.as_table())
             .map(|t| !t.contains_key("openclaw"))
             .unwrap_or(true));
+    }
+
+    #[test]
+    fn migration_019_drops_dawarich_sidekiq_image() {
+        for raw in [
+            "[services.dawarich]\nenabled = true\n\n[services.dawarich.containers]\ndawarich = \"freikin/dawarich:1.15.3\"\ndawarich-sidekiq = \"freikin/dawarich:1.15.3\"\n",
+            "[services.dawarich]\nenabled = true\ncontainers = { dawarich = \"freikin/dawarich:1.15.3\", dawarich-sidekiq = \"freikin/dawarich:1.15.3\" }\n",
+        ] {
+            let mut doc: DocumentMut = raw.parse().unwrap();
+            assert!(apply_migrations(&mut doc));
+            let reparsed: DocumentMut = doc.to_string().parse().unwrap();
+            let dawarich = &reparsed["services"]["dawarich"];
+            assert_eq!(dawarich["enabled"].as_bool(), Some(true), "{raw}");
+            assert!(dawarich["containers"].get("dawarich-sidekiq").is_none(), "{raw}");
+            assert_eq!(
+                dawarich["containers"]["dawarich"].as_str(),
+                Some("freikin/dawarich:1.15.3"),
+                "{raw}"
+            );
+        }
     }
 }

@@ -1,17 +1,15 @@
 # Dawarich's exporter (Yabeda) is off by default: turned on while a monitoring
-# agent runs on this machine. With PROMETHEUS_EXPORTER_ENABLED=true:
-#   - dawarich-sidekiq serves yabeda-sidekiq (sidekiq_*) and the raw data
-#     archive metrics (dawarich_archive_*) on 0.0.0.0:9394 (WEBrick,
-#     config/initializers/sidekiq.rb; PROMETHEUS_EXPORTER_PORT, default 9394).
-#   - dawarich serves /metrics on :3000 (Rails, Puma, plus the Sidekiq numbers
-#     fetched from SIDEKIQ_METRICS_URL). Not scraped: the Rails host check and
-#     force_ssl stand in the way, and Sidekiq has all the job metrics. Behind
-#     tinyauth on the public site, and basic auth as well.
+# agent runs on this machine. With PROMETHEUS_EXPORTER_ENABLED=true the dawarich
+# container (Puma with the embedded Sidekiq) serves:
+#   - yabeda-sidekiq (sidekiq_*), the raw data archive metrics
+#     (dawarich_archive_*) and the Rails and Puma numbers on 0.0.0.0:9394
+#     (WEBrick, config/initializers/sidekiq.rb; PROMETHEUS_EXPORTER_PORT).
+#   - /metrics on :3000. Not scraped: the Rails host check and force_ssl stand
+#     in the way, and :9394 has the same registry. Behind tinyauth on the public
+#     site, and basic auth as well.
 # Both check basic auth against METRICS_USERNAME / METRICS_PASSWORD (Dawarich's
-# MetricsBasicAuth); the web process also uses them to fetch from Sidekiq.
-#
-# Jobs queued from the web process are counted there, so
-# sidekiq_jobs_enqueued_total here only has jobs queued by other jobs.
+# MetricsBasicAuth). SIDEKIQ_METRICS_URL stays unset: with SIDEKIQ_EMBEDDED
+# there is no second process to fetch from.
 {...}: {
   flake.modules.nixos.dawarich-monitoring = {
     config,
@@ -27,18 +25,13 @@
     metricsEnv = {
       PROMETHEUS_EXPORTER_ENABLED = "true";
       METRICS_USERNAME = username;
-      SIDEKIQ_METRICS_URL = "http://dawarich-sidekiq:9394/metrics";
     };
   in {
     config = lib.mkIf cfg.enabled {
-      virtualisation.oci-containers.containers = {
-        dawarich.environment = lib.mkIf collecting metricsEnv;
-        dawarich-sidekiq.environment = lib.mkIf collecting metricsEnv;
-      };
+      virtualisation.oci-containers.containers.dawarich.environment = lib.mkIf collecting metricsEnv;
 
-      neo.core.secrets.containerEnv = lib.mkIf collecting {
-        dawarich.METRICS_PASSWORD = app.scrapeToken;
-        dawarich-sidekiq.METRICS_PASSWORD = app.scrapeToken;
+      neo.core.secrets.containerEnv.dawarich = lib.mkIf collecting {
+        METRICS_PASSWORD = app.scrapeToken;
       };
 
       neo.monitoring.apps.dawarich = {
@@ -46,7 +39,7 @@
         # The web app serves /metrics on its public site while the exporter is on.
         hidePaths = ["/metrics"];
         metrics.sidekiq = {
-          container = "dawarich-sidekiq";
+          container = "dawarich";
           port = 9394;
           auth = "basic";
           inherit username;
@@ -61,7 +54,7 @@
               (row "Background jobs" null)
               (runningStat {
                 service = "dawarich";
-                description = "The Dawarich background worker answers.";
+                description = "Dawarich and its background jobs answer.";
               })
               (stat {
                 title = "Jobs done";
@@ -115,8 +108,8 @@
                 targets = [(pq "sum by (worker) (increase(sidekiq_jobs_failed_total{${sel}}[$__interval]))" "{{worker}}")];
               })
               (bars {
-                title = "Jobs queued by other jobs";
-                description = "New jobs that background jobs added, by kind of job. Jobs you start in the web app are not counted here.";
+                title = "Jobs queued";
+                description = "New background jobs, by kind of job.";
                 targets = [(pq "sum by (worker) (increase(sidekiq_jobs_enqueued_total{${sel}}[$__interval]))" "{{worker}}")];
               })
               (timeseries {
