@@ -43,6 +43,7 @@
           virtualisation.oci-containers.containers = {
             immich-server = {
               image = cfg.containers."immich-server";
+              dependsOn = ["immich-database" "immich-redis"];
               environment = {
                 DB_HOSTNAME = "immich-database";
                 REDIS_HOSTNAME = "immich-redis";
