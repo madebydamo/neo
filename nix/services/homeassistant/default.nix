@@ -1,7 +1,8 @@
 # Bridge networking on app-homeassistant by default: the app stays isolated
 # from other services, at the cost of local discovery (mDNS, SSDP). `discovery`
 # switches to host networking; SWAG then reaches it through neo-host, and the
-# firewall keeps the port closed to everyone else.
+# firewall keeps the port closed to everyone else. With it, TCP 1400 is open to
+# the local network for Sonos event callbacks.
 {...}: {
   flake.modules.nixos.homeassistant = {
     config,
@@ -9,7 +10,8 @@
     pkgs,
     ...
   }:
-    with lib; let
+    with lib;
+    let
       cfg = config.neo.services.homeassistant;
       appdata = cfg.appdata;
       # Only SWAG shares the app's network, and every Docker network is a /24 of
@@ -38,6 +40,25 @@
       };
       privateRanges = ["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16"];
       ssdpReply = action: range: "iptables ${action} nixos-fw -p udp -s ${range} --sport 1900 -j nixos-fw-accept";
+      # Sonos speakers push state changes to Home Assistant's event listener
+      # (TCP 1400); without it the integration falls back to polling. Accepted
+      # from the local network (private ranges, as the ingress "local" class),
+      # but not from Docker bridges (containers have private addresses too) or
+      # the NetBird range (VPN peers are not speakers).
+      sonosChain = "neo-ha-sonos";
+      sonosUnhook = ''
+        iptables -D nixos-fw -p tcp --dport 1400 -j ${sonosChain} 2>/dev/null || true
+        iptables -F ${sonosChain} 2>/dev/null || true
+        iptables -X ${sonosChain} 2>/dev/null || true
+      '';
+      sonosHook = ''
+        ${sonosUnhook}
+        iptables -N ${sonosChain}
+        ${concatMapStrings (i: "iptables -A ${sonosChain} -i ${i} -j RETURN\n") ["br+" "docker0"]}
+        ${concatMapStrings (r: "iptables -A ${sonosChain} -s ${r} -j RETURN\n") (filter (r: !hasInfix ":" r) (lib.neo.netbirdRanges config))}
+        ${concatMapStrings (r: "iptables -A ${sonosChain} -s ${r} -j nixos-fw-accept\n") privateRanges}
+        iptables -A nixos-fw -p tcp --dport 1400 -j ${sonosChain}
+      '';
     in {
       config = mkMerge [
         {
@@ -86,8 +107,8 @@
           (mkIf cfg.discovery {
             virtualisation.oci-containers.containers.homeassistant.networks = ["host"];
             networking.firewall.allowedUDPPorts = [5353 1900];
-            networking.firewall.extraCommands = concatMapStringsSep "\n" (ssdpReply "-A") privateRanges;
-            networking.firewall.extraStopCommands = concatMapStringsSep "\n" (r: "${ssdpReply "-D" r} 2>/dev/null || true") privateRanges;
+            networking.firewall.extraCommands = concatMapStringsSep "\n" (ssdpReply "-A") privateRanges + "\n" + sonosHook;
+            networking.firewall.extraStopCommands = concatMapStringsSep "\n" (r: "${ssdpReply "-D" r} 2>/dev/null || true") privateRanges + "\n" + sonosUnhook;
             neo.exposure.ports = {
               homeassistant-mdns = {
                 port = 5353;
@@ -95,6 +116,16 @@
                 label = "Home Assistant finds devices that announce themselves (mDNS)";
                 service = "homeassistant";
                 login = "None: devices on the network announce themselves";
+                open = true;
+              };
+              # Only from the local network (sonosHook above), so the
+              # firewall report does not list it; declared for the Access page.
+              homeassistant-sonos = {
+                port = 1400;
+                protocol = "tcp";
+                label = "Sonos speakers tell Home Assistant what they play (home network only)";
+                service = "homeassistant";
+                login = "None: Home Assistant only accepts updates from speakers it follows";
                 open = true;
               };
               homeassistant-ssdp = {
