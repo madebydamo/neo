@@ -129,7 +129,7 @@
         title = "A service floods the log";
         # Per unit (the server total says nothing); 15 minutes, not an hour: the query reads every journal stream every minute.
         datasource = "loki";
-        expr = ''sum by (host, unit) (count_over_time({job="journal"} [15m]))'';
+        expr = ''sum by (host, unit) (count_over_time({job="journal"} !~ `"(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) [^ "]+ HTTP/[0-9.]+" [0-9]{3} |"stream":"http".*"message":"Request"` [15m]))'';
         above = 6000;
         for = "15m";
         summary = "{{ $labels.unit }} on {{ $labels.host }} wrote {{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ else }}very many{{ end }} log lines in 15 minutes: it fills the journal and hides real errors.";
