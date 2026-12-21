@@ -28,7 +28,7 @@
                 mkOption {
                   type = types.bool;
                   default = false;
-                  description = "Let Home Assistant find devices on your home network by itself, such as TVs, speakers, HomeKit and Hue. It then shares the server's network and can also reach the server's own services.";
+                  description = "Let Home Assistant find devices on your home network by itself, such as TVs, speakers, HomeKit and Hue. It then shares the server's network and can also reach the server's own services. Sonos speakers on your home network can then report what they play right away.";
                 }
                 // {
                   rank = 30;
