@@ -20,15 +20,6 @@ in {
         ]
         ++ lib.optional (startPeriod != null) "--health-start-period=${startPeriod}";
 
-      # The image and dataPath are tied to the data on disk. A cluster only opens with its
-      # own major version: the image tag carries it (postgres:19-vectorchord1.5.0,
-      # postgres:16-alpine), and a newer major on an existing cluster refuses to start with a
-      # FATAL from the image. Images built for Immich, Supabase and Neo's own sidecars ship an
-      # `-upgrade` variant of the same tag (e.g. postgres:19-vectorchord1.5.0-upgrade) that runs
-      # pg_upgrade once, archives the old cluster as <dataDir>/<old major>.bak and logs "switch
-      # to the same tag without -upgrade"; set the container tag to that variant (settings.toml
-      # or the Access page), activate, then set it back. The dataPath is different: moving it
-      # needs a dump and restore.
       mkPostgresSidecar = config: {
         name,
         image,
@@ -42,8 +33,15 @@ in {
         health ? null,
         extraOptions ? [],
         network ? null,
+        majorUpgrade ? false,
       }: {
         neo.core.containerDirs.${name} = ["${appdata}/${dataDir}"];
+        neo.core.postgresUpgrades = lib.optionalAttrs majorUpgrade {
+          ${name} = {
+            hostDir = "${appdata}/${dataDir}";
+            inherit dataPath user db;
+          };
+        };
         neo.core.secrets.containerEnv = lib.optionalAttrs (password != null) {
           ${name}.POSTGRES_PASSWORD = password;
         };

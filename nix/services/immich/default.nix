@@ -15,6 +15,7 @@
           db = "immich";
           user = "postgres";
           dataDir = "data";
+          majorUpgrade = true;
           # Not a secret: the database is only reachable on the internal network.
           environment = {
             POSTGRES_PASSWORD = "postgres";

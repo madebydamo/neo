@@ -28,7 +28,7 @@
         ## Pitfalls
         - Clearing appdata destroys library metadata; media may be separate
         - Heavy ML jobs need disk/CPU headroom
-        - A PostgreSQL cluster only opens with its own major version, so a newer database image refuses to start on an old cluster. Switch the database image tag to its `-upgrade` variant (e.g. `postgres:19-vectorchord1.5.0-upgrade`), activate once — it runs `pg_upgrade`, archives the old cluster as `…/AppData/immich/data/<old major>.bak` and logs "switch to the same tag without -upgrade" — then switch back to the plain tag and activate again. 14 → 19 keeps the data and libraries; delete the `.bak` folder once the library loads.
+        - A PostgreSQL cluster only opens with its own major version. When the database image is a newer major (e.g. 14 → 19), Neo upgrades the cluster when `docker-immich-database` starts: it runs the image's `-upgrade` variant once (`pg_upgrade`), archives the old cluster as `…/AppData/immich/data/<old major>.bak`, then starts the plain tag. The unit log shows the steps. Delete the `.bak` folder once the library loads. A downgrade is not automatic: it needs the `.bak` cluster back and the old tag.
         - Immich 4 needs PostgreSQL 19 with VectorChord 1.5; older Immich releases need 14 with VectorChord 0.4.3, so change both together when moving between the two.
 
         ## Verification

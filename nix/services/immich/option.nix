@@ -29,9 +29,6 @@
               "immich-server" = "ghcr.io/immich-app/immich-server:release";
               "immich-machine-learning" = "ghcr.io/immich-app/immich-machine-learning:release";
               "immich-redis" = "docker.io/valkey/valkey:9-alpine";
-              # Immich 4 runs on PostgreSQL 19 with VectorChord 1.5 (its own compose pins
-              # 19-vectorchord1.5.0). An existing 14 cluster is upgraded in place by starting
-              # the same tag with -upgrade once; see the comment on mkPostgresSidecar.
               "immich-database" = "ghcr.io/immich-app/postgres:19-vectorchord1.5.0@sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3";
             }
             // lib.neo.mkAppdata "${config.neo.core.volumes.appdata}/immich"
