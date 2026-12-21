@@ -1,11 +1,12 @@
-# When password is set, DAV methods and Authorization-bearing requests skip
-# tinyauth (native WebDAV clients use HTTP Basic, not cookies). GET / stays
-# authenticated; SWAG injects dufs Basic credentials after tinyauth so the
+# When password is set, DAV methods, Authorization-bearing requests and known
+# WebDAV client user agents skip tinyauth (native WebDAV clients use HTTP
+# Basic, not cookies, and send a GET without credentials until a 401). Browser
+# GETs stay behind tinyauth; SWAG injects dufs Basic credentials after tinyauth so the
 # browser UI does not show a second login.
 #
 # Auth must stay in the access phase: `return`/`if` in the same location as
 # tinyauth-location.conf runs in rewrite and skips auth_request. Exception:
-# DAV methods / Authorization return 418 in rewrite on purpose so they never
+# DAV methods / Authorization / WebDAV user agents return 418 in rewrite on purpose so they never
 # hit tinyauth or the SSO 302.
 #
 # proxy.conf already sets Upgrade/Connection and proxy timeouts — do not re-set them.
@@ -38,6 +39,9 @@
         return 418;
       }
       if ($http_authorization != "") {
+        return 418;
+      }
+      if ($http_user_agent ~* "(KIO/|davfs2|rclone|WebDAVFS|Microsoft-WebDAV|gvfs|Cyberduck|WinSCP)") {
         return 418;
       }
     '';

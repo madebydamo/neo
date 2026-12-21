@@ -15,7 +15,7 @@
         Browse/upload files in the web UI, or mount the share as WebDAV (rclone, davfs2, Windows Explorer, macOS Finder).
 
         ## Architecture notes
-        - WebDAV is the same URL as the UI. When `password` is set, SWAG skips tinyauth for OPTIONS/PROPFIND/PROPPATCH/MKCOL/COPY/MOVE/LOCK/UNLOCK and any request with an Authorization header, so clients see dufs 401/207 instead of a tinyauth 302. GET `/` is not a publicPath.
+        - WebDAV is the same URL as the UI. When `password` is set, SWAG skips tinyauth for OPTIONS/PROPFIND/PROPPATCH/MKCOL/COPY/MOVE/LOCK/UNLOCK, any request with an Authorization header and known WebDAV client user agents (KIO/Dolphin, davfs2, rclone, Finder, Windows, gvfs, Cyberduck, WinSCP), so clients see dufs 401/207 instead of a tinyauth 302. GET `/` is not a publicPath.
 
         ## Credentials
         - `services.dufs.username` / `services.dufs.password`: HTTP Basic for WebDAV (injected for the UI after tinyauth)
@@ -35,6 +35,7 @@
         - GET `/` redirects to tinyauth
         - With `password` set, PROPFIND `/` without credentials is 401 (DAV WWW-Authenticate, not tinyauth HTML)
         - With `password` set, PROPFIND `/` with HTTP Basic returns 207 Multi-Status
+        - With `password` set, GET of a file with a `KIO/` user agent and no credentials is 401, not tinyauth HTML
         - UI lists expected directories; upload works
       '';
     };
