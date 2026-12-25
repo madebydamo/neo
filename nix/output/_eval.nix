@@ -25,6 +25,7 @@ in rec {
         ++ lib.optional base neoFlake.nixosModules.base
         ++ [
           {
+            nixpkgs.pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
             boot.isContainer = true;
             fileSystems."/" = {
               device = "x";
