@@ -196,7 +196,9 @@ Three ways were possible:
 The image is `nixpkgs/nixos/modules/installer/netboot/netboot-minimal.nix` on Neo's pinned
 nixpkgs, built as part of `neo-vm-runtime`: the kernel, `netbootRamdisk` and a file with the
 kernel command line (`init=…/init` plus `console=ttyS0`). It has ZFS, `nixos-install` and a root on
-tmpfs/overlay, so `INSTALLER_TEST` passes. Neo adds three things:
+tmpfs/overlay, so `INSTALLER_TEST` passes. The NixOS channel is left out
+(`system.installer.channel.enable = false`): the installer evaluates nothing, and bundling it runs a
+filter over every nixpkgs file at evaluation. Neo adds three things:
 
 - `sshd` on, root login with keys only.
 - A oneshot unit before `sshd` that reads `/sys/firmware/qemu_fw_cfg/by_name/opt/neo/authorized_keys/raw`

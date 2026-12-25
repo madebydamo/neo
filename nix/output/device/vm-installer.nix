@@ -24,6 +24,7 @@
         chmod 0600 /root/.ssh/authorized_keys
       '';
     };
+    system.installer.channel.enable = false;
     system.stateVersion = lib.trivial.release;
   };
 }
