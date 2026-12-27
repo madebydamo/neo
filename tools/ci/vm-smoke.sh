@@ -134,29 +134,39 @@ for i in $(seq 1 150); do
   sleep 2
 done
 
-# Seed a self-signed certificate for the test domain so SWAG skips ACME
-# validation and starts nginx immediately in an isolated CI runner.
+# Seed a self-signed certificate for the test domain (generated on the host so
+# the guest needs no openssl) so SWAG skips ACME validation and starts nginx
+# immediately in an isolated CI runner.
 echo "== Seeding test TLS certificate for *.$DOMAIN"
+openssl req -x509 -nodes -newkey rsa:2048 -days 2 \
+  -keyout "$LOG_DIR/cert.key" \
+  -out "$LOG_DIR/cert.crt" \
+  -subj "/CN=$DOMAIN" \
+  -addext "subjectAltName=DNS:$DOMAIN,DNS:*.$DOMAIN" 2>/dev/null
+
 ssh_vm "set -euo pipefail
   appdata=/var/neo/DATA/AppData/swag
+  for _ in \$(seq 1 30); do
+    [ -f \"\$appdata/neo/swag-domains.env\" ] && break
+    sleep 1
+  done
   mkdir -p \"\$appdata/keys\" \"\$appdata/etc/letsencrypt/live/$DOMAIN\"
-  if [ ! -f \"\$appdata/keys/cert.crt\" ]; then
-    openssl req -x509 -nodes -newkey rsa:2048 -days 2 \
-      -keyout \"\$appdata/keys/cert.key\" \
-      -out \"\$appdata/keys/cert.crt\" \
-      -subj '/CN=$DOMAIN' \
-      -addext 'subjectAltName=DNS:$DOMAIN,DNS:*.$DOMAIN' 2>/dev/null
-    ln -sf /config/keys/cert.crt \"\$appdata/etc/letsencrypt/live/$DOMAIN/fullchain.pem\"
-    ln -sf /config/keys/cert.key \"\$appdata/etc/letsencrypt/live/$DOMAIN/privkey.pem\"
-    ln -sf /config/keys/cert.crt \"\$appdata/etc/letsencrypt/live/$DOMAIN/cert.pem\"
-    ln -sf /config/keys/cert.crt \"\$appdata/etc/letsencrypt/live/$DOMAIN/chain.pem\"
-    env_file=\"\$appdata/neo/swag-domains.env\"
-    url=\$(sed -n 's/^URL=//p' \"\$env_file\" 2>/dev/null || echo '$DOMAIN')
-    subs=\$(sed -n 's/^SUBDOMAINS=//p' \"\$env_file\" 2>/dev/null || echo '')
-    extra=\$(sed -n 's/^EXTRA_DOMAINS=//p' \"\$env_file\" 2>/dev/null || echo '')
-    only=\$(sed -n 's/^ONLY_SUBDOMAINS=//p' \"\$env_file\" 2>/dev/null || echo 'false')
-    prov=\$(sed -n 's/^CERTPROVIDER=//p' \"\$env_file\" 2>/dev/null || echo 'letsencrypt')
-    cat >\"\$appdata/.donoteditthisfile.conf\" <<EOC
+"
+ssh_vm 'cat >/var/neo/DATA/AppData/swag/keys/cert.crt' <"$LOG_DIR/cert.crt"
+ssh_vm 'cat >/var/neo/DATA/AppData/swag/keys/cert.key' <"$LOG_DIR/cert.key"
+ssh_vm "set -euo pipefail
+  appdata=/var/neo/DATA/AppData/swag
+  ln -sf /config/keys/cert.crt \"\$appdata/etc/letsencrypt/live/$DOMAIN/fullchain.pem\"
+  ln -sf /config/keys/cert.key \"\$appdata/etc/letsencrypt/live/$DOMAIN/privkey.pem\"
+  ln -sf /config/keys/cert.crt \"\$appdata/etc/letsencrypt/live/$DOMAIN/cert.pem\"
+  ln -sf /config/keys/cert.crt \"\$appdata/etc/letsencrypt/live/$DOMAIN/chain.pem\"
+  env_file=\"\$appdata/neo/swag-domains.env\"
+  url=\$(sed -n 's/^URL=//p' \"\$env_file\" 2>/dev/null || echo '$DOMAIN')
+  subs=\$(sed -n 's/^SUBDOMAINS=//p' \"\$env_file\" 2>/dev/null || echo '')
+  extra=\$(sed -n 's/^EXTRA_DOMAINS=//p' \"\$env_file\" 2>/dev/null || echo '')
+  only=\$(sed -n 's/^ONLY_SUBDOMAINS=//p' \"\$env_file\" 2>/dev/null || echo 'false')
+  prov=\$(sed -n 's/^CERTPROVIDER=//p' \"\$env_file\" 2>/dev/null || echo 'letsencrypt')
+  cat >\"\$appdata/.donoteditthisfile.conf\" <<EOC
 ORIGURL=\"\$url\"
 ORIGVALIDATION=\"http\"
 ORIGSUBDOMAINS=\"\$subs\"
@@ -165,9 +175,8 @@ ORIGEXTRA_DOMAINS=\"\$extra\"
 ORIGSTAGING=\"false\"
 ORIGCERTPROVIDER=\"\$prov\"
 EOC
-    chown -R homeserver:homeserver \"\$appdata/keys\" \"\$appdata/etc\" \"\$appdata/.donoteditthisfile.conf\"
-    systemctl restart docker-swag.service
-  fi
+  chown -R homeserver:homeserver \"\$appdata/keys\" \"\$appdata/etc\" \"\$appdata/.donoteditthisfile.conf\"
+  systemctl restart --no-block docker-swag.service
 "
 
 echo "== Waiting for services to become active"
