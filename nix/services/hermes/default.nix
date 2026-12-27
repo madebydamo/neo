@@ -1,27 +1,24 @@
-{inputs, ...}: {
-  flake.modules.nixos.hermes = {
-    config,
+{
+  inputs,
+  self,
+  ...
+}: {
+  # 1. Upstream nix/packages.nix leaves `version` at the "0.0.0" default (no
+  #    .git tags in flake eval), stamping baseVersion = "0.0.0", which blocks
+  #    installing any plugin with `requires_hermes` (e.g. >=0.22.3).
+  # 2. hermes-agent builds its pm packages (node, ripgrep, …) with a patchelf
+  #    carrying a fix for patchelf 0.19.2 (NixOS/patchelf#674). That patch
+  #    does not apply to the patchelf 0.15 nixpkgs ships, which has no such
+  #    bug, so use the stock one there. Turns itself off on patchelf 0.19+;
+  #    drop it once NousResearch/hermes-agent#152542 is merged upstream.
+  perSystem = {
     pkgs,
     lib,
     ...
   }: let
-    cfg = config.neo.services.hermes;
-    neoCfg = config.neo.services.neo;
-    # Chat in the neo web UI: Hermes' API server on 127.0.0.1:gatewayPort, used by neo-web.
-    chatOn = cfg.apiServer && (neoCfg.enabled or false);
-    # Settings tools (neo web /internal/mcp): only with a token and neo web on.
-    neoToolsOn = cfg.neoToolsToken != null && cfg.neoToolsToken != "" && (neoCfg.enabled or false);
-
-    # 1. Upstream nix/packages.nix leaves `version` at the "0.0.0" default (no
-    #    .git tags in flake eval), stamping baseVersion = "0.0.0", which blocks
-    #    installing any plugin with `requires_hermes` (e.g. >=0.22.3).
-    # 2. hermes-agent builds its pm packages (node, ripgrep, …) with a patchelf
-    #    carrying a fix for patchelf 0.19.2 (NixOS/patchelf#674). That patch
-    #    does not apply to the patchelf 0.15 nixpkgs ships, which has no such
-    #    bug, so use the stock one there. Turns itself off on patchelf 0.19+;
-    #    drop it once NousResearch/hermes-agent#152542 is merged upstream.
     upstreamPackage = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default;
-    hermesPackage = upstreamPackage.override (prev:
+  in {
+    packages.hermes = upstreamPackage.override (prev:
       lib.optionalAttrs ((upstreamPackage.version or "0.0.0") == "0.0.0") {
         version = "1.0.0";
       }
@@ -35,6 +32,21 @@
           }))
         prev.pmPackages;
       });
+  };
+
+  flake.modules.nixos.hermes = {
+    config,
+    pkgs,
+    lib,
+    ...
+  }: let
+    cfg = config.neo.services.hermes;
+    neoCfg = config.neo.services.neo;
+    # Chat in the neo web UI: Hermes' API server on 127.0.0.1:gatewayPort, used by neo-web.
+    chatOn = cfg.apiServer && (neoCfg.enabled or false);
+    # Settings tools (neo web /internal/mcp): only with a token and neo web on.
+    neoToolsOn = cfg.neoToolsToken != null && cfg.neoToolsToken != "" && (neoCfg.enabled or false);
+    hermesPackage = self.packages.${pkgs.stdenv.hostPlatform.system}.hermes;
 
     # Only pin model.* when the operator set them. Omitting keys leaves config.yaml
     # free for OAuth / prior values (Nix merge preserves user keys it does not declare).

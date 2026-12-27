@@ -1,0 +1,139 @@
+name: ai-review
+
+on:
+  # Runs against trusted base-branch code (never checks out or runs PR code)
+  # so fork PRs can still receive an advisory review comment safely.
+  # Hermes runs with zero tools and no GitHub token (tools/ci/ai-review.sh).
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to review"
+        type: number
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    # Comments only; never blocks a pull request.
+    continue-on-error: true
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      !contains(github.event.pull_request.labels.*.name, 'no-ai-review')
+    steps:
+      - name: Check configuration
+        id: config
+        env:
+          AI_REVIEW_PROVIDER: ${{ vars.AI_REVIEW_PROVIDER }}
+          AI_REVIEW_BASE_URL: ${{ vars.AI_REVIEW_BASE_URL }}
+          AI_REVIEW_API_KEY: ${{ secrets.AI_REVIEW_API_KEY }}
+          AI_REVIEW_AUTH_JSON: ${{ secrets.AI_REVIEW_AUTH_JSON }}
+          AI_REVIEW_GCP_CREDENTIALS: ${{ secrets.AI_REVIEW_GCP_CREDENTIALS }}
+          AI_REVIEW_GCP_WIF: ${{ vars.AI_REVIEW_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        run: |
+          has_cred=false
+          if [ -n "$AI_REVIEW_API_KEY" ] || [ -n "$AI_REVIEW_AUTH_JSON" ] \
+            || [ -n "$AI_REVIEW_GCP_CREDENTIALS" ] || [ -n "$AI_REVIEW_GCP_WIF" ]; then
+            has_cred=true
+          fi
+          provider="$AI_REVIEW_PROVIDER"
+          if [ -z "$provider" ] && [ -n "$AI_REVIEW_BASE_URL" ]; then
+            provider="custom"
+          fi
+          if [ "$has_cred" = "true" ] && [ -n "$provider" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "AI review skipped: set repository variable \`AI_REVIEW_PROVIDER\` and credentials"
+              echo "(\`AI_REVIEW_API_KEY\`, \`AI_REVIEW_AUTH_JSON\`, \`AI_REVIEW_GCP_CREDENTIALS\`, or GCP Workload Identity)."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Explicitly check out the trusted base branch, NEVER the pull request head.
+      - uses: actions/checkout@v7
+        if: steps.config.outputs.enabled == 'true'
+        with:
+          ref: ${{ github.event.pull_request.base.ref || github.ref_name }}
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud (Vertex AI OIDC)
+        if: >-
+          steps.config.outputs.enabled == 'true' &&
+          vars.AI_REVIEW_GCP_WORKLOAD_IDENTITY_PROVIDER != '' &&
+          vars.AI_REVIEW_GCP_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.AI_REVIEW_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.AI_REVIEW_GCP_SERVICE_ACCOUNT }}
+
+      - uses: cachix/install-nix-action@v32
+        if: steps.config.outputs.enabled == 'true'
+
+      - uses: nix-community/cache-nix-action@v7
+        if: steps.config.outputs.enabled == 'true'
+        with:
+          primary-key: nix-hermes-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-hermes-
+
+      - name: Build Hermes
+        if: steps.config.outputs.enabled == 'true'
+        run: nix build .#hermes -o .hermes-bin
+
+      - name: Fetch PR metadata and diff
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: |
+          mkdir -p .ai-review
+          gh pr view "$PR_NUMBER" --repo "${{ github.repository }}" \
+            --json number,title,body,headRefOid >.ai-review/meta.json
+          gh pr diff "$PR_NUMBER" --repo "${{ github.repository }}" >.ai-review/pr.diff
+
+      - name: Run Hermes review
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          AI_REVIEW_PROVIDER: ${{ vars.AI_REVIEW_PROVIDER }}
+          AI_REVIEW_MODEL: ${{ vars.AI_REVIEW_MODEL }}
+          AI_REVIEW_BASE_URL: ${{ vars.AI_REVIEW_BASE_URL }}
+          AI_REVIEW_API_KEY_ENV: ${{ vars.AI_REVIEW_API_KEY_ENV }}
+          AI_REVIEW_GCP_PROJECT: ${{ vars.AI_REVIEW_GCP_PROJECT }}
+          AI_REVIEW_GCP_LOCATION: ${{ vars.AI_REVIEW_GCP_LOCATION }}
+          AI_REVIEW_API_KEY: ${{ secrets.AI_REVIEW_API_KEY }}
+          AI_REVIEW_AUTH_JSON: ${{ secrets.AI_REVIEW_AUTH_JSON }}
+          AI_REVIEW_GCP_CREDENTIALS: ${{ secrets.AI_REVIEW_GCP_CREDENTIALS }}
+        run: |
+          bash tools/ci/ai-review.sh \
+            --rules AGENTS.md \
+            --diff .ai-review/pr.diff \
+            --meta .ai-review/meta.json \
+            --hermes-bin "$PWD/.hermes-bin/bin/hermes" \
+            --out .ai-review/comment.md
+
+      - name: Post or update sticky PR comment
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        run: |
+          comment_id=$(gh api --paginate "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
+            --jq '.[] | select(.body | contains("<!-- neo-ai-review -->")) | .id' | head -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${comment_id}" \
+              -F body=@.ai-review/comment.md >/dev/null
+          else
+            gh api -X POST "repos/${{ github.repository }}/issues/${PR_NUMBER}/comments" \
+              -F body=@.ai-review/comment.md >/dev/null
+          fi
