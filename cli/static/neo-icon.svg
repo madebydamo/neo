@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <title>Neo</title>
+  <defs>
+    <path id="cloud" d="M92 396A58 58 0 1 1 178 324A90 90 0 0 1 334 324A58 58 0 1 1 420 396A62 62 0 0 1 316 450A90 90 0 0 1 196 450A62 62 0 0 1 92 396Z"/>
+    <g id="half">
+      <path d="M108 258C70 262 44 292 44 334C44 382 84 410 132 408C150 407 176 403 214 390A28 28 0 0 0 196 337C166 347 162 350 150 350C124 350 108 332 108 306Z" fill="#F6AE4B" stroke="#9A4A22" stroke-width="16"/>
+      <path d="M168 208A21 21 0 0 1 210 208" stroke="#4A241B" stroke-width="16"/>
+      <ellipse cx="148" cy="242" rx="20" ry="14" fill="#EE7B4C"/>
+    </g>
+  </defs>
+  <path d="M108 180 256 72 404 180V340H108Z" fill="#F6AE4B" stroke="#9A4A22" stroke-width="16"/>
+  <path d="M68 202 232 79A40 40 0 0 1 280 79L444 202" stroke="#8A3E22" stroke-width="64"/>
+  <path d="M68 202 232 79A40 40 0 0 1 280 79L444 202" stroke="#C9643C" stroke-width="32"/>
+  <use href="#cloud" fill="#FFF" stroke="#7E97B4" stroke-width="16"/>
+  <use href="#half"/><use href="#half" transform="matrix(-1 0 0 1 512 0)"/>
+  <path d="M230 218A29 29 0 0 0 282 218" stroke="#4A241B" stroke-width="16"/>
+</svg>

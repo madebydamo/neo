@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <title>Neo</title>
+  <defs>
+    <path id="cloud" d="M7 24A3.6 3.6 0 0 1 11.4 19.5A6 6 0 0 1 20.6 19.5A3.6 3.6 0 0 1 25 24A3.8 3.8 0 0 1 20 28.7A6 6 0 0 1 12 28.7A3.8 3.8 0 0 1 7 24Z"/>
+    <path id="arm" d="M7 17A4.5 4.5 0 0 0 7 26H12A2 2 0 0 0 12 22H7Z"/>
+  </defs>
+  <use href="#cloud" stroke="#6F8AAA" stroke-width="3"/>
+  <path d="M6 19V24M26 19V24" stroke="#E07F34" stroke-width="3"/>
+  <path d="M6.5 10.5 16 4 25.5 10.5V24H6.5Z" fill="#F9B650"/>
+  <use href="#cloud" fill="#FFF"/>
+  <path d="M3 13 16 3.25 29 13" stroke="#C9643C" stroke-width="4.5"/>
+  <g fill="#E07F34"><use href="#arm"/><use href="#arm" transform="matrix(-1 0 0 1 32 0)"/></g>
+  <path d="M9.7 13.1A1.6 1.6 0 0 1 12.9 13.1M19.1 13.1A1.6 1.6 0 0 1 22.3 13.1M14.2 14.2A1.9 1.9 0 0 0 17.8 14.2" stroke="#4A241B" stroke-width="1.25"/>
+  <path d="M9 16H9.6M22.4 16H23" stroke="#EE7B4C" stroke-width="1.6"/>
+</svg>

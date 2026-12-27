@@ -74,7 +74,7 @@
                 "^/site\\.webmanifest$"
                 "^/static/manifest\\.json$"
                 "^/static/favicon/"
-                "^/static/neo-icon\\.png$"
+                "^/static/neo-icon\\.(png|svg)$"
               ];
             }
             // lib.neo.mkAppdata "${config.neo.core.volumes.appdata}/neo"
@@ -88,7 +88,7 @@
                 spdx = "MIT";
                 url = "https://github.com/madebydamo/neo/blob/master/LICENSE";
               };
-              icon = ../../../cli/static/neo-icon.png;
+              icon = ../../../cli/static/neo-icon.svg;
               tagline = "Set up and manage your homeserver";
               description = ''
                 The control panel you are using right now: turn apps on, change their settings and apply the changes with one click.
