@@ -35,7 +35,6 @@ Neo turns an x86-64 machine into a homeserver. You switch on apps such as Immich
 - ZFS snapshots, and nightly backups to another machine or disk
 - Restore onto new hardware from a git repository and a backup
 - 18 step-by-step guides, from replacing Google Photos to blocking ads at home
-- An optional AI assistant (Hermes) that reads logs and proposes settings
 
 <table>
   <tr>
@@ -47,6 +46,17 @@ Neo turns an x86-64 machine into a homeserver. You switch on apps such as Immich
     <td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/access-dark.webp"><img src="docs/images/access-light.webp" alt="Map of which app is reachable from which network"></picture><br>Access</td>
   </tr>
 </table>
+
+## Hermes
+
+[Hermes](https://github.com/NousResearch/hermes-agent) is an AI agent that runs on the server and administers it. Neo gives it root access and a skill for every enabled app, so it knows how this server is set up. It can:
+
+- set up and configure apps, and carry out the built-in guides
+- find out why something does not work, and repair it
+- check the server after every update, and roll back an app that broke
+- run tasks on a schedule, and report to you
+
+You talk to it in the web UI or on Telegram. Settings that it proposes in the web UI are saved only when you confirm them. Hermes is optional, and you choose the AI provider.
 
 ## Installation
 
