@@ -23,11 +23,14 @@ GitHub shows "Compare & pull request" after a push to `dev`. It is only a hint a
 |---|---|
 | `commits` | Commit messages, no merge commits, no local files (`settings.toml`, `secrets.yaml`, `build/`), gitleaks on the new commits |
 | `lint` | alejandra, `cargo fmt`, links and anchors in the docs (lychee, offline), actionlint |
-| `evaluate` | `nix flake check --no-build`: every flake output evaluates |
+| `evaluate` | `nix flake check --no-build`: every flake output evaluates (`tools/ci/checks.sh evaluate`) |
 | `build` | Every flake check, in four parallel parts (`tools/ci/checks.sh`): `rust` for the `cli-*` checks, the others split by name |
 | `ok` | Passes only when all the others passed. The one check to require for `master` |
 
 - A new flake check needs no change in the workflow: `checks.sh` reads the names from the flake.
+- `--no-build` makes Nix read-only: it does not write source copies to the store, and an expression
+  that reads such a copy fails on an empty store (`hermes-agent` does this). `checks.sh evaluate`
+  evaluates the checks once before, which writes the copies.
 - For a pull request, the jobs test the merge result with the target branch. `commits` looks only at
   the commits of the pull request.
 - gitleaks reads only the new commits. Old commits contain the public key pair of the dev VM and test
@@ -40,6 +43,9 @@ The jobs run on GitHub's standard runners, which are free for public repositorie
 contain any code, so the workflow has a read-only token and no secrets, and it must never run on a
 self-hosted runner in a home network. Do not change the trigger to `pull_request_target`: it gives
 the code of a stranger a token that can write.
+
+The first run, without any cache, took 6 minutes. The `rust` part is the longest, and each runner had
+more than 80 GB of free disk at the end, so there is no cache yet.
 
 A repository setting decides which contributors need an approval before their first run
 (Settings → Actions → General).

@@ -2,6 +2,12 @@
 set -euo pipefail
 
 system=x86_64-linux
+
+if [ "${1:-}" = evaluate ]; then
+  nix eval --json ".#checks.$system" --apply 'builtins.mapAttrs (_: c: c.drvPath)' >/dev/null
+  exec nix flake check --no-build
+fi
+
 names=$(nix eval --raw ".#checks.$system" --apply 'c: builtins.concatStringsSep "\n" (builtins.attrNames c)')
 
 case "${1:-}" in
@@ -10,7 +16,7 @@ case "${1:-}" in
     selected=$(grep -v '^cli-' <<<"$names" | awk -v i="${1%/*}" -v n="${1#*/}" 'NR % n == i % n')
     ;;
   *)
-    echo "usage: checks.sh rust | <part>/<parts>" >&2
+    echo "usage: checks.sh evaluate | rust | <part>/<parts>" >&2
     exit 2
     ;;
 esac
