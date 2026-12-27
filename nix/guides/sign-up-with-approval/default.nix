@@ -9,7 +9,7 @@
       difficulty = "advanced";
       minutes = 45;
       tags = ["login" "security" "family"];
-      rank = 110;
+      rank = 160;
       body = ./guide.md;
     };
   };

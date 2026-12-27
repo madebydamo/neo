@@ -8,7 +8,7 @@
       privacy = ["location"];
       minutes = 20;
       tags = ["location" "privacy" "phone"];
-      rank = 80;
+      rank = 110;
       body = ./guide.md;
     };
   };

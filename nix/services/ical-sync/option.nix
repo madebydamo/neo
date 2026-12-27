@@ -114,7 +114,7 @@
               icon = ./icon.svg;
               tagline = "Adds public calendars like school holidays to your calendar";
               description = ''
-                Copies public calendar feeds, such as school holidays, waste collection, sports fixtures or public holidays, into your own calendar so they show up on every phone.
+                Copies public calendar feeds, such as school holidays, waste collection, sports fixtures or public holidays, into your own calendar so they show up on every device.
                 The feeds are refreshed regularly.
               '';
               notes = ''

@@ -9,7 +9,7 @@
       difficulty = "medium";
       minutes = 25;
       tags = ["office" "files" "family" "privacy"];
-      rank = 140;
+      rank = 100;
       body = ./guide.md;
     };
   };

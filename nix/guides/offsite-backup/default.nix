@@ -9,7 +9,7 @@
       difficulty = "medium";
       minutes = 30;
       tags = ["backup" "files" "family"];
-      rank = 90;
+      rank = 170;
       body = ./guide.md;
     };
   };

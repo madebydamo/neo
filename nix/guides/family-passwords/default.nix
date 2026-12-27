@@ -8,7 +8,7 @@
       privacy = ["passwords"];
       minutes = 30;
       tags = ["passwords" "family" "security" "privacy"];
-      rank = 60;
+      rank = 40;
       body = ./guide.md;
     };
   };

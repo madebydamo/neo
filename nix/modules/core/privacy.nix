@@ -68,7 +68,7 @@
           icon = icons.calendar;
           rank = 10;
           cloud = "Your calendar shows who you meet, when you are away from home and where your children go to school.";
-          home = "Your appointments sync to every phone, but only your own server knows them.";
+          home = "Your appointments sync to every device, but only your own server knows them.";
           examples = ["Google Calendar" "iCloud Calendar" "Outlook"];
         };
         contacts = {

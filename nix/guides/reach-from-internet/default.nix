@@ -9,7 +9,7 @@
       difficulty = "advanced";
       minutes = 45;
       tags = ["network" "remote access"];
-      rank = 100;
+      rank = 120;
       body = ./guide.md;
     };
   };

@@ -9,7 +9,7 @@
       difficulty = "medium";
       minutes = 20;
       tags = ["network" "remote access" "privacy"];
-      rank = 20;
+      rank = 130;
       body = ./guide.md;
     };
   };

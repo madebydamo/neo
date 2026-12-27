@@ -8,7 +8,7 @@
       privacy = ["browsing"];
       minutes = 10;
       tags = ["tv" "family" "privacy"];
-      rank = 130;
+      rank = 30;
       body = ./guide.md;
     };
   };

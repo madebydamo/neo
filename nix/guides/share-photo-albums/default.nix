@@ -8,7 +8,7 @@
       privacy = ["photos"];
       minutes = 15;
       tags = ["photos" "family" "events"];
-      rank = 50;
+      rank = 80;
       body = ./guide.md;
     };
   };

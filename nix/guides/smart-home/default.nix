@@ -9,7 +9,7 @@
       difficulty = "medium";
       minutes = 30;
       tags = ["smart home" "family" "privacy"];
-      rank = 75;
+      rank = 60;
       body = ./guide.md;
     };
   };

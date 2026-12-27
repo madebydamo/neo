@@ -9,7 +9,7 @@
       difficulty = "medium";
       minutes = 20;
       tags = ["privacy" "browser" "vpn"];
-      rank = 150;
+      rank = 180;
       body = ./guide.md;
     };
   };

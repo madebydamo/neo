@@ -153,7 +153,7 @@ keeping metadata in Nix lets eval validate it.
       difficulty = "easy";              # easy | medium | advanced
       minutes = 15;
       tags = [ "network" "privacy" "family" ];
-      rank = 10;                        # sort order on the guides page
+      rank = 20;                        # sort order on the guides page
       body = ./guide.md;
     };
   };
@@ -468,7 +468,7 @@ file access.
 | `adblock-at-home` | Block ads for the whole home | pihole; router DNS setting |
 | `leave-google-photos` | Leave Google Photos | immich (+ phone app backup) |
 | `share-photo-albums` | Share photo albums with friends and family | immich shared albums / links (upload links for parties) |
-| `family-calendar` | A shared family calendar on every phone | rustical, calino, ical-sync (school/holiday feeds), DAVx5 / iOS |
+| `family-calendar` | A shared family calendar on every device | rustical, calino, ical-sync (school/holiday feeds), DAVx5 / iOS |
 | `family-passwords` | A password manager for the whole family | vaultwarden |
 | `go-paperless` | Scan letters and find them again | paperless |
 | `location-timeline` | Your private location history | dawarich + OwnTracks |
