@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" role="img" aria-labelledby="t d" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">How traffic reaches your apps</title><desc id="d">Your phone or laptop connects over HTTPS, directly or through an optional relay, to your server. There the gateway decrypts, the login checks who you are, and only then the app answers. Each app is on its own network. The data stays on your disks.</desc>
+<g fill="#ffffff" stroke="#1f2328" stroke-width="2.4" stroke-linejoin="round"><rect x="28" y="196" width="84" height="54" rx="5"/><path d="M16 258h108" stroke-linecap="round" stroke-width="4"/><rect x="98" y="206" width="34" height="58" rx="6"/></g><path d="M110 257h10" stroke="#1f2328" stroke-width="2.4" stroke-linecap="round"/>
+<text x="75" y="290" font-size="16" font-weight="600" fill="#1f2328" text-anchor="middle">You</text>
+<text x="75" y="310" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">phone, laptop, TV</text>
+<path d="M356 116V372a12 12 0 0 0 12 12H920a12 12 0 0 0 12-12V116L644 40z" fill="#f6f8fa" stroke="#d1d9e0"/>
+<path d="M340 116L644 32 948 116" fill="none" stroke="#c9643c" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M146 226H370M363 220l7 6-7 6" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="206" y="200" width="104" height="52" rx="8" fill="#ffffff" stroke="#afb8c1" stroke-dasharray="5 4"/>
+<text x="258" y="222" font-size="15" font-weight="600" fill="#1f2328" text-anchor="middle">Relay</text>
+<text x="258" y="240" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">optional</text>
+<g transform="translate(170 199)"><path d="M3 7V5a4 4 0 0 1 8 0v2" fill="none" stroke="#1a7f37" stroke-width="1.8"/><rect x="1" y="7" width="12" height="9" rx="2" fill="#1a7f37"/></g>
+<g transform="translate(334 199)"><path d="M3 7V5a4 4 0 0 1 8 0v2" fill="none" stroke="#1a7f37" stroke-width="1.8"/><rect x="1" y="7" width="12" height="9" rx="2" fill="#1a7f37"/></g>
+<text x="258" y="276" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">Only without a public</text>
+<text x="258" y="293" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">address. It passes traffic</text>
+<text x="258" y="310" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">on and cannot read it.</text>
+<text x="644" y="98" font-size="19" font-weight="700" fill="#1f2328" text-anchor="middle">Your server</text>
+<text x="644" y="120" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">at home, or wherever you put it</text>
+<rect x="378" y="166" width="140" height="120" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="448.0" y="210.0" font-size="16" font-weight="600" fill="#1f2328" text-anchor="middle">Gateway</text>
+<text x="448.0" y="231.0" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">decrypts HTTPS,</text>
+<text x="448.0" y="249.0" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">filters visitors</text>
+<path d="M522 226H550M543 220l7 6-7 6" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="556" y="166" width="140" height="120" rx="8" fill="#ffffff" stroke="#d1d9e0"/>
+<text x="626.0" y="210.0" font-size="16" font-weight="600" fill="#1f2328" text-anchor="middle">Login</text>
+<text x="626.0" y="231.0" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">who are you, and</text>
+<text x="626.0" y="249.0" font-size="13" font-weight="400" fill="#59636e" text-anchor="middle">may you open this?</text>
+<path d="M700 226H728M721 220l7 6-7 6" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="736" y="146" width="82" height="74" rx="8" fill="#ffffff" stroke="#afb8c1" stroke-dasharray="5 4"/>
+<rect x="759" y="154" width="36" height="36" rx="8" fill="#fff"/>
+<svg x="764" y="159" width="26" height="26" viewBox="0 0 792 792"><path d="M375.48 267.63c38.64 34.21 69.78 70.87 89.82 105.42 34.42-61.56 57.42-134.71 57.71-181.3v-.91c0-68.94-68.77-95.77-128.01-95.77s-128.01 26.83-128.01 95.77v3.72c33.02 14.68 72.16 40.91 108.49 73.07" style="fill:#fa2921"/><path d="M164.7 455.63c24.15-26.87 61.2-55.99 103.01-80.61 44.48-26.18 88.97-44.47 128.02-52.84-47.91-51.76-110.37-96.24-154.6-110.91-.31-.1-.6-.19-.86-.28-65.57-21.3-112.34 35.81-130.64 92.15s-14.04 130.04 51.53 151.34z" style="fill:#ed79b5"/><path d="M681.07 302.19c-18.3-56.34-65.07-113.45-130.64-92.15-.9.29-2.1.68-3.54 1.15-3.75 35.93-16.6 81.27-35.96 125.76-20.59 47.32-45.84 88.27-72.51 118 69.18 13.72 145.86 12.98 190.26-1.14.31-.1.6-.2.86-.28 65.57-21.31 69.83-95.01 51.53-151.34" style="fill:#ffb400"/><path d="M336.54 510.71c-11.15-50.39-14.8-98.36-10.7-138.08-64.03 29.57-125.63 75.23-153.26 112.76l-.53.73c-40.52 55.78-.66 117.91 47.27 152.72 47.92 34.82 119.33 53.54 159.86-2.24.56-.76 1.3-1.78 2.19-3.01-18.09-31.27-34.35-75.51-44.83-122.88" style="fill:#1e83f7"/><path d="M617.57 482.52c-35.33 7.54-82.42 9.33-130.72 4.66-51.37-4.96-98.11-16.32-134.63-32.5 8.33 70.03 32.73 142.73 59.88 180.6l.53.73c40.52 55.78 111.93 37.06 159.86 2.24 47.92-34.82 87.79-96.95 47.27-152.72-.56-.76-1.3-1.78-2.19-3.01" style="fill:#18c249"/></svg>
+<text x="777" y="208" font-size="13" font-weight="500" fill="#1f2328" text-anchor="middle">Photos</text>
+<rect x="826" y="146" width="82" height="74" rx="8" fill="#ffffff" stroke="#afb8c1" stroke-dasharray="5 4"/>
+<rect x="849" y="154" width="36" height="36" rx="8" fill="#fff"/>
+<svg x="854" y="159" width="26" height="26" viewBox="0 139.3 512.2 233.5"><path d="M256 139.3c-53 0-97.9 35.8-112.1 84.4-12.2-25.5-38.2-43.4-68.2-43.4C34.2 180.2 0 214.4 0 256s34.2 75.8 75.8 75.8c30 0 55.9-17.9 68.2-43.4 14.1 48.6 59.1 84.4 112.1 84.4S354 337 368.2 288.4c12.2 25.5 38.2 43.4 68.2 43.4 41.6 0 75.8-34.2 75.8-75.8s-34.2-75.8-75.8-75.8c-30 0-55.9 17.9-68.2 43.4-14.3-48.5-59.2-84.3-112.2-84.3m0 45c39.9 0 71.7 31.8 71.7 71.7s-31.8 71.7-71.7 71.7-71.7-31.8-71.7-71.7 31.8-71.7 71.7-71.7m-180.2 41c17.2 0 30.7 13.5 30.7 30.7S93 286.7 75.8 286.7 45.1 273.2 45.1 256s13.4-30.7 30.7-30.7m360.4 0c17.2 0 30.7 13.5 30.7 30.7s-13.5 30.7-30.7 30.7-30.7-13.5-30.7-30.7 13.5-30.7 30.7-30.7" style="fill:#3784c9"/></svg>
+<text x="867" y="208" font-size="13" font-weight="500" fill="#1f2328" text-anchor="middle">Files</text>
+<rect x="736" y="228" width="82" height="74" rx="8" fill="#ffffff" stroke="#afb8c1" stroke-dasharray="5 4"/>
+<rect x="759" y="236" width="36" height="36" rx="8" fill="#fff"/>
+<svg x="764" y="241" width="26" height="26" viewBox="43.38 0.14 425.32 512.02" fill="#17541f"><path d="M136.8 459.6c-2.3-10.8-6.9-32.5-7.4-32.5-96.5-57.7-85.1-157.6-53.1-214.7 6.9 71.9 134.2 121.6 60 209.6-.6 1.1 3.4 14.8 6.9 27.4 14.8-25.1 37.1-55.4 36-58.2-91.4-222.7 194.1-239.8 253.5-378 26.8 133.6-13.7 340.3-243.3 392.9-1.1.6-41.7 71.9-43.4 72.5 0-1.1-17.1-.6-14.8-6.3 1.1-3.6 3.3-8.1 5.6-12.7m56.6-98.8c-36-85.1 69.7-178.7 122.2-202.1C208.2 254.6 189.9 326 193.4 360.8M134 405.9c29.1-33.7-5.1-91.4-25.7-110.2 34.8 60 32.5 94.8 25.7 110.2" style="fill:#17541f" transform="translate(-15.306 -14.379)scale(1.10017)"/></svg>
+<text x="777" y="290" font-size="13" font-weight="500" fill="#1f2328" text-anchor="middle">Letters</text>
+<rect x="826" y="228" width="82" height="74" rx="8" fill="#ffffff" stroke="#afb8c1" stroke-dasharray="5 4"/>
+<rect x="849" y="236" width="36" height="36" rx="8" fill="#fff"/>
+<svg x="854" y="241" width="26" height="26" viewBox="0 0 24 24" fill="#18BCF2"><path d="M22.939 10.627 13.061.749a1.505 1.505 0 0 0-2.121 0l-9.879 9.878C.478 11.21 0 12.363 0 13.187v9c0 .826.675 1.5 1.5 1.5h9.227l-4.063-4.062a2.034 2.034 0 0 1-.664.113c-1.13 0-2.05-.92-2.05-2.05s.92-2.05 2.05-2.05 2.05.92 2.05 2.05c0 .233-.041.456-.113.665l3.163 3.163V9.928a2.05 2.05 0 0 1-1.15-1.84c0-1.13.92-2.05 2.05-2.05s2.05.92 2.05 2.05a2.05 2.05 0 0 1-1.15 1.84v8.127l3.146-3.146A2.051 2.051 0 0 1 18 12.239c1.13 0 2.05.92 2.05 2.05s-.92 2.05-2.05 2.05c-.25 0-.488-.047-.709-.13L12.9 20.602v3.088h9.6c.825 0 1.5-.675 1.5-1.5v-9c0-.825-.477-1.977-1.061-2.561z"/></svg>
+<text x="867" y="290" font-size="13" font-weight="500" fill="#1f2328" text-anchor="middle">Home</text>
+<rect x="378" y="322" width="530" height="42" rx="8" fill="#fdf1e2" stroke="#e6b980"/>
+<text x="643" y="348" font-size="15" font-weight="600" fill="#1f2328" text-anchor="middle">Your data, on your disks</text>
+</svg>

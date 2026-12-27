@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20" viewBox="0 0 100 20" role="img">
+  <title>built on: NixOS</title>
+  <defs>
+    <linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#444d56"/><stop offset="1" stop-color="#24292e"/></linearGradient>
+    <linearGradient id="v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ea6e0"/><stop offset="1" stop-color="#4d6fb7"/></linearGradient>
+  </defs>
+  <path d="M3 0h51v20H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3z" fill="url(#l)"/>
+  <path d="M54 0h43a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H54z" fill="url(#v)"/>
+  <g font-family="'DejaVu Sans',Verdana,Geneva,sans-serif" font-size="11">
+    <text x="6" y="15" fill="#010101" fill-opacity=".3" textLength="41.7" aria-hidden="true">built on</text><text x="6" y="14" fill="#fff" textLength="41.7">built on</text>
+    <text x="60" y="15" fill="#010101" fill-opacity=".3" textLength="33.6" aria-hidden="true">NixOS</text><text x="60" y="14" fill="#fff" textLength="33.6">NixOS</text>
+  </g>
+</svg>

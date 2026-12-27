@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="82" height="20" viewBox="0 0 82 20" role="img">
+  <title>license: MIT</title>
+  <defs>
+    <linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#444d56"/><stop offset="1" stop-color="#24292e"/></linearGradient>
+    <linearGradient id="v" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#58a6e8"/><stop offset="1" stop-color="#2f78bd"/></linearGradient>
+  </defs>
+  <path d="M3 0h47v20H3a3 3 0 0 1-3-3V3a3 3 0 0 1 3-3z" fill="url(#l)"/>
+  <path d="M50 0h29a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H50z" fill="url(#v)"/>
+  <g font-family="'DejaVu Sans',Verdana,Geneva,sans-serif" font-size="11">
+    <text x="6" y="15" fill="#010101" fill-opacity=".3" textLength="38.5" aria-hidden="true">license</text><text x="6" y="14" fill="#fff" textLength="38.5">license</text>
+    <text x="56" y="15" fill="#010101" fill-opacity=".3" textLength="19.8" aria-hidden="true">MIT</text><text x="56" y="14" fill="#fff" textLength="19.8">MIT</text>
+  </g>
+</svg>

@@ -1,132 +1,113 @@
-# Neo Homeserver
-
 <p align="center">
-  <img src="cli/static/neo-icon.png" alt="Neo logo" width="160" />
+  <img src="cli/static/neo-icon.svg" alt="Neo logo: a house that hugs a cloud" width="140" />
 </p>
 
-**Your data. Your machine. Your software.**
+<h1 align="center">Neo</h1>
 
-Neo is a homeserver operating system. Flash it onto a machine. Easy to use without any technical knowledge, with opinionated defaults and a simple web interface for full control. Reproducible, revertible, recoverable. The easiest way to keep your data private, fully featured so you can free yourself from big tech.
+<p align="center">
+  <b>The cloud, but at home.</b><br>
+  Your digital life on a machine you own.
+</p>
 
-Photos, files, passwords, documents stay on hardware you control.
+<p align="center">
+  <a href="https://github.com/madebydamo/neo/actions/workflows/check.yml?query=branch%3Amaster"><img src="https://github.com/madebydamo/neo/actions/workflows/check.yml/badge.svg?branch=master" alt="Checks on master" height="20" /></a>
+  <a href="https://nixos.org"><img src="docs/images/badges/nixos.svg" alt="Built on NixOS" height="20" /></a>
+  <a href="LICENSE"><img src="docs/images/badges/license.svg" alt="License: MIT" height="20" /></a>
+  <a href="#installation"><img src="docs/images/badges/data-center.svg" alt="Data center: hallway closet" height="20" /></a>
+</p>
 
-> If you can't host it and control it, you don't really own it.
->
-> [Louis Rossmann](https://www.youtube.com/watch?v=rk3snANxYMY), on repair, ownership, a [self-managed life](https://wiki.futo.org/wiki/Introduction_to_a_Self_Managed_Life:_a_13_hour_%26_28_minute_presentation_by_FUTO_software).
+Neo turns an x86-64 machine into a homeserver. You switch on apps such as Immich, Nextcloud, Vaultwarden or Home Assistant in a web UI, and Neo sets up HTTPS, logins, updates and backups for them.
 
-That's Neo's philosophy. Sovereignty over your machine, privacy for your life on it, ownership of the software and the data.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/services-dark.webp">
+  <img src="docs/images/services-light.webp" alt="The Neo web UI: installed apps by category, with CPU, memory and disk use at the top">
+</picture>
 
-**Documentation.** [Install](docs/INSTALL.md) · [Move or restore](docs/RESTORE.md) · [How it works](docs/ARCHITECTURE.md) · [Plugins](docs/PLUGINS.md) · [Write a plugin](docs/PLUGIN-DEVELOPMENT.md) · [CLI](docs/CLI.md)
-
-## Getting started
-
-Install Neo. Open the web UI. Set the domain. Set the login. Turn services on. Apply.
-
-Full steps: [Installation guide](docs/INSTALL.md).
-
-## What it looks like
-
-**Every service, one click away.** Over 50 apps across media, files, security, AI and more. Search, filter by category, and see at a glance what's running. The live CPU, RAM and disk bar sits on top.
-
-![Services overview in the Neo web UI](docs/images/services-overview.jpg)
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/service-immich.jpg" alt="Immich service page: settings grouped into sections" /></td>
-    <td width="50%"><img src="docs/images/service-status.jpg" alt="Immich status tab: running units with start, restart, update and logs" /></td>
-  </tr>
-  <tr>
-    <td><b>Configure without YAML.</b> Each service gets a form with plain-language options in tidy sections: where it's reachable from (home network, Tailscale, NetBird, internet), whether it needs a login, and more.</td>
-    <td><b>See what's running.</b> Live status for every container, with start, stop, restart, image pull and logs one click away. Snapshots and clearing app data live right next to it.</td>
-  </tr>
-</table>
-
-**Never fear a change.** Every save is a version and every activation is a system generation, shown on one timeline. Roll back, boot into an older generation, or restore old settings.
-
-![Versioning timeline: settings versions and system generations](docs/images/versioning.jpg)
-
-<table>
-  <tr>
-    <td width="68%"><img src="docs/images/what-changed.jpg" alt="What changed: dependency updates and a file diff between two generations" /></td>
-    <td width="32%"><img src="docs/images/mobile.jpg" alt="The Neo web UI on a phone" /></td>
-  </tr>
-  <tr>
-    <td><b>Know exactly what changed.</b> Compare any two points in history: updated inputs and plugins with their old and new revisions, plus a full diff.</td>
-    <td><b>In your pocket.</b> The whole UI works on a phone.</td>
-  </tr>
-</table>
-
-## What you need
-
-- A machine you flash Neo onto
-- A domain name
-- A public IP
-
-If the machine at home has no public IP, route the traffic with [streamproxy](docs/INSTALL.md#no-public-ip-streamproxy). HTTPS still reaches it. The data stays on your hardware.
+> If you can't host it and control it, you don't really own it. ([Louis Rossmann](https://www.youtube.com/watch?v=rk3snANxYMY))
 
 ## Features
 
-### Every day
+- All settings of the system and the apps in one web UI, on desktop and phone
+- HTTPS and, by default, a login page in front of every app, with users and groups
+- Access per app: home network, Tailscale, NetBird or the internet
+- A timeline of all changes, with rollback to earlier settings and systems
+- Automatic updates of the system and the apps
+- ZFS snapshots, and nightly backups to another machine or disk
+- Restore onto new hardware from a git repository and a backup
+- 18 step-by-step guides, from replacing Google Photos to blocking ads at home
+- An optional AI assistant (Hermes) that reads logs and proposes settings
 
-- **Opinionated defaults.** A firewalled host, every service on its own network so one app cannot reach another, packaging chosen for you.
-- **Simple web interface.** Full control in the browser. Enable a service, edit it, preview the changes, apply them, revert an edit before it goes live. Start, stop and restart services, read their logs, restart or shut down the machine.
-- **User management.** Add people. Choose the services each person or group may open. Sign in with a password, or with an OAuth provider such as Authentik, Google or Microsoft Entra ID.
-- **Automatic HTTPS.** Certificates stay current. Traffic stays encrypted until it reaches your server.
-- **Automatic updates.** The operating system, the containers, the apps. Everything, on a schedule, all the way through. A broken container update can be rolled back to the previous image.
+<table>
+  <tr>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.webp"><img src="docs/images/app-light.webp" alt="Settings page of Immich"></picture><br>App settings</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/versioning-dark.webp"><img src="docs/images/versioning-light.webp" alt="Timeline of settings and systems"></picture><br>Versioning</td>
+  </tr>
+  <tr>
+    <td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/guides-dark.webp"><img src="docs/images/guides-light.webp" alt="List of guides"></picture><br>Guides</td>
+    <td valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/access-dark.webp"><img src="docs/images/access-light.webp" alt="Map of which app is reachable from which network"></picture><br>Access</td>
+  </tr>
+</table>
 
-### AI support
+## Installation
 
-- **Your IT support.** Hermes helps you run the homeserver. Useful on day one. Useful after you know the system well.
-- **Your provider.** The model comes from the AI provider you choose.
-- **In every service.** Each service you enable is integrated with Hermes, and Hermes can operate it.
-- **Health, reports, recommendations.** Hermes checks the machine, reports what broke, and recommends the next step. Optionally it reviews every update and tells you on Telegram when something went wrong.
+You need:
 
-### Your hardware
+- An x86-64 machine with at least 4 GB of memory. The installation erases its system disk.
+- A domain name.
+- A Linux computer with [Nix](https://nixos.org/download/) to install from.
 
-- **Your machine.** The homeserver is hardware you control.
-- **Home or anywhere.** Host it at home. Host it anywhere. Safe on a public Wi-Fi uplink.
-- **Fine-grained access control.** Per service: reachable on the LAN, on Tailscale or NetBird, on the public web, or any mix. Per person: which apps they may open.
-- **Edge protection.** Allow or block countries and IP ranges. Ban IPs that keep failing to log in, bad bots and exploit scanners (fail2ban, on by default), and optionally block known attackers with CrowdSec's shared blocklist (off by default, one switch).
+```bash
+nix run --extra-experimental-features "nix-command flakes" \
+  github:madebydamo/neo#neo -- bootstrap ./myserver
+```
 
-### Privacy
+The command asks for the server's address, the domain, a login and the disk, then installs Neo over SSH. Afterwards the web UI is at `https://neo.<your domain>`.
 
-- **LAN privacy.** Pi-hole across the network. WireGuard egress for the apps you choose. Tailscale or NetBird for private reach. NTP for the LAN.
-- **Snapshots.** Automatic ZFS snapshots of all Neo data. Restore one service, or everything, from the web UI.
-- **Backup and restore.** Nightly copy to another computer or a disk, as files or ZFS snapshots. `neo restore` rebuilds a machine from the config repo and that backup in one command.
-- **Encrypted secrets.** Passwords and tokens encrypted with sops, readable by the machine and your SSH keys. The config repo can go to GitHub, and a dead machine reinstalls itself from it with `neo restore`. [Secrets](docs/INSTALL.md#secrets-and-encryption).
+The [installation guide](docs/INSTALL.md) covers other ways to install, and servers [without a public IP address](docs/INSTALL.md#no-public-ip-streamproxy).
 
-### Extend
+## Apps
 
-- **Plugins.** Media stacks, personal apps, extra config, on the same HTTPS and the same login. [Plugins](docs/PLUGINS.md).
+| Category | Apps |
+|---|---|
+| Photos and TV | Immich, iSponsorBlockTV |
+| Files and documents | Nextcloud, Collabora, Paperless, Syncthing, Filebrowser, Dufs, BentoPDF, ConvertX |
+| Calendar, tasks and notes | RustiCal, Calino, iCal Sync, Vikunja, Docmost, Karakeep, Mealie |
+| Home and location | Home Assistant, Dawarich |
+| Passwords and login | Vaultwarden, Tinyauth, Authentik |
+| Web | SearXNG, Firefox, Webtop, Change Detection, Pastebin |
+| Development and automation | Gitea, Docker Registry, Activepieces, Hermes |
+| Network | SWAG, Pi-hole, Tailscale, NetBird, NetBird Server, VPN (Gluetun), Rathole, Streamproxy, NTP, Postfix |
+| Monitoring, backup and security | Grafana with Prometheus and Loki, Beszel, Backup, Backup Store, Security Scan |
 
-### Under the hood
+Other apps can be added as [plugins](docs/PLUGINS.md). Jellyfin, Sonarr and Radarr are in [highsea.neo](https://github.com/madebydamo/highsea.neo).
 
-- **Nix-based.** This is why the system is reproducible, revertible, recoverable. Rebuild the same machine. Switch or boot back into an earlier generation. Recover from configuration you still hold.
+## How it works
 
-## Services
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/traffic-dark.svg">
+  <img src="docs/images/traffic-light.svg" alt="Your phone or laptop connects over HTTPS, directly or through a relay, to your server. The gateway decrypts, the login checks who you are, and then the app answers.">
+</picture>
 
-Enable what you want in the web UI.
+Neo is a [NixOS](https://nixos.org) flake. All settings are in one `settings.toml` in a git repository, and NixOS builds the whole system from it. Each app runs in its own network, behind one reverse proxy. Details are in [Architecture](docs/ARCHITECTURE.md).
 
-- **Files.** Filebrowser, Dufs (WebDAV), Syncthing, Nextcloud, Collabora, Paperless, Docmost (wiki, with single sign-on and an MCP server for AI clients), Stirling PDF, ConvertX, Gitea, Docker registry, off-site backup
-- **Media.** Immich, Immich Drop, iSponsorBlockTV. Jellyfin, Sonarr, Radarr and the rest of the \*arr stack come from the [highsea.neo](https://github.com/madebydamo/highsea.neo) plugin
-- **Security.** Tinyauth (login in front of every app), Authentik (single sign-on), Vaultwarden (passwords)
-- **Smart home.** Home Assistant
-- **Calendar and contacts.** RustiCal (CalDAV, CardDAV), Calino, iCal subscriptions
-- **Utilities.** Vikunja (tasks), Mealie (recipes), Karakeep (bookmarks), SearXNG (search), pastebin, change detection, Activepieces (automation), Dawarich (location history), Webtop and Firefox (in the browser)
-- **Network.** Pi-hole, Tailscale, NetBird (also its own control plane), WireGuard VPN (Gluetun), NTP, Rathole and streamproxy (no public IP)
-- **Monitoring.** Beszel
-- **AI support.** Hermes
-- **Core.** Neo web, SWAG (HTTPS and routing), system and container updaters
-- **Your own.** Neo is fully extendable with your own Nix plugins. Whatever you can imagine. [Plugins](docs/PLUGINS.md). Coding agents get the rules as skills: `/plugin install neo --marketplace madebydamo/neo` in Claude Code ([details](docs/PLUGIN-DEVELOPMENT.md#coding-agents)).
+## Limitations
 
-## For contributors
+- Neo runs on a single machine, without high availability.
+- ARM is not supported.
+- There is no commercial support.
 
-Work on Neo itself starts at **[AGENTS.md](AGENTS.md)** and the [development philosophy](docs/PHILOSOPHY.md). Coding agents: install the `neo` skills (`/plugin install neo --marketplace madebydamo/neo`).
+## Documentation
+
+- [Installation](docs/INSTALL.md)
+- [Move or restore a server](docs/RESTORE.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Plugins](docs/PLUGINS.md) and [plugin development](docs/PLUGIN-DEVELOPMENT.md)
+- [Command line](docs/CLI.md)
+
+## Contributing
+
+Bug reports and pull requests are welcome. [AGENTS.md](AGENTS.md) describes the development setup and the conventions. Please report security problems [in private](SECURITY.md).
 
 ## License
 
-Neo is [MIT](LICENSE) licensed. The apps it runs are separate projects under their own licenses, pulled from their upstream images or nixpkgs; their names and logos belong to those projects.
-
----
-
-**Own your stack.** Issues welcome. Contributions welcome.
+[MIT](LICENSE). The apps have their own licenses.
