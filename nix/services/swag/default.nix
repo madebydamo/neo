@@ -423,6 +423,31 @@
             };
           };
 
+          systemd.services.swag-certificate = lib.neo.mkSetupService {
+            inherit pkgs;
+            name = "swag-certificate";
+            description = "Get the first HTTPS certificate for SWAG";
+            attachTo = ["swag"];
+            after = ["docker-swag.service"];
+            requires = ["docker-swag.service"];
+            wantedBy = ["multi-user.target"];
+            retryInterval = null;
+            serviceConfig = {
+              Restart = "no";
+              RuntimeDirectory = "neo-swag-certificate";
+              RuntimeDirectoryPreserve = true;
+            };
+            script = getExe (pkgs.writeShellApplication {
+              name = "swag-certificate";
+              runtimeInputs = [pkgs.coreutils pkgs.docker pkgs.systemd];
+              runtimeEnv = {
+                CONTAINER_NAME = "swag";
+                RETRY_UNIT = "swag-certificate-retry";
+              };
+              text = builtins.readFile ./swag-certificate.sh;
+            });
+          };
+
           systemd.services."swag-patcher" = lib.neo.mkSetupService {
             inherit pkgs;
             name = "swag-patcher";

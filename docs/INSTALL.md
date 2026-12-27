@@ -237,6 +237,8 @@ ssh homeserver@TARGET_IP
 
 Open the **Neo web UI** in a browser (once DNS and SWAG are happy) and manage the homeserver from there.
 
+Your apps open only after SWAG has its first HTTPS certificate, and that needs working DNS and port 80. While the certificate is missing, `swag-certificate` is a failed unit (`systemctl --failed`) and SWAG asks again on its own: 5 minutes after the first failure, then after 10, 20, 40 and so on, up to every 6 hours. `docker logs swag` shows the reason. To try again at once, restart `docker-swag`; Let's Encrypt allows 5 failed checks per name and hour.
+
 ---
 
 ## Minimal starter config

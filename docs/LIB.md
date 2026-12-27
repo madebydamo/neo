@@ -101,7 +101,7 @@ The build fails if a placeholder would end up in a container or unit `environmen
 | `isSetupService` | A `systemd.services` value | bool; **internal** |
 | `enabledServices` | `config` | `neo.services` entries with `enabled = true`; **internal** |
 | `getAllContainers` | `config` | List of `{ service, container, image, unit }` for enabled services whose `docker-<c>` is in `systemdUnits`; **internal** (docker updater) |
-| `planServiceTargets` | `{ services, exclude ? [ "dnsmasq" "neo-web" "neo-bootstrap" "swag-patcher" "nginx" ] }` | `neo-<service>.target` plan; **internal** |
+| `planServiceTargets` | `{ services, exclude ? [ "dnsmasq" "neo-web" "neo-bootstrap" "swag-certificate" "swag-patcher" "nginx" ] }` | `neo-<service>.target` plan; **internal** |
 
 **Changed 2026-11 (plugins):** `mkPostgresSidecar` / `mkRedisSidecar` used to put the sidecar on the shared `internal` network when `network` was not given. Now it joins its service's network, like every other container of the service. A plugin whose app container is still on `internal` and that relied on that default passes `network = "internal";` (or moves the app to its service network, the better fix).
 

@@ -23,11 +23,11 @@
   # neo-bootstrap: neo-web requires this oneshot. A target stop would stop
   # the config repo unit and, through that requirement, the UI. It is wanted
   # by multi-user and stays up when system-updater is disabled.
-  # swag-patcher: docker-swag already Wants it and the patcher is PartOf
-  # docker-swag, so the target reaches it once, through that container.
+  # swag-patcher, swag-certificate: docker-swag already Wants them and they
+  # restart with it, so the target reaches each once, through that container.
   # nginx: host nginx shared by static-site plugins (rubiks, slaputtt, …);
   # one plugin's target stop must not take the other sites down.
-  defaultExclude = ["dnsmasq" "neo-web" "neo-bootstrap" "swag-patcher" "nginx"];
+  defaultExclude = ["dnsmasq" "neo-web" "neo-bootstrap" "swag-certificate" "swag-patcher" "nginx"];
 
   zipUnitLists = maps:
     lib.zipAttrsWith (_name: vs: sort (lib.concatLists vs)) maps;

@@ -28,7 +28,7 @@
         }
         {
           service = "swag";
-          units = ["docker-swag" "swag-config" "swag-cert-reloader" "swag-patcher"];
+          units = ["docker-swag" "swag-config" "swag-cert-reloader" "swag-certificate" "swag-patcher"];
           timers = [];
         }
         {

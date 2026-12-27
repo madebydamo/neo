@@ -25,6 +25,7 @@
         - Real client IPs: only on the PROXY-protocol path; old access.log lines stay private-proxy IPs until new traffic
         - Pre-switch cert staging: `neo activate` reads `<toplevel>/neo-swag-spec.json`; when domains or `certProvider` changed, it starts `swag-staging` without copying live certs, temporarily points `nginx/acme-challenge.conf` at `swag-staging:80` (keeping live 443 up), promotes the staged cert on success, or aborts before switching on DNS/ACME failure (`--skip-cert-check` bypasses)
         - Zero-downtime live reloads: `swag-config.service` atomically syncs Neo-managed nginx/fail2ban/404 files (`neo.core.swag.configFiles`), updates `neo/swag-domains.env` and `neo/swag-networks.list`, attaches/detaches `app-*` Docker networks live, and gracefully reloads nginx (`systemctl reload docker-swag` also reloads nginx live). `docker-swag` only restarts on image, port, volume, `DOCKER_MODS`/CrowdSec, or un-staged cert changes.
+        - No certificate yet (DNS, port 80, rate limit): the container idles in its start-up and `swag-certificate.service` is failed. `swag-certificate-retry.timer` restarts `docker-swag` 5 minutes after the first failure, then 10, 20, 40 … up to 360 minutes. After fixing the cause, restart `docker-swag` once; Let's Encrypt allows 5 failed checks per name and hour
 
         ## CrowdSec (`services.swag.crowdsec`, off by default)
         - Container `crowdsec` (local API http://crowdsec:8080, on SWAG's network `app-swag`) reads SWAG's nginx logs; state in `appdata/swag/crowdsec-engine`

@@ -124,6 +124,76 @@
       touch "$out"
     '';
 
+    checks.swag-certificate-retry =
+      pkgs.runCommand "swag-certificate-retry" {
+        nativeBuildInputs = [pkgs.coreutils pkgs.gnugrep];
+      } ''
+        set -euo pipefail
+        export RUNTIME_DIRECTORY=$PWD/run CONTAINER_NAME=swag RETRY_UNIT=swag-certificate-retry STATE=$PWD/state
+        mkdir -p bin "$RUNTIME_DIRECTORY" "$STATE"
+        export PATH=$PWD/bin:$PATH
+
+        cat >bin/docker <<'EOF'
+        #!${pkgs.runtimeShell}
+        case "$*" in
+          *"nginx: master"*) [ -e "$STATE/nginx" ] ;;
+          *init-certbot-config*) [ -e "$STATE/init" ] && echo 100 && echo 101 ;;
+          *"-P 100,101 -x sleep"*) [ -e "$STATE/idle" ] ;;
+          *) exit 1 ;;
+        esac
+        EOF
+        cat >bin/systemctl <<'EOF'
+        #!${pkgs.runtimeShell}
+        case "$*" in
+          "is-active --quiet swag-certificate-retry.timer") [ -e "$STATE/timer" ] ;;
+          "stop swag-certificate-retry.timer") rm -f "$STATE/timer" ;;
+          *) exit 1 ;;
+        esac
+        EOF
+        cat >bin/systemd-run <<'EOF'
+        #!${pkgs.runtimeShell}
+        touch "$STATE/timer"
+        echo "$*" >>"$STATE/scheduled"
+        EOF
+        cat >bin/sleep <<'EOF'
+        #!${pkgs.runtimeShell}
+        touch "$STATE/polled" "$STATE/nginx"
+        rm -f "$STATE/init"
+        EOF
+        chmod +x bin/*
+
+        run() { bash -euo pipefail ${./swag-certificate.sh} >>log 2>&1; }
+        fail() { echo "FAIL swag-certificate: $1" >&2; cat log "$STATE/scheduled" >&2 || true; exit 1; }
+
+        touch "$STATE/nginx"
+        run || fail "a server with a certificate must pass"
+        [ ! -e "$STATE/scheduled" ] || fail "a server with a certificate must not be restarted"
+
+        rm "$STATE/nginx"
+        touch "$STATE/init"
+        run || fail "a request in progress must be waited for"
+        [ -e "$STATE/polled" ] && [ ! -e "$STATE/scheduled" ] || fail "a request in progress must not be restarted"
+
+        touch "$STATE/init" "$STATE/idle"
+        for minutes in 5 10 20 40 80 160 320 360 360; do
+          rm -f "$STATE/timer"
+          ! run || fail "a missing certificate must fail the unit"
+          tail -n 1 "$STATE/scheduled" | grep -qF -- "--on-active=''${minutes}min systemctl --no-block try-restart docker-swag.service" || fail "expected a retry in $minutes minutes"
+        done
+        ! run || fail "a missing certificate must fail the unit"
+        [ "$(wc -l <"$STATE/scheduled")" = 9 ] || fail "a pending retry must stay as it is"
+
+        rm "$STATE/init" "$STATE/idle"
+        run || fail "a new certificate must pass"
+        [ ! -e "$STATE/timer" ] || fail "a new certificate must cancel the retry"
+
+        touch "$STATE/init" "$STATE/idle"
+        ! run || fail "a missing certificate must fail the unit"
+        tail -n 1 "$STATE/scheduled" | grep -qF -- "--on-active=5min " || fail "the pauses must start again after a success"
+
+        touch "$out"
+      '';
+
     # Regression: pre-switch certificate staging relies on neo-swag-spec.json in
     # the toplevel and on every HTTP vhost including nginx/acme-challenge.conf.
     checks.swag-cert-staging-wiring = pkgs.runCommand "swag-cert-staging-wiring" {} ''
