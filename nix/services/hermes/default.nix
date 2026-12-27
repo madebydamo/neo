@@ -300,12 +300,7 @@
       # Machine git identity (neo.core.git): SSH key, tokens, user.name/email.
       neo.core.git.users = ["hermes"];
 
-      users.groups.hermes = {
-        gid = config.neo.core.gid + 2;
-      };
-
       users.users.hermes = {
-        uid = config.neo.core.uid + 2;
         extraGroups = ["wheel" "docker"];
         # Hermes runs as system units only; linger would spawn user@hermes, whose
         # dead bus makes switch-to-configuration exit 4. false (not null) also

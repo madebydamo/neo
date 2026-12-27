@@ -1,8 +1,7 @@
-# hermes has a fixed uid/gid (core.uid + 2 / core.gid + 2), so fresh installs
-# and restores agree. Backups from before that carry an older dynamically
-# allocated id, and NixOS's users activation already chowns $STATE_DIR itself
-# (createHome = true) before this script runs, so check the tree inside it
-# rather than the top directory alone.
+# NixOS allocates the hermes uid/gid per machine, so restored appdata can carry
+# the ids of another one. NixOS's users activation already chowns $STATE_DIR
+# itself (createHome = true) before this script runs, so check the tree inside
+# it rather than the top directory alone.
 #
 # Leave root-owned files (uid/gid 0) and $STATE_DIR/neo (group homeserver,
 # owned by hermes-webhook-secret right after) untouched.

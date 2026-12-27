@@ -145,7 +145,7 @@ An agent should collect these first and stop if one is surprising.
 4. **Target disk.** `lsblk` and `ls -l /dev/disk/by-id/` on the target. Use the `by-id` name for `disko.mainDisk`: it survives device renumbering. The disk is wiped.
 5. **Firmware, boot order, network.** On the old OS, **before anything is wiped**: `ls /sys/firmware/efi` (UEFI or BIOS; Neo's Disko layout boots both) and `efibootmgr -v`. Some hosters ship an order like `PXE, built-in EFI Shell, Ubuntu (\EFI\ubuntu\shimx64.efi on the old ESP)`, and even the old OS is started through PXE (`BootCurrent` = the PXE entry). Disko makes a new ESP with a new partition GUID, so the old OS's entries point nowhere, the PXE hand-over finds no loader, and the firmware stops at the EFI Shell prompt: no network, no ping, nothing to debug without a console. Without Disko the old ESP survives and the old entries still work, which is why plain installs boot there. An install without the NixOS entry fails exactly like this. Neo's boot loader install now adds a **NixOS** entry first in the boot order and a `startup.nsh` for the EFI Shell; [step 8](#8-boot-entry-test-boot-cutover) checks it before the reboot. Also note the network driver (`ethtool -i <iface>`, e.g. `igb`) for SSH in the initrd. The default network setup is DHCP; a target that needs a static IP needs it in the config before install.
 6. **DNS.** SWAG uses HTTP validation: the domain **and every subdomain** (or the `*.domain` wildcard) must resolve to the new machine, or no certificates are issued.
-7. **Native service users.** Services that run as their own NixOS user (Hermes today) get their uid/gid allocated on the new machine, and the allocation file (`/var/lib/nixos/uid-map`) is not part of DATA. Note the old ids (`getent passwd hermes`, `getent group hermes`). The new ids can differ, so their data must be re-owned after the copy ([step 6](#fix-ownership-of-native-service-users)).
+7. **Native service users.** Services that run as their own NixOS user (Hermes today) get their uid/gid allocated on the new machine, and the allocation file (`/var/lib/nixos/uid-map`) is not part of DATA. The new ids can differ. Activation re-owns the Hermes appdata on the first boot (`hermes-reown`, [step 6](#ownership-of-native-service-users)).
 8. **Reading DATA as root.** Database files belong to container uids. On the old machine, `homeserver` is in the `docker` group, which is enough to read everything through a container, without a sudo password.
 
 ## 1. Prepare the repo copy (laptop)
@@ -316,15 +316,11 @@ Things that went wrong on the real move:
 - `pkill -f "<pattern>"` inside `ssh host '…'` also matches that SSH session's own shell and kills it.
 - Killing the local rsync leaves the sender running in its container on the old machine: `docker kill` it there.
 
-### Fix ownership of native service users
+### Ownership of native service users
 
-After the last sync, re-own the data of services that run as their own NixOS user (fact 7). The new ids are in `/mnt/etc/passwd` after the first `nixos-install` run (step 7); if you copy DATA before installing, re-own after the install and before the reboot. Example from the move (Hermes 995:992 → 998:998; on the new machine 995:992 belonged to `systemd-oom`):
+Nothing to do for Hermes (fact 7): `hermes-reown` compares every file under its appdata with the id the new machine allocated and re-owns the rest, except files owned by root. It runs at every activation, before Hermes starts.
 
-```bash
-ssh root@NEW 'H=/mnt/var/neo/DATA/AppData/hermes
-  find $H -xdev -user 995 -exec chown -h 998 {} +
-  find $H -xdev -group 992 -exec chgrp -h 998 {} +'
-```
+A plugin service with its own NixOS user needs the same after the last sync: re-own its data to the ids in `/mnt/etc/passwd`, after the first `nixos-install` run (step 7) and before the reboot. Never copy the old numbers: on the new machine they can belong to another account (995 was `systemd-oom` in the move).
 
 Containers are not affected: they use `homeserver` (1000, fixed) or ids inside the image.
 
@@ -439,7 +435,7 @@ Fixed since the move:
 
 - **Disko boot.** `neo.disko` was UEFI-only and relied on the firmware finding `\EFI\BOOT\BOOTX64.EFI` by itself: on firmware that never tries that path it did not boot, and on legacy-BIOS machines it could not boot at all, so those needed a hand-written `EF02` + ext4 layout. The layout now has a 1 MB `EF02` partition, GRUB goes into the MBR as well, and the boot loader install keeps a NixOS firmware entry and `startup.nsh` (`nix/modules/disko/boot-install.sh`). `just test-disko-boot` boots the layout under OVMF and SeaBIOS.
 - **Manual restore.** `neo restore` does Disko, the data and the install, also from a client (`--host`).
-- **Hermes uid.** Hermes uses a fixed uid/gid (`core.uid + 2` / `core.gid + 2`), and its activation re-owns any files under its appdata still carrying an older uid/gid (`hermes-reown`).
+- **Hermes uid.** NixOS allocates the Hermes uid/gid on each machine, and the Hermes activation re-owns any files under its appdata that carry another uid/gid (`hermes-reown`). The ids are not declared: NixOS never renumbers an existing account, so a declared id only gives a warning on every activation.
 - **Backup key.** The backup logs in with the escrowed host key by default, so it survives a restore.
 
 Open:

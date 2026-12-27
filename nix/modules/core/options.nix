@@ -227,7 +227,7 @@
         ui = ui.mkUi {label = "Compressed memory swap";};
       };
 
-      # Owner of the homeserver user and of all OCI appdata; admin gets uid + 1, hermes uid + 2.
+      # Owner of the homeserver user and of all OCI appdata; admin gets uid + 1.
       options.neo.core.uid = mkOption {
         type = types.int;
         default = 1000;
@@ -236,7 +236,7 @@
         ui = labelled group.advanced "User ID";
       };
 
-      # Group of the homeserver user and of all OCI appdata; hermes gets gid + 2.
+      # Group of the homeserver user and of all OCI appdata.
       options.neo.core.gid = mkOption {
         type = types.int;
         default = 1000;
