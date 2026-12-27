@@ -1,0 +1,278 @@
+name: stable
+
+on:
+  schedule:
+    # 01:00 UTC nightly.
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Compute and check candidate without pushing stable or tagging"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stable
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      status: ${{ steps.calc.outputs.status }}
+      changed: ${{ steps.calc.outputs.changed }}
+      head: ${{ steps.calc.outputs.head }}
+      target: ${{ steps.calc.outputs.target }}
+      has_bundle: ${{ steps.calc.outputs.has_bundle }}
+    steps:
+      - name: Check hold switch
+        id: hold
+        env:
+          STABLE_HOLD: ${{ vars.STABLE_HOLD }}
+        run: |
+          if [ "$STABLE_HOLD" = "true" ]; then
+            echo "STABLE_HOLD=true: skipping nightly stable update."
+            echo "held=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "held=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.hold.outputs.held != 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch master and stable
+        if: steps.hold.outputs.held != 'true'
+        run: |
+          git fetch origin master
+          git fetch origin stable || true
+
+      - name: Calculate stable candidate
+        id: calc
+        if: steps.hold.outputs.held != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rc=0
+          bash tools/ci/stable.sh prepare \
+            --master-ref origin/master \
+            --stable-ref origin/stable \
+            --repo "${{ github.repository }}" \
+            --out-dir .stable-out || rc=$?
+
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
+            exit "$rc"
+          fi
+
+          status=$(jq -r .status .stable-out/result.json)
+          changed=$(jq -r .changed .stable-out/result.json)
+          head=$(jq -r '.head // ""' .stable-out/result.json)
+          target=$(jq -r '.target // ""' .stable-out/result.json)
+          has_bundle=$(jq -r '.has_bundle // false' .stable-out/result.json)
+
+          {
+            echo "status=$status"
+            echo "changed=$changed"
+            echo "head=$head"
+            echo "target=$target"
+            echo "has_bundle=$has_bundle"
+          } >> "$GITHUB_OUTPUT"
+
+          if [ "$rc" -eq 3 ]; then
+            title="stable: backport conflict"
+            marker="<!-- neo-stable-conflict -->"
+            body=$(printf '%s\n\n%s\n\nWorkflow run: %s/%s/actions/runs/%s\n' \
+              "$marker" \
+              "$(cat .stable-out/conflict.md)" \
+              "${{ github.server_url }}" "${{ github.repository }}" "${{ github.run_id }}")
+            existing=$(gh issue list --repo "${{ github.repository }}" --state open \
+              --search "$title in:title" --json number,title \
+              --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+            if [ -n "$existing" ]; then
+              gh issue edit "$existing" --repo "${{ github.repository }}" --body "$body"
+            else
+              gh issue create --repo "${{ github.repository }}" --title "$title" --body "$body"
+            fi
+            cat .stable-out/conflict.md >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Upload candidate bundle
+        if: steps.hold.outputs.held != 'true' && steps.calc.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stable-candidate
+          path: .stable-out/
+          retention-days: 1
+
+  lint:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-candidate
+          path: .stable-out
+      - name: Checkout candidate
+        run: |
+          if [ "${{ needs.prepare.outputs.has_bundle }}" = "true" ]; then
+            git fetch .stable-out/candidate.bundle HEAD
+          fi
+          git checkout --detach "${{ needs.prepare.outputs.head }}"
+      - uses: cachix/install-nix-action@v32
+      - name: Nix format
+        run: nix shell --inputs-from . nixpkgs#alejandra -c alejandra --check .
+      - name: Rust format
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#cargo nixpkgs#rustfmt -c cargo fmt --all --manifest-path cli/Cargo.toml -- --check
+      - name: Links in docs
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#lychee -c lychee --offline --include-fragments --no-progress README.md AGENTS.md 'docs/**/*.md' 'agent/**/*.md' 'templates/**/*.md'
+      - name: Workflows
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#actionlint nixpkgs#shellcheck -c actionlint
+
+  evaluate:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-candidate
+          path: .stable-out
+      - name: Checkout candidate
+        run: |
+          if [ "${{ needs.prepare.outputs.has_bundle }}" = "true" ]; then
+            git fetch .stable-out/candidate.bundle HEAD
+          fi
+          git checkout --detach "${{ needs.prepare.outputs.head }}"
+      - uses: cachix/install-nix-action@v32
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-eval-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-eval-
+      - run: tools/ci/checks.sh evaluate
+
+  rust:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-candidate
+          path: .stable-out
+      - name: Checkout candidate
+        run: |
+          if [ "${{ needs.prepare.outputs.has_bundle }}" = "true" ]; then
+            git fetch .stable-out/candidate.bundle HEAD
+          fi
+          git checkout --detach "${{ needs.prepare.outputs.head }}"
+      - uses: cachix/install-nix-action@v32
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-rust-${{ hashFiles('flake.lock', 'cli/Cargo.lock', 'cli/Cargo.toml') }}-${{ hashFiles('cli/src/**', 'cli/templates/**/*.hbs') }}
+          restore-prefixes-first-match: |
+            nix-rust-${{ hashFiles('flake.lock', 'cli/Cargo.lock', 'cli/Cargo.toml') }}-
+            nix-rust-
+      - run: tools/ci/checks.sh rust
+
+  build:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-candidate
+          path: .stable-out
+      - name: Checkout candidate
+        run: |
+          if [ "${{ needs.prepare.outputs.has_bundle }}" = "true" ]; then
+            git fetch .stable-out/candidate.bundle HEAD
+          fi
+          git checkout --detach "${{ needs.prepare.outputs.head }}"
+      - uses: cachix/install-nix-action@v32
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-build-${{ matrix.part }}-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-build-${{ matrix.part }}-
+      - run: tools/ci/checks.sh "$PART"
+        env:
+          PART: ${{ matrix.part }}
+
+  publish:
+    needs: [prepare, lint, evaluate, rust, build]
+    if: needs.prepare.outputs.changed == 'true' && inputs.dry_run != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: stable-candidate
+          path: .stable-out
+      - name: Push stable and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --tags origin
+          head="${{ needs.prepare.outputs.head }}"
+          if [ "${{ needs.prepare.outputs.has_bundle }}" = "true" ]; then
+            git fetch .stable-out/candidate.bundle HEAD
+          fi
+          tag=$(bash tools/ci/stable.sh next-tag "$(date -u +%Y-%m-%d)")
+          git tag "$tag" "$head"
+          git push --force origin "$head:refs/heads/stable"
+          git push origin "refs/tags/$tag"
+          echo "Published stable at ${head:0:8} (tag $tag)" >> "$GITHUB_STEP_SUMMARY"
+
+          # Close any open conflict issue now that stable rebuilt cleanly.
+          title="stable: backport conflict"
+          existing=$(gh issue list --repo "${{ github.repository }}" --state open \
+            --search "$title in:title" --json number,title \
+            --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+          if [ -n "$existing" ]; then
+            gh issue close "$existing" --repo "${{ github.repository }}" \
+              --comment "Resolved: \`stable\` rebuilt cleanly at \`$head\` (tag \`$tag\`)."
+          fi
