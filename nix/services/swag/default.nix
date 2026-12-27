@@ -154,11 +154,11 @@
           )
           proxyPass;
         domainsEnv = concatStringsSep "\n" [
-          "URL=${cfg.domain or ""}"
+          "URL=${optionalString (cfg.domain != null) cfg.domain}"
           "SUBDOMAINS=${concatStringsSep "," subdomains}"
           "EXTRA_DOMAINS=${concatStringsSep "," (proxyPassDomains ++ customDomains)}"
           "ONLY_SUBDOMAINS=${boolToString cfg.onlySubdomains}"
-          "EMAIL=${cfg.email or ""}"
+          "EMAIL=${optionalString (cfg.email != null) cfg.email}"
           "CERTPROVIDER=${cfg.certProvider}"
           ""
         ];
@@ -243,7 +243,7 @@
             CONTAINER_NAME = "swag";
             NETWORK_SCRIPT = config.neo.core.docker.networkScript;
             RELOAD_SCRIPT = getExe swagReloadApp;
-            EXPECT_URL = toLower (cfg.domain or "");
+            EXPECT_URL = toLower (optionalString (cfg.domain != null) cfg.domain);
             EXPECT_SUBDOMAINS = toLower (concatStringsSep "," subdomains);
             EXPECT_EXTRA_DOMAINS = toLower (concatStringsSep "," (proxyPassDomains ++ customDomains));
             EXPECT_ONLY_SUBDOMAINS = boolToString cfg.onlySubdomains;
