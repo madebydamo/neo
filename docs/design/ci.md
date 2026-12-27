@@ -1,7 +1,8 @@
 # CI, commit messages and release branches
 
-State on 2026-12-27: the PR checks and the commit rule exist. The `stable` branch, the repair bot, the
-VM tests and the AI review are planned.
+State on 2026-12-27: the PR checks, the commit rule, the `stable` workflow and channel setting, the
+disko boot test, the nightly `dev` VM smoke test and the Hermes AI review exist. The repair bot
+([autofix.neo](https://github.com/heimcloud/autofix.neo)) is planned.
 
 ## Branches
 
@@ -9,7 +10,7 @@ VM tests and the AI review are planned.
 |---|---|---|
 | `dev` | Unstable. For tests on real servers. | Direct push, no PR |
 | `master` | Latest. The default branch and the target of every PR. | Rebase merge of a PR, or a push of commits that passed the checks on `dev` |
-| `stable` (planned) | `master` as it was 7 days ago, plus backports. | Only the nightly job and backports |
+| `stable` | `master` as it was 7 days ago, plus backports. | Only the nightly job (`.github/workflows/stable.yml`) and backports |
 
 `master` stays the default branch. A server whose `neoInput` names no branch
 (`github:madebydamo/neo`) follows the default branch, so another default would move those servers.
@@ -75,9 +76,10 @@ Why, and what the reader must know. Optional.
 (`tools/ci/commits.test.sh`). The hook accepts `fixup!` commits and merges, because those exist only
 until the rebase.
 
-## `stable` (planned)
+## `stable`
 
-Every night a job calculates:
+Every night `.github/workflows/stable.yml` runs `tools/ci/stable.sh` (tested by flake check
+`stable-script`, `tools/ci/stable.test.sh`) and calculates:
 
 ```text
 target = the newest state of master that is 7 days old and passed the checks
@@ -92,15 +94,21 @@ stable = target + the backports that target does not contain yet
 - **Fixes overtake:** a bug can reach `stable` on day 7 while its fix is only a few days old. A commit
   whose body has `Fixes: <hash>` is backported at once if `stable` contains `<hash>`, and together
   with it if not.
-- **Hold:** a switch stops the job while a problem in `master` is open.
-- The job rebuilds the branch, so it force-pushes. Each state gets a tag `stable-<date>`, which keeps
-  the revisions in the lock files of servers reachable and gives a target for a rollback.
-- The result must pass the same checks before the push. If a backport conflicts, `stable` stays as it
-  is and the job reports it.
+- **Hold:** repository variable `STABLE_HOLD=true` stops the job while a problem in `master` is open.
+- The job rebuilds the branch only when `target` or the backport list changed, then runs `lint`,
+  `evaluate`, `rust` and `build` (1/3–3/3) on the candidate bundle before force-pushing `stable`.
+  Each published state gets an immutable tag `stable-<date>` (`-2`, `-3`, … on same-day reruns),
+  which keeps the revisions in server lock files reachable and gives a rollback target.
+- If a backport conflicts, `stable` stays as it is, the job fails and opens or updates a GitHub issue
+  (`stable: backport conflict`), and closes it on the next clean publish.
 
 `stable` delays only Neo. Servers lock nixpkgs themselves, and container images follow the
-docker-updater. Settings migrations only go forward, so a server may change to `stable` only when
-`stable` contains the revision it runs. The setting for the channel must check that.
+docker-updater. Operators choose the stream in `services.system-updater.channel` (`master`, `stable`,
+`dev`; mapped to `github:madebydamo/neo[/<branch>]` in `templates/homeserver/modules/inputs.nix` and
+`cli/src/utils/profile.rs` whenever `neo-cli.server.neoInput` is not set to a custom repo/ref).
+Settings migrations only go forward, so `cli/src/utils/channel.rs` (called from `apply_edit` and
+`neo settings patch`) checks GitHub's compare API against `flake.lock` and refuses a switch to
+`stable` until `stable` contains the server's current revision.
 
 ## Repair bot (planned)
 
@@ -123,17 +131,35 @@ A push with the bot's account starts the checks again; a push with the workflow 
 [autofix.neo](https://github.com/heimcloud/autofix.neo) already polls pull requests and uses Hermes, so
 it is the base.
 
-## More checks (planned)
+## More checks
 
-| When | Check |
-|---|---|
-| Changes in `nix/modules/disko/` or the boot loader | `just test-disko-boot`, needs KVM on the runner |
-| Every night on `dev` | The VM smoke test from [AGENTS.md](../../AGENTS.md) |
-| Every pull request | AI review against `AGENTS.md`: comments only, never blocks |
+| When | Workflow | What it runs |
+|---|---|---|
+| Changes in `nix/modules/disko/` or `nix/modules/core/base.nix` | `.github/workflows/disko-boot.yml` | `nix run .#disko-boot-test` using `/dev/kvm` on `ubuntu-24.04` |
+| Every night on `dev` (02:00 UTC) | `.github/workflows/vm-smoke.yml` | `tools/ci/vm-smoke.sh`: boots the QEMU VM with `swag`, `tinyauth` and `dufs`, checks units, internal reachability, public health 200, UI 302 to tinyauth, no SWAG `emerg`, and Docker network isolation |
+| Every pull request | `.github/workflows/ai-review.yml` | `tools/ci/ai-review.sh` (flake check `ai-review-script`) running `.#hermes` against `AGENTS.md`: sticky comment only, never blocks, skips cleanly when unconfigured or on `no-ai-review` label |
+
+### AI review configuration and safety
+
+`.github/workflows/ai-review.yml` uses `pull_request_target` **only** to check out the trusted base
+branch (`master`), fetch the PR diff through the GitHub API, and post an advisory comment. It never
+checks out or executes PR code. `tools/ci/ai-review.sh` runs Hermes in an empty temporary directory
+with `toolsets: []`, `mcp_servers: {}`, `--max-turns 1`, and `GH_TOKEN`/`GITHUB_TOKEN` unset so
+prompt injection in a PR diff cannot act on the repository.
+
+Configure via GitHub repository variables and secrets:
+
+| Provider example | Variables | Secrets |
+|---|---|---|
+| Google AI Studio (Gemini) | `AI_REVIEW_PROVIDER=custom`, `AI_REVIEW_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, `AI_REVIEW_MODEL=gemini-2.5-pro` | `AI_REVIEW_API_KEY` |
+| Google Cloud Vertex AI (OIDC) | `AI_REVIEW_PROVIDER=vertex`, `AI_REVIEW_MODEL=gemini-2.5-pro`, `AI_REVIEW_GCP_PROJECT`, `AI_REVIEW_GCP_WORKLOAD_IDENTITY_PROVIDER`, `AI_REVIEW_GCP_SERVICE_ACCOUNT` | — |
+| Google Cloud Vertex AI (key) | `AI_REVIEW_PROVIDER=vertex`, `AI_REVIEW_MODEL=gemini-2.5-pro`, `AI_REVIEW_GCP_PROJECT` | `AI_REVIEW_GCP_CREDENTIALS` |
+| OpenRouter / Anthropic / xAI / DeepSeek | `AI_REVIEW_PROVIDER=openrouter` (or `anthropic`, `xai`, `deepseek`, …), `AI_REVIEW_MODEL=…` | `AI_REVIEW_API_KEY` |
+| Hermes OAuth (`openai-codex`, `nous`, …) | `AI_REVIEW_PROVIDER=openai-codex`, `AI_REVIEW_MODEL=…` | `AI_REVIEW_AUTH_JSON` |
 
 ## Order
 
-1. PR checks and the commit rule
-2. `stable` with the nightly job
-3. Repair bot
-4. VM tests and AI review
+1. PR checks and the commit rule (done)
+2. `stable` with the nightly job and channel setting (done)
+3. Repair bot (planned, in `heimcloud/autofix.neo`)
+4. VM tests and AI review (done)

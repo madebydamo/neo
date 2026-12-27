@@ -37,7 +37,7 @@ NixOS homeserver flake (**flake-parts** + **import-tree** over `./nix`) + Rust *
 
 - Commit message: `<area>: <what changes>`, 100 characters or less, no change type (`feat:`, `fix:`), no emoji, no full stop, no AI trailers; details in the body. One change per commit: every commit of a PR lands on `master`.
 - `tools/ci/commits.sh` holds the rule (`commit-msg` hook, `just check-commits`, CI; check `commit-rule`). CI (`.github/workflows/check.yml`) runs it with the formatters, the docs links and every flake check for PRs, `dev` and `master`.
-- Branches: `dev` is unstable (direct push), PRs go to `master`. Design, also for `stable` and the repair bot: [docs/design/ci.md](docs/design/ci.md).
+- Branches: `dev` is unstable (direct push), PRs go to `master`, and `.github/workflows/stable.yml` maintains `stable` (7 days behind `master` plus backports; servers pick it via `services.system-updater.channel`). VM tests (`disko-boot.yml`, `vm-smoke.yml`), Hermes PR review (`ai-review.yml`), and the planned repair bot: [docs/design/ci.md](docs/design/ci.md).
 
 ## Add a service
 
