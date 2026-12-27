@@ -18,7 +18,7 @@
       mainPool = config.neo.disko.poolName;
       neoDataset = "${mainPool}/neo";
       sftpServer = "${pkgs.openssh}/libexec/sftp-server";
-      unwrapped = self.packages.${pkgs.stdenv.hostPlatform.system}.neo.unwrapped;
+      unwrapped = self.packages.${pkgs.stdenv.hostPlatform.system}.neo-server.unwrapped;
       keyFile = config.neo.core.secrets.templates."backup-store-key".path;
 
       inOrBelow = dir: p: p == dir || hasPrefix "${removeSuffix "/" dir}/" p;
@@ -60,7 +60,7 @@
         c.publicKeys;
 
       domain = toString config.neo.services.swag.domain;
-      neoPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.neo;
+      neoPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.neo-server;
 
       # The store's settings for `neo backup-store report|rescue` (the rescue
       # portal, docs/design/backup-store-rescue.md).

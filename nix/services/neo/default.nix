@@ -6,7 +6,7 @@
     ...
   }: let
     cfg = config.neo.services.neo;
-    neoPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.neo;
+    neoPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.neo-server;
     swagDomain = config.neo.services.swag.domain;
     serverCfg = config.neo.neo-cli.server;
     zfsEnabled = config.boot.zfs.enabled;

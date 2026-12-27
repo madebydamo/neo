@@ -22,7 +22,7 @@
     ...
   }: let
     cfg = config.neo.services.security;
-    neoPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.neo;
+    neoPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.neo-server;
     hermes = config.neo.services.hermes;
     appdata = cfg.appdata;
     cacheDir = "/var/cache/neo-security";

@@ -166,6 +166,7 @@ in {
       runtime = config.packages.neo-vm-runtime;
       plain = builtins.unsafeDiscardStringContext;
     in "--set NEO_VM_RUNTIME_DRV ${plain runtime.drvPath} --set NEO_VM_RUNTIME_OUT ${plain runtime.outPath}");
+    packages.neo-server = packageWrapper pkgs cfgPackage config.packages.neo-web-css "";
     packages.default = config.packages.neo;
     # `nix flake check` (and so `just check`) runs the Rust tests and clippy.
     checks = let

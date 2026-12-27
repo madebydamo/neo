@@ -13,7 +13,7 @@
       # (mkContainerDefinitions null), so they are not here and never pulled;
       # they stay in the keep set below.
       containers = neo.getAllContainers config;
-      neoPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.neo;
+      neoPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.neo-server;
       updaterPaths = lib.neo.mkUpdaterPaths config.neo.core.volumes.appdata;
       dockerHistoryDir = cfg.appdata;
       # Root dataset, never snapshotted: a data restore must not bring back an

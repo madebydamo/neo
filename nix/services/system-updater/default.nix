@@ -8,7 +8,7 @@
     cfg = config.neo.services.system-updater;
     updaterPaths = lib.neo.mkUpdaterPaths config.neo.core.volumes.appdata;
     systemHistoryDir = cfg.appdata;
-    neo = self.packages.${pkgs.stdenv.hostPlatform.system}.neo;
+    neo = self.packages.${pkgs.stdenv.hostPlatform.system}.neo-server;
     restartCheck = pkgs.writeShellApplication {
       name = "neo-restart-check";
       runtimeInputs = [pkgs.coreutils pkgs.gawk pkgs.jq pkgs.systemd];

@@ -250,9 +250,11 @@ breaks on key rotation, and anything with access to the agent can make it again.
 `qemu-img`), `OVMF.fd`, `socat` and the installer image. It is not in the `neo` wrapper's closure,
 so servers do not carry QEMU. The client builds it from the same Neo flake revision as itself
 and copies it with `nix copy --to ssh-ng://<host>` (`homeserver` is a Nix trusted user on Neo
-hosts). On `local` it is only built. The client wrapper (`packages.neo`, not the servers'
-`neo`) names it by `NEO_VM_RUNTIME_OUT` and `NEO_VM_RUNTIME_DRV` (store paths without their
-context, so the closure stays small); `NEO_VM_RUNTIME` overrides both. The host keeps it with a
+hosts). On `local` it is only built. The client wrapper (`packages.neo`) names it by
+`NEO_VM_RUNTIME_OUT` and `NEO_VM_RUNTIME_DRV` (store paths without their context, so the closure
+stays small); `NEO_VM_RUNTIME` overrides both. Naming it makes Nix evaluate the whole installer
+system, so NixOS modules use `packages.neo-server`, the same wrapper without these two variables
+(about 30% fewer allocations per server evaluation). The host keeps the runtime with a
 GC root (`<state>/runtime`), and `vm.json` records its path, so later starts use the same QEMU.
 
 **Unit.** Every host runs the VM as a transient **user** unit of the login user:
