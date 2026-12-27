@@ -1749,7 +1749,7 @@ a.neo-sem-name:focus-visible {
   position: relative;
   height: clamp(3.5rem, 12vw, 6rem);
   margin: 0 -4%;
-  background: linear-gradient(to bottom, oklch(30% 0.03 20), oklch(25% 0.025 20));
+  background: linear-gradient(to bottom, oklch(46% 0.09 42), oklch(39% 0.08 42));
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 .neo-pm-chimney {
@@ -1758,7 +1758,7 @@ a.neo-sem-name:focus-visible {
   bottom: 40%;
   width: 7%;
   height: 50%;
-  background: oklch(28% 0.025 20);
+  background: oklch(41% 0.08 42);
 }
 .neo-pm-facade {
   background:
