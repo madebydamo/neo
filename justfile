@@ -234,6 +234,10 @@ check:
   fi
   nix flake check
 
+# Check the commit messages since BASE (docs/design/ci.md).
+check-commits BASE="origin/master":
+  tools/ci/commits.sh {{BASE}}..HEAD
+
 # Install the disko layout into disk images and boot them from the disk
 # under UEFI and BIOS firmware (GRUB, firmware boot entry). Needs KVM; minutes.
 test-disko-boot:

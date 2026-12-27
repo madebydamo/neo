@@ -1,0 +1,103 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [dev, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BEFORE: ${{ github.event.before }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - name: Range
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            range="$(git rev-parse HEAD^1)..$(git rev-parse HEAD^2)"
+          elif [ "$GITHUB_REF_NAME" = dev ]; then
+            range="$(git rev-parse origin/master)..$(git rev-parse HEAD)"
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..$(git rev-parse HEAD)"
+          else
+            range="$(git rev-parse HEAD~1)..$(git rev-parse HEAD)"
+          fi
+          echo "RANGE=$range" >> "$GITHUB_ENV"
+          git log --oneline "$range"
+      - name: Commit messages
+        run: tools/ci/commits.sh "$RANGE"
+      - name: Secrets
+        if: ${{ !cancelled() && env.RANGE != '' }}
+        run: nix shell --inputs-from . nixpkgs#gitleaks -c gitleaks git --no-banner --redact --verbose --log-opts="$RANGE" .
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - name: Nix format
+        run: nix shell --inputs-from . nixpkgs#alejandra -c alejandra --check .
+      - name: Rust format
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#cargo nixpkgs#rustfmt -c cargo fmt --all --manifest-path cli/Cargo.toml -- --check
+      - name: Links in docs
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#lychee -c lychee --offline --include-fragments --no-progress README.md AGENTS.md 'docs/**/*.md' 'agent/**/*.md' 'templates/**/*.md'
+      - name: Workflows
+        if: ${{ !cancelled() }}
+        run: nix shell --inputs-from . nixpkgs#actionlint nixpkgs#shellcheck -c actionlint
+
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - run: nix flake check --no-build
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [rust, 1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - run: tools/ci/checks.sh "$PART"
+        env:
+          PART: ${{ matrix.part }}
+      - run: df -h /
+        if: ${{ !cancelled() }}
+
+  ok:
+    runs-on: ubuntu-24.04
+    if: ${{ always() }}
+    needs: [commits, lint, evaluate, build]
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

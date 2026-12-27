@@ -28,9 +28,16 @@ NixOS homeserver flake (**flake-parts** + **import-tree** over `./nix`) + Rust *
 | `just clippy` | `cargo clippy --all-targets -D warnings` |
 | `just format` | alejandra + cargo fmt. Tracked pre-commit in `.githooks` runs it; `nix develop` sets `core.hooksPath` (skip with `git commit --no-verify`) |
 | `just check` | Formatting check, then `nix flake check` (Nix checks, Rust tests + clippy, widget tests). Lists untracked files the flake cannot see; does not `git add` them |
+| `just check-commits` | Commit messages and local files in the commits since `origin/master` (another base: `just check-commits origin/dev`) |
 | `just test-disko-boot` | Install the Disko layout into disk images and boot them from disk under UEFI and BIOS (GRUB, firmware boot entry). Needs KVM; minutes. `just launch` boots the kernel directly and never tests the boot loader |
 
 **Flakes only see git-tracked files** — `git add` new `nix/` paths before `just launch`.
+
+## Commits and CI
+
+- Commit message: `<area>: <what changes>`, 100 characters or less, no change type (`feat:`, `fix:`), no emoji, no full stop, no AI trailers; details in the body. One change per commit: every commit of a PR lands on `master`.
+- `tools/ci/commits.sh` holds the rule (`commit-msg` hook, `just check-commits`, CI; check `commit-rule`). CI (`.github/workflows/check.yml`) runs it with the formatters, the docs links and every flake check for PRs, `dev` and `master`.
+- Branches: `dev` is unstable (direct push), PRs go to `master`. Design, also for `stable` and the repair bot: [docs/design/ci.md](docs/design/ci.md).
 
 ## Add a service
 
@@ -73,7 +80,7 @@ Fields and types: [docs/LIB.md](docs/LIB.md) (`mkServiceMeta`); writing rules: [
 - **Units / status:** every unit a service runs goes in `systemdUnits` (`mkContainerDefinitions` + `extraUnits`, or `mkSystemdUnits`); the web UI status and `neo-<service>.target` read it. Status health comes from systemd properties (`units/status.rs` `UnitHealth`), never unit names.
 - **Images built with Nix:** nix2container (the `nix2container` module argument, Neo's pin) set on the container as `neo.core.containerImages.<container>` inside `mkIf`, the container listed with `null` in `mkContainerDefinitions` and no `image` of its own; Neo sets `image`, loads it in each container's preStart, copies it before a switch stops anything and removes old tags after it (`nix/modules/core/images.nix`, check `nix-images`, [nix-images.md](docs/design/nix-images.md)). Never a loader unit, never `dockerTools`. Template example: `templates/plugin/modules/services/example-nginx`.
 - **Setup units:** post-start configuration (occ, config patches, provisioning) uses **`lib.neo.mkSetupService`** (`nix/lib/setup-service.nix`): retry loop, RemainAfterExit so success shows as "done", Type=simple unless dependents need `blocking = true`.
-- **Shell scripts:** more than a few lines go in a `<name>.sh` next to the module, built with `pkgs.writeShellApplication` (`errexit nounset pipefail`, shellcheck at build) and fed through `runtimeEnv` / `runtimeInputs`, never spliced into a `script` string (example: `nix/services/docker-updater`). For a setup unit pass `script = lib.getExe app`. Flake check `shellcheck` covers every `.sh` in `nix/` and `templates/`.
+- **Shell scripts:** more than a few lines go in a `<name>.sh` next to the module, built with `pkgs.writeShellApplication` (`errexit nounset pipefail`, shellcheck at build) and fed through `runtimeEnv` / `runtimeInputs`, never spliced into a `script` string (example: `nix/services/docker-updater`). For a setup unit pass `script = lib.getExe app`. Flake check `shellcheck` covers every `.sh` in `nix/`, `templates/` and `tools/`.
 - **Appdata:** all mutable service state (databases, uploads) lives under `${config.neo.core.volumes.appdata}/<name>`, declared with `mkAppdata`, so Clear appdata and snapshots cover it. Native NixOS modules too: point their paths there (`database.path`, …), replace `DynamicUser`/`StateDirectory` with `User`/`Group = "homeserver"` (the neo uid/gid, like OCI appdata) plus `ReadWritePaths` and a tmpfiles `d` rule (see `nix/services/vikunja/default.nix`). Never leave data in `/var/lib/<name>`.
 
 ### Secrets

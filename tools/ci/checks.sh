@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+system=x86_64-linux
+names=$(nix eval --raw ".#checks.$system" --apply 'c: builtins.concatStringsSep "\n" (builtins.attrNames c)')
+
+case "${1:-}" in
+  rust) selected=$(grep '^cli-' <<<"$names") ;;
+  [1-9]/[1-9])
+    selected=$(grep -v '^cli-' <<<"$names" | awk -v i="${1%/*}" -v n="${1#*/}" 'NR % n == i % n')
+    ;;
+  *)
+    echo "usage: checks.sh rust | <part>/<parts>" >&2
+    exit 2
+    ;;
+esac
+
+mapfile -t checks <<<"$selected"
+printf '%s\n' "${checks[@]}"
+nix build --no-link --keep-going --print-build-logs "${checks[@]/#/.#checks.$system.}"

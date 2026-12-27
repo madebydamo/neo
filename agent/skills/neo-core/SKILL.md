@@ -47,7 +47,7 @@ Work in a checkout of `github:madebydamo/neo` (`git clone https://github.com/mad
 2. `just launch` (rebuild + boot the QEMU VM), wait for `just exec 'echo up'`.
 3. Smoke test from `AGENTS.md` → Live VM smoke test: unit active, internal curl from SWAG, public health 200, UI 302 to tinyauth, no SWAG `emerg`, other services' containers do not resolve. Web UI changes: `just web` and look at the page.
 4. `just format && just check` (also `just test-widgets` for UI JS).
-5. Commit in the repo style, one change per commit: `<area>: <what changed>` (`web:`, `nix:`, `docs:`, `cli:`, `guides:`, `hermes:`, `backup:`, `disko:`, a service name …).
+5. Commit in the repo style, one change per commit: `<area>: <what changed>` (`web:`, `nix:`, `docs:`, `cli:`, `guides:`, `hermes:`, `backup:`, `disko:`, a service name …), 100 characters or less, no `feat:`/`fix:`, no emoji, no full stop, no AI trailers. `just check-commits` checks it, CI too (`docs/design/ci.md`).
 
 ## 4. Keep agents and docs in sync
 
