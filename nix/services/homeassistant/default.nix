@@ -10,8 +10,7 @@
     pkgs,
     ...
   }:
-    with lib;
-    let
+    with lib; let
       cfg = config.neo.services.homeassistant;
       appdata = cfg.appdata;
       # Only SWAG shares the app's network, and every Docker network is a /24 of
