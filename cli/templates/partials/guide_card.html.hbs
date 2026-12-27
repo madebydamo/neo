@@ -8,7 +8,7 @@
    data-search="{{title}} {{summary}}{{#each tags}} {{this}}{{/each}}{{#each mentions}} {{this}}{{/each}}"
    class="group flex items-start gap-3 rounded-box border border-base-300 bg-base-100 p-3 sm:p-4 text-left no-underline transition-[border-color,box-shadow] hover:border-primary/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-primary"
    {{#if xshow}}x-show="cardVisible($el)"{{/if}}>
-  <span class="w-10 h-10 shrink-0 rounded-xl bg-base-200 p-2 flex items-center justify-center">
+  <span class="w-10 h-10 shrink-0 neo-icon-tile rounded-xl bg-base-200 p-2 flex items-center justify-center">
     {{#if icon}}
       <img src="{{icon}}" class="max-w-full max-h-full object-contain" alt="" loading="lazy">
     {{else}}

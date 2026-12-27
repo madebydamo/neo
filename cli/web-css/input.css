@@ -95,6 +95,11 @@
   }
 }
 
+[data-theme="dark"] .neo-icon-tile {
+  background-color: oklch(90% 0 0);
+  color: oklch(20% 0 0);
+}
+
 /* Config shell only, not the navigator; env(safe-area-*) covers notched devices. */
 body.neo-config {
   padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
