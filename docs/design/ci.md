@@ -24,7 +24,8 @@ GitHub shows "Compare & pull request" after a push to `dev`. It is only a hint a
 | `commits` | Commit messages, no merge commits, no local files (`settings.toml`, `secrets.yaml`, `build/`), gitleaks on the new commits |
 | `lint` | alejandra, `cargo fmt`, links and anchors in the docs (lychee, offline), actionlint |
 | `evaluate` | `nix flake check --no-build`: every flake output evaluates (`tools/ci/checks.sh evaluate`) |
-| `build` | Every flake check, in four parallel parts (`tools/ci/checks.sh`): `rust` for the `cli-*` checks, the others split by name |
+| `rust` | `cli-clippy` and `cli-tests` (`tools/ci/checks.sh rust`) |
+| `build` | Every other flake check, in three parallel parts (`tools/ci/checks.sh 1/3`, `2/3`, `3/3`) |
 | `ok` | Passes only when all the others passed. The one check to require for `master` |
 
 - A new flake check needs no change in the workflow: `checks.sh` reads the names from the flake.
@@ -39,13 +40,15 @@ GitHub shows "Compare & pull request" after a push to `dev`. It is only a hint a
 
 ### Runners
 
-The jobs run on GitHub's standard runners, which are free for public repositories. A pull request can
-contain any code, so the workflow has a read-only token and no secrets, and it must never run on a
-self-hosted runner in a home network. Do not change the trigger to `pull_request_target`: it gives
-the code of a stranger a token that can write.
+The jobs run on GitHub's standard runners, which are free for public repositories, together with
+GitHub's 10 GB Actions cache. A pull request can contain any code, so the workflow has a read-only
+token and no secrets, and it must never run on a self-hosted runner in a home network. Do not change
+the trigger to `pull_request_target`: it gives the code of a stranger a token that can write.
 
-The first run, without any cache, took 6 minutes. The `rust` part is the longest, and each runner had
-more than 80 GB of free disk at the end, so there is no cache yet.
+`evaluate`, `rust` and `build` cache `/nix/store` through `nix-community/cache-nix-action` on
+GitHub's built-in cache (no external service, no secrets, automatic LRU eviction). `rust` uses a
+two-level key so changes under `cli/src/` still restore the compiled Rust dependencies
+(`neo-unwrapped-deps`), and commits that do not touch `cli/` reuse `cli-clippy` and `cli-tests`.
 
 A repository setting decides which contributors need an approval before their first run
 (Settings → Actions → General).

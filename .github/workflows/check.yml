@@ -71,7 +71,29 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v32
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-eval-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-eval-
       - run: tools/ci/checks.sh evaluate
+
+  rust:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v32
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-rust-${{ hashFiles('flake.lock', 'cli/Cargo.lock', 'cli/Cargo.toml') }}-${{ hashFiles('cli/src/**', 'cli/templates/**/*.hbs') }}
+          restore-prefixes-first-match: |
+            nix-rust-${{ hashFiles('flake.lock', 'cli/Cargo.lock', 'cli/Cargo.toml') }}-
+            nix-rust-
+      - run: tools/ci/checks.sh rust
+      - run: df -h /
+        if: ${{ !cancelled() }}
 
   build:
     runs-on: ubuntu-24.04
@@ -79,12 +101,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [rust, 1/3, 2/3, 3/3]
+        part: [1/3, 2/3, 3/3]
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@v32
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-build-${{ matrix.part }}-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: nix-build-${{ matrix.part }}-
       - run: tools/ci/checks.sh "$PART"
         env:
           PART: ${{ matrix.part }}
@@ -94,7 +120,7 @@ jobs:
   ok:
     runs-on: ubuntu-24.04
     if: ${{ always() }}
-    needs: [commits, lint, evaluate, build]
+    needs: [commits, lint, evaluate, rust, build]
     env:
       RESULTS: ${{ join(needs.*.result, ' ') }}
     steps:
