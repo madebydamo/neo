@@ -12,7 +12,8 @@ use super::save::{
 use crate::commands::web::locks::{try_lock, Blocked};
 use crate::commands::web::plugins::{services_to_remove, strip_service_tables};
 use crate::commands::web::types::AppConfig;
-use crate::commands::web::util::CORE_NESTED_SECTIONS;
+use crate::commands::web::util::{proc, CORE_NESTED_SECTIONS};
+use crate::utils::channel;
 use crate::utils::locks::{LockGuard, LockSpec, OpInfo};
 use crate::utils::plugins::{
     plugins_are_tables, plugins_from_doc, validate_plugins, write_plugins,
@@ -72,9 +73,29 @@ pub async fn apply_edit(config: &AppConfig, edit: Edit) -> Result<(), SaveError>
     }
 }
 
+async fn validate_channel_change(
+    config: &AppConfig,
+    old_doc: &DocumentMut,
+    new_doc: &DocumentMut,
+) -> Result<(), SaveError> {
+    if channel::channel_of(new_doc) == channel::channel_of(old_doc)
+        && channel::is_valid_channel(channel::channel_of(new_doc))
+    {
+        return Ok(());
+    }
+    let dir = config.config_dir();
+    let old = old_doc.clone();
+    let new = new_doc.clone();
+    proc::blocking_try(move || channel::check_channel_change(&dir, &old, &new))
+        .await
+        .map_err(|msg| SaveError::Refused(Status::UnprocessableEntity, msg))
+}
+
 async fn save_file_inner(config: &AppConfig, mut doc: DocumentMut) -> Result<(), SaveError> {
     fs::create_dir_all(config.config_dir())
         .map_err(|e| SaveError::internal(format!("create directory: {e}")))?;
+    let old_doc = load_settings_doc(&config.settings_path)?;
+    validate_channel_change(config, &old_doc, &doc).await?;
     route_secrets(config, &mut doc, None).await?;
     finish_save(&config.settings_path, &mut doc, config).await
 }
@@ -97,6 +118,7 @@ async fn save_service_inner(
 ) -> Result<(), SaveError> {
     let settings_path = &config.settings_path;
     let mut doc = load_settings_doc(settings_path)?;
+    let old_doc = doc.clone();
 
     let Some(services_table) = doc
         .entry("services")
@@ -111,6 +133,10 @@ async fn save_service_inner(
     services_table.remove(service);
     if let Some(tbl) = payload_map(payload).and_then(payload_table) {
         services_table.insert(service, Item::Table(tbl));
+    }
+
+    if service == "system-updater" {
+        validate_channel_change(config, &old_doc, &doc).await?;
     }
 
     let scope = ["services".to_string(), service.to_string()];
@@ -288,7 +314,9 @@ pub fn apply_ops(doc: &mut DocumentMut, ops: &[PatchOp]) -> Result<(), String> {
 async fn save_patch_inner(config: &AppConfig, ops: &[PatchOp]) -> Result<(), SaveError> {
     let settings_path = &config.settings_path;
     let mut doc = load_settings_doc(settings_path)?;
+    let old_doc = doc.clone();
     apply_ops(&mut doc, ops).map_err(|e| SaveError::Refused(Status::UnprocessableEntity, e))?;
+    validate_channel_change(config, &old_doc, &doc).await?;
     // New secret values move to the secrets file like a form save.
     route_secrets(config, &mut doc, None).await?;
     // A cleared secret also leaves the secrets file (scope = that path).

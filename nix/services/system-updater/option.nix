@@ -14,6 +14,24 @@
                 rank = 0;
                 default = true;
               };
+              channel = mkOption {
+                type = types.enum ["master" "stable" "dev"];
+                default = "master";
+                # Selects which branch of github:madebydamo/neo the server follows when
+                # neo-cli.server.neoInput is not set to a custom repository or ref.
+                # Switching to stable is checked against flake.lock in cli/src/utils/channel.rs.
+                description = "Which stream of Neo updates this server follows. Latest gets new releases right away; Stable waits 7 days and gets urgent fixes early; Development is for testing.";
+                rank = 5;
+                ui = lib.neo.ui.mkUi {
+                  label = "Release channel";
+                  summary = true;
+                  choiceLabels = {
+                    master = "Latest";
+                    stable = "Stable (7-day delay)";
+                    dev = "Development (unstable)";
+                  };
+                };
+              };
               schedule = mkOption {
                 type = types.str;
                 default = "*-*-* 04:00:00";

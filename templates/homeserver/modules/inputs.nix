@@ -39,12 +39,20 @@
   useLocal = localPath != null && builtins.pathExists localPath;
   sharedUrl = neoCli.neoInput or "";
   sharedIsLocal = isLocalRef sharedUrl;
-  serverUrl =
-    if (serverCli.neoInput or "") != ""
-    then serverCli.neoInput
-    else if sharedUrl != "" && !sharedIsLocal
-    then sharedUrl
+  channel = raw.services."system-updater".channel or "master";
+  channelUrl =
+    if channel == "stable"
+    then "github:madebydamo/neo/stable"
+    else if channel == "dev"
+    then "github:madebydamo/neo/dev"
     else "github:madebydamo/neo";
+  explicitServerUrl = serverCli.neoInput or "";
+  serverUrl =
+    if explicitServerUrl != "" && explicitServerUrl != "github:madebydamo/neo"
+    then explicitServerUrl
+    else if sharedUrl != "" && !sharedIsLocal && sharedUrl != "github:madebydamo/neo"
+    then sharedUrl
+    else channelUrl;
   neoInput =
     if useLocal
     then localUrl

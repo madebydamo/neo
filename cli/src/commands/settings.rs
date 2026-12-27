@@ -80,7 +80,10 @@ pub fn patch(config_path: &str, ops: &[PatchOp], nix_cmd: &str) -> Result<()> {
     } else {
         DocumentMut::new()
     };
+    let old_doc = doc.clone();
     apply_ops(&mut doc, ops).map_err(anyhow::Error::msg)?;
+    crate::utils::channel::check_channel_change(Path::new(config_path), &old_doc, &doc)
+        .map_err(anyhow::Error::msg)?;
     let store = Store::new(config_path);
     if store.backend() != Backend::Inline {
         store.require_secret_files()?;

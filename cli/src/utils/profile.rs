@@ -102,16 +102,20 @@ fn template_from_neo_input(input: &str) -> String {
 }
 
 /// A shared value that points at a local checkout is not used for the server profile.
+/// When no custom `neoInput` is set, the release channel (`services.system-updater.channel`)
+/// selects the branch on `github:madebydamo/neo`.
 fn resolve_neo_input(doc: &DocumentMut, profile: &str) -> String {
     if let Some(v) = profile_str(doc, profile, "neoInput") {
-        return v.to_string();
-    }
-    if let Some(v) = shared_str(doc, "neoInput") {
-        if !(profile == PROFILE_SERVER && is_local_flake_ref(v)) {
+        if v != DEFAULT_NEO_INPUT {
             return v.to_string();
         }
     }
-    DEFAULT_NEO_INPUT.to_string()
+    if let Some(v) = shared_str(doc, "neoInput") {
+        if !(profile == PROFILE_SERVER && is_local_flake_ref(v)) && v != DEFAULT_NEO_INPUT {
+            return v.to_string();
+        }
+    }
+    crate::utils::channel::neo_input_for_channel(crate::utils::channel::channel_of(doc)).to_string()
 }
 
 /// A shared template that is a local path is not used on the server.
@@ -119,7 +123,7 @@ pub fn resolve_template(doc: &DocumentMut, profile: &str) -> String {
     if let Some(v) = profile_str(doc, profile, "template") {
         return v.to_string();
     }
-    if profile_str(doc, profile, "neoInput").is_some() {
+    if profile_str(doc, profile, "neoInput").is_some_and(|v| v != DEFAULT_NEO_INPUT) {
         return template_from_neo_input(&resolve_neo_input(doc, profile));
     }
     if let Some(v) = shared_str(doc, "template") {
@@ -219,6 +223,35 @@ neoInput = "github:example/neo"
         assert_eq!(
             template_from_neo_input("github:madebydamo/neo"),
             DEFAULT_TEMPLATE
+        );
+    }
+
+    #[test]
+    fn release_channel_selects_branch_unless_custom_input_overrides() {
+        let stable = doc("[services.system-updater]\nchannel = \"stable\"\n");
+        assert_eq!(
+            resolve_neo_input(&stable, PROFILE_SERVER),
+            "github:madebydamo/neo/stable"
+        );
+        assert_eq!(
+            resolve_template(&stable, PROFILE_SERVER),
+            "github:madebydamo/neo/stable#homeserver"
+        );
+
+        let dev = doc(
+            "[services.system-updater]\nchannel = \"dev\"\n[neo-cli.server]\nneoInput = \"github:madebydamo/neo\"\n",
+        );
+        assert_eq!(
+            resolve_neo_input(&dev, PROFILE_SERVER),
+            "github:madebydamo/neo/dev"
+        );
+
+        let fork = doc(
+            "[services.system-updater]\nchannel = \"stable\"\n[neo-cli.server]\nneoInput = \"github:example/neo\"\n",
+        );
+        assert_eq!(
+            resolve_neo_input(&fork, PROFILE_SERVER),
+            "github:example/neo"
         );
     }
 }
