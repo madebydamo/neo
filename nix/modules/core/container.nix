@@ -122,7 +122,7 @@ in {
     # Minimal NixOS eval helper: container units must wait for host DNS and
     # host-network containers must keep NetBird's loopback resolver.
     evalWith = extraConfig:
-      import "${pkgs.path}/nixos/lib/eval-config.nix" {
+      import (pkgs.path + "/nixos/lib/eval-config.nix") {
         system = "x86_64-linux";
         modules = [
           nixosModule
