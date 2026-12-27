@@ -1,0 +1,60 @@
+name: disko-boot
+
+on:
+  pull_request:
+    paths:
+      - "nix/modules/disko/**"
+      - "nix/modules/core/base.nix"
+      - ".github/workflows/disko-boot.yml"
+  push:
+    branches: [dev, master]
+    paths:
+      - "nix/modules/disko/**"
+      - "nix/modules/core/base.nix"
+      - ".github/workflows/disko-boot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: disko-boot-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  disko-boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h /
+
+      - name: Enable KVM
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::/dev/kvm is not available on this runner"
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+
+      - uses: cachix/install-nix-action@v32
+
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-disko-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: |
+            nix-disko-
+            nix-eval-
+
+      - name: Run disko boot test
+        run: nix run .#disko-boot-test
+
+      - name: Disk usage
+        if: ${{ !cancelled() }}
+        run: df -h /

@@ -1,0 +1,60 @@
+name: vm-smoke
+
+on:
+  schedule:
+    # 02:00 UTC nightly on dev.
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or commit to smoke-test"
+        type: string
+        default: "dev"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vm-smoke-${{ inputs.ref || 'dev' }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || 'dev' }}
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          df -h /
+
+      - name: Enable KVM
+        run: |
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::/dev/kvm is not available on this runner"
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+
+      - uses: cachix/install-nix-action@v32
+
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          primary-key: nix-vm-smoke-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: |
+            nix-vm-smoke-
+            nix-eval-
+
+      - name: Run live VM smoke test
+        run: |
+          nix shell --inputs-from . nixpkgs#whois nixpkgs#curl nixpkgs#netcat nixpkgs#openssh \
+            -c bash tools/ci/vm-smoke.sh
+
+      - name: Disk usage
+        if: ${{ !cancelled() }}
+        run: df -h /
