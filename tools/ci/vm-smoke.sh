@@ -21,7 +21,8 @@ CREATED_SETTINGS=0
 LOG_DIR=$(mktemp -d)
 
 ssh_vm() {
-  ssh -i tools/development_ed25519 \
+  ssh -F /dev/null \
+    -i tools/development_ed25519 \
     -p "$SSH_PORT" \
     -o StrictHostKeyChecking=no \
     -o UserKnownHostsFile=/dev/null \
@@ -45,7 +46,7 @@ dump_debug() {
 
 cleanup() {
   local rc=$?
-  if [ "$rc" -ne 0 ]; then
+  if [ "$rc" -ne 0 ] && [ -n "$VM_PID" ]; then
     dump_debug
   fi
   if [ -n "$VM_PID" ] && kill -0 "$VM_PID" 2>/dev/null; then

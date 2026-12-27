@@ -52,7 +52,7 @@ jobs:
 
       - name: Run live VM smoke test
         run: |
-          nix shell --inputs-from . nixpkgs#whois nixpkgs#curl nixpkgs#netcat nixpkgs#openssh \
+          nix shell --inputs-from . nixpkgs#mkpasswd nixpkgs#curl nixpkgs#netcat nixpkgs#openssh \
             -c bash tools/ci/vm-smoke.sh
 
       - name: Disk usage
