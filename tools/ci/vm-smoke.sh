@@ -35,6 +35,7 @@ dump_debug() {
   echo "=== VM smoke test diagnostics ===" >&2
   ssh_vm 'systemctl status --no-pager docker-dufs docker-swag docker-tinyauth neo-web || true' >&2 || true
   ssh_vm 'docker ps -a || true' >&2 || true
+  ssh_vm 'docker logs swag 2>&1 | head -n 40 || true' >&2 || true
   ssh_vm 'docker logs swag 2>&1 | tail -n 60 || true' >&2 || true
   ssh_vm 'docker logs tinyauth 2>&1 | tail -n 40 || true' >&2 || true
   ssh_vm 'docker logs dufs 2>&1 | tail -n 40 || true' >&2 || true
@@ -150,10 +151,15 @@ ssh_vm "set -euo pipefail
     [ -f \"\$appdata/neo/swag-domains.env\" ] && break
     sleep 1
   done
-  mkdir -p \"\$appdata/keys\" \"\$appdata/etc/letsencrypt/live/$DOMAIN\"
+  mkdir -p \"\$appdata/keys\" \"\$appdata/etc/letsencrypt/live/$DOMAIN\" \"\$appdata/geoip2db\"
 "
 ssh_vm 'cat >/var/neo/DATA/AppData/swag/keys/cert.crt' <"$LOG_DIR/cert.crt"
 ssh_vm 'cat >/var/neo/DATA/AppData/swag/keys/cert.key' <"$LOG_DIR/cert.key"
+# Seed a minimal valid empty MaxMind DB (231 bytes, DBIP-Country-Lite v2) so
+# SWAG starts nginx even when download.db-ip.com blocks CI runner IPs.
+base64 -d <<'EOF' | ssh_vm 'cat >/var/neo/DATA/AppData/swag/geoip2db/dbip-country-lite.mmdb'
+AAABAAABAAAAAAAAAAAAAAAAAAAAAKvN701heE1pbmQuY29t6VtiaW5hcnlfZm9ybWF0X21ham9yX3ZlcnNpb26hAltiaW5hcnlfZm9ybWF0X21pbm9yX3ZlcnNpb26gS2J1aWxkX2Vwb2NoBAJlU/EATWRhdGFiYXNlX3R5cGVRREJJUC1Db3VudHJ5LUxpdGVLZGVzY3JpcHRpb27hQmVuTUVtcHR5IHRlc3QgREJKaXBfdmVyc2lvbqEGSWxhbmd1YWdlcwEEQmVuSm5vZGVfY291bnTBAUtyZWNvcmRfc2l6ZaEY
+EOF
 ssh_vm "set -euo pipefail
   appdata=/var/neo/DATA/AppData/swag
   ln -sf /config/keys/cert.crt \"\$appdata/etc/letsencrypt/live/$DOMAIN/fullchain.pem\"
@@ -175,7 +181,7 @@ ORIGEXTRA_DOMAINS=\"\$extra\"
 ORIGSTAGING=\"false\"
 ORIGCERTPROVIDER=\"\$prov\"
 EOC
-  chown -R homeserver:homeserver \"\$appdata/keys\" \"\$appdata/etc\" \"\$appdata/.donoteditthisfile.conf\"
+  chown -R homeserver:homeserver \"\$appdata/keys\" \"\$appdata/etc\" \"\$appdata/geoip2db\" \"\$appdata/.donoteditthisfile.conf\"
   systemctl restart --no-block docker-swag.service
 "
 
