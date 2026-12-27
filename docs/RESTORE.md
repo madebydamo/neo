@@ -15,7 +15,8 @@ Everything this page does by hand is built into `neo restore` now ([design](desi
 
 ```bash
 # from a laptop with Nix; the target runs any Linux with root SSH, or a NixOS installer
-nix run github:madebydamo/neo#neo -- restore git@github.com:you/homeserver-config.git \
+nix run --extra-experimental-features "nix-command flakes" \
+  github:madebydamo/neo#neo -- restore git@github.com:you/homeserver-config.git \
   --host root@NEW --disk /dev/disk/by-id/nvme-… --key ~/.ssh/<admin-key> --reboot
 ```
 
@@ -40,7 +41,8 @@ nix run github:madebydamo/neo#neo -- restore git@github.com:you/homeserver-confi
 No config repo left? With an encrypted (or plain files) backup, the repo is inside it, and your admin key opens it:
 
 ```bash
-nix run github:madebydamo/neo#neo -- restore --from-backup user@backup.example.com:myhome \
+nix run --extra-experimental-features "nix-command flakes" \
+  github:madebydamo/neo#neo -- restore --from-backup user@backup.example.com:myhome \
   --host root@NEW --disk /dev/disk/by-id/nvme-… --key ~/.ssh/<admin-key> --reboot
 ```
 
