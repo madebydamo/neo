@@ -2,8 +2,11 @@
 
 use toml_edit::{value, Array, DocumentMut, Item, Table};
 
+use crate::commands::migrate::m020_rathole_servers;
 use crate::utils::profile::DEFAULT_NEO_INPUT;
-use crate::utils::settings::{ensure_table, item_at, str_at, strings_at};
+use crate::utils::settings::{bool_at, ensure_table, item_at, str_at, strings_at};
+
+const SERVERS: [&str; 3] = ["services", "rathole", "servers"];
 
 /// How the internet reaches the new server.
 #[derive(Debug, Clone, PartialEq)]
@@ -114,11 +117,14 @@ pub fn apply(doc: &mut DocumentMut, a: &Answers) {
             }
         }
         Access::Edge(t) => {
-            let r = table(doc, &["services", "rathole"]);
-            r.insert("enabled", value(true));
-            r.insert("remoteAddr", value(&t.remote_addr));
-            r.insert("name", value(&t.name));
-            r.insert("token", value(&t.token));
+            m020_rathole_servers::migrate(doc);
+            table(doc, &["services", "rathole"]).insert("enabled", value(true));
+            let id = tunnel_server(doc);
+            let server = table(doc, &[&SERVERS[..], &[id.as_str()]].concat());
+            server.remove("enabled");
+            server.insert("remoteAddr", value(&t.remote_addr));
+            server.insert("name", value(&t.name));
+            server.insert("token", value(&t.token));
         }
     }
 
@@ -163,6 +169,38 @@ pub fn string(doc: &DocumentMut, path: &[&str]) -> Option<String> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
+}
+
+fn tunnel_servers(doc: &DocumentMut) -> Vec<String> {
+    let mut ids: Vec<String> = item_at(doc, &SERVERS)
+        .and_then(Item::as_table_like)
+        .map(|t| t.iter().map(|(id, _)| id.to_string()).collect())
+        .unwrap_or_default();
+    ids.retain(|id| bool_at(doc, &[&SERVERS[..], &[id, "enabled"]].concat()) != Some(false));
+    ids
+}
+
+/// The tunnel server the wizard asks about: `primary`, else the first one in use.
+fn tunnel_server(doc: &DocumentMut) -> String {
+    let ids = tunnel_servers(doc);
+    if ids.iter().any(|id| id == "primary") {
+        return "primary".into();
+    }
+    ids.into_iter().next().unwrap_or_else(|| "primary".into())
+}
+
+pub fn tunnel_string(doc: &DocumentMut, key: &str) -> Option<String> {
+    let id = tunnel_server(doc);
+    string(doc, &[&SERVERS[..], &[id.as_str(), key]].concat())
+        .or_else(|| string(doc, &["services", "rathole", key]))
+}
+
+pub fn tunnel_addresses(doc: &DocumentMut) -> Vec<String> {
+    tunnel_servers(doc)
+        .iter()
+        .filter_map(|id| string(doc, &[&SERVERS[..], &[id.as_str(), "remoteAddr"]].concat()))
+        .chain(string(doc, &["services", "rathole", "remoteAddr"]))
+        .collect()
 }
 
 /// Hostname rules NixOS accepts (networking.hostName).
@@ -271,9 +309,70 @@ mod tests {
         };
         apply(&mut doc, &answers(Access::Edge(tunnel)));
         assert_eq!(doc["services"]["rathole"]["enabled"].as_bool(), Some(true));
-        assert_eq!(str_at(&doc, &["services", "rathole", "token"]), Some("tok"));
+        assert_eq!(
+            str_at(
+                &doc,
+                &["services", "rathole", "servers", "primary", "token"]
+            ),
+            Some("tok")
+        );
+        assert_eq!(tunnel_string(&doc, "name").as_deref(), Some("home"));
         apply(&mut doc, &answers(Access::Public));
         assert_eq!(doc["services"]["rathole"]["enabled"].as_bool(), Some(false));
+    }
+
+    fn edge(addr: &str) -> Access {
+        Access::Edge(Tunnel {
+            remote_addr: addr.into(),
+            name: "home".into(),
+            token: "tok".into(),
+        })
+    }
+
+    #[test]
+    fn edge_turns_an_older_single_server_into_primary() {
+        let mut doc: DocumentMut =
+            "[services.rathole]\nenabled = true\nremoteAddr = \"old\"\nport = 2333\nname = \"home\"\n"
+                .parse()
+                .unwrap();
+        assert_eq!(tunnel_string(&doc, "remoteAddr").as_deref(), Some("old"));
+        assert_eq!(tunnel_addresses(&doc), ["old"]);
+        apply(&mut doc, &answers(edge("new")));
+        let r = &doc["services"]["rathole"];
+        assert!(r.get("remoteAddr").is_none());
+        assert_eq!(r["servers"]["primary"]["remoteAddr"].as_str(), Some("new"));
+        assert_eq!(r["servers"]["primary"]["port"].as_integer(), Some(2333));
+    }
+
+    #[test]
+    fn edge_changes_one_server_and_keeps_the_others() {
+        let mut doc: DocumentMut = r#"
+[services.rathole.servers.a]
+enabled = false
+remoteAddr = "a"
+[services.rathole.servers.b]
+remoteAddr = "b"
+[services.rathole.servers.c]
+remoteAddr = "c"
+"#
+        .parse()
+        .unwrap();
+        assert_eq!(tunnel_addresses(&doc), ["b", "c"]);
+        apply(&mut doc, &answers(edge("b2")));
+        assert_eq!(tunnel_addresses(&doc), ["b2", "c"]);
+        let servers = &doc["services"]["rathole"]["servers"];
+        assert_eq!(servers["a"]["remoteAddr"].as_str(), Some("a"));
+        assert!(servers.get("primary").is_none());
+    }
+
+    #[test]
+    fn edge_switches_a_disabled_primary_on() {
+        let mut doc: DocumentMut =
+            "[services.rathole.servers.primary]\nenabled = false\nremoteAddr = \"old\"\n"
+                .parse()
+                .unwrap();
+        apply(&mut doc, &answers(edge("new")));
+        assert_eq!(tunnel_addresses(&doc), ["new"]);
     }
 
     #[test]

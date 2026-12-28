@@ -18,8 +18,8 @@ use std::time::Duration;
 use toml_edit::DocumentMut;
 
 use self::answers::{
-    check_domain, check_email, check_hostname, check_username, string, strings, Access, Answers,
-    Tunnel,
+    check_domain, check_email, check_hostname, check_username, string, strings, tunnel_addresses,
+    tunnel_string, Access, Answers, Tunnel,
 };
 use self::edge::{Edge, Existing};
 use self::prompt::Prompt;
@@ -321,7 +321,7 @@ pub fn bootstrap(
     let (expected, via) = match &edge {
         Some(e) if tunnel => {
             let mut ips = e.public_addresses()?;
-            if let Some(addr) = string(&doc, &["services", "rathole", "remoteAddr"]) {
+            for addr in tunnel_addresses(&doc) {
                 ips.extend(finish::resolve(&addr));
             }
             ips.sort();
@@ -545,8 +545,7 @@ fn ask_access(
             let l: Vec<String> = entries.iter().map(|(n, u)| format!("{n} ({u})")).collect();
             println!("  tunnels on the edge: {}", l.join(", "));
         }
-        let default_name =
-            string(doc, &["services", "rathole", "name"]).unwrap_or_else(|| hostname.to_string());
+        let default_name = tunnel_string(doc, "name").unwrap_or_else(|| hostname.to_string());
         let check_name = |n: &str| -> Result<(), String> {
             check_hostname(n)?;
             match entries.iter().find(|(name, _)| name == n) {
@@ -557,14 +556,14 @@ fn ask_access(
             }
         };
         let name = p.text("Tunnel name on the edge", Some(&default_name), check_name)?;
-        let token = match string(doc, &["services", "rathole", "token"]) {
+        let token = match tunnel_string(doc, "token") {
             Some(t) => t,
             None => crate::utils::fsutil::random_hex(24)?,
         };
         // The SSH name can be private (ssh_config alias, NetBird): the tunnel
         // needs the edge's public address.
         let edge_public = e.public_addresses()?;
-        let suggested = string(doc, &["services", "rathole", "remoteAddr"])
+        let suggested = tunnel_string(doc, "remoteAddr")
             .or_else(|| {
                 edge_public
                     .iter()
@@ -604,10 +603,8 @@ fn push_edge(
             "rathole is on but no edge is known: run again and answer No to the internet question",
         )?)?,
     };
-    let name =
-        string(doc, &["services", "rathole", "name"]).context("services.rathole.name is empty")?;
-    let token = string(doc, &["services", "rathole", "token"])
-        .context("services.rathole.token is empty")?;
+    let name = tunnel_string(doc, "name").context("the tunnel server has no homeserver name")?;
+    let token = tunnel_string(doc, "token").context("the tunnel server has no password")?;
     let push = match e.existing(&name, domain)? {
         Existing::None => true,
         Existing::Same => p.yes_no(
