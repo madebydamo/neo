@@ -24,6 +24,7 @@
         ## Pitfalls
         - Misconfig breaks all VPN-attached services' networking
         - Two services with `vpn.enabled` claiming the same port fail Nix evaluation with a clear conflict list
+        - Gluetun reports ready only once its container runs, so routed services no longer fail once at boot with `No such container: vpn`. A later restart of the VPN still leaves them running without it: restart the routed services afterwards
 
         ## Verification
         - Gluetun healthy; egress IP matches provider
