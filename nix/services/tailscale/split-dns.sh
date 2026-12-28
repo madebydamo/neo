@@ -13,9 +13,10 @@ fi
   fi
   while IFS= read -r name || [ -n "$name" ]; do
     [ -z "$name" ] && continue
-    echo "address=/$name/$ipv4"
     if [ -n "$ipv6" ]; then
-      echo "address=/$name/$ipv6"
+      echo "host-record=$name,$ipv4,$ipv6"
+    else
+      echo "host-record=$name,$ipv4"
     fi
   done <"$NEO_NAMES_FILE"
 } >"$conf_dir/zone.conf.tmp"

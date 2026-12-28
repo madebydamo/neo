@@ -12,8 +12,10 @@
       # NetBird's resolver binds port 53 on a loopback address, which a wildcard publish would take.
       netbirdDnsActive = lib.neo.netbirdDnsActive config;
       names = lib.neo.localDnsNamesFromConfig config;
+      # Exact host-record per name: dnsmasq's `address=/domain/ip` is a wildcard
+      # that would also hijack unrelated subdomains hosted on another server.
       dnsMasqLines = concatStringsSep ";" (
-        map (n: "address=/${n}/${cfg.localIP}") names
+        map (n: "host-record=${n},${cfg.localIP}") names
       );
     in {
       config = mkIf cfg.enabled {
