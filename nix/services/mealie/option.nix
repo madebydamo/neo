@@ -38,7 +38,7 @@
             }
             // lib.neo.mkContainerDefinitions {
               # Pinned: upstream says to read the release notes before upgrading.
-              mealie = "ghcr.io/mealie-recipes/mealie:v3.30.0";
+              mealie = "ghcr.io/mealie-recipes/mealie:v3.33.0";
             }
             // lib.neo.mkAppdata "${config.neo.core.volumes.appdata}/mealie"
             // lib.neo.mkServiceMeta {
