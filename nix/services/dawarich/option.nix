@@ -50,7 +50,7 @@
             }
             // lib.neo.mkContainerDefinitions {
               # Pinned: upstream says to read release notes before upgrading.
-              dawarich = "freikin/dawarich:1.26.0";
+              dawarich = "freikin/dawarich:1.26.5";
               "dawarich-db" = "postgis/postgis:17-3.5-alpine";
               "dawarich-redis" = "redis:8-alpine";
             }
