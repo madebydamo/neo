@@ -1,8 +1,9 @@
 # CI, commit messages and release branches
 
-State on 2026-12-27: the PR checks, the commit rule, the `stable` workflow and channel setting, the
-disko boot test, the nightly `dev` VM smoke test and the Hermes AI review exist. The repair bot
-([autofix.neo](https://github.com/heimcloud/autofix.neo)) is planned.
+State on 2026-12-28: the PR checks, the commit rule, the `stable` workflow and channel setting, the
+disko boot test, and the nightly `dev` VM smoke test run in GitHub Actions. PR AI review and PR
+autofix live in [autofix.neo](https://github.com/heimcloud/autofix.neo) on the operator's own
+homeserver.
 
 ## Branches
 
@@ -110,26 +111,32 @@ Settings migrations only go forward, so `cli/src/utils/channel.rs` (called from 
 `neo settings patch`) checks GitHub's compare API against `flake.lock` and refuses a switch to
 `stable` until `stable` contains the server's current revision.
 
-## Repair bot (planned)
+## PR AI review and autofix (`autofix.neo`)
 
-Pull requests come from forks, where the workflow token cannot push. A bot on a homeserver with its
-own GitHub account repairs them. It needs write access to this repository and "Allow edits from
-maintainers" on the pull request. Without that it writes a comment with the fix.
+Pull requests come from forks, where GitHub Actions cannot push and cannot use a server's local
+Hermes setup. [autofix.neo](https://github.com/heimcloud/autofix.neo) runs on a homeserver under its
+own GitHub account (`heimcloud`) and handles both advisory PR review and PR autofix for an explicit
+allowlist of trusted PR authors (`services.autofix.autofix.prAssist.trustedAuthors`, pinned by
+GitHub login and numeric user ID; empty list runs on nothing).
 
-The bot reads the pull request and never runs its code.
+Untrusted pull requests are never cloned or executed. For trusted authors:
 
-1. **Formatting:** it formats the files of each commit with its own alejandra and rustfmt, and puts the
-   change into the commit that caused it.
-2. **Commit messages:** a model gets the diff and the old message and returns only text. It has no
-   tools and no token, because the text of a pull request can contain instructions. The new message
-   must pass `tools/ci/commits.sh`, and the files of the commit must stay identical.
-3. It keeps the authors, pushes with `--force-with-lease`, and comments what it changed and how to
-   update a local branch.
-4. It stops after two attempts, and a `no-autofix` label turns it off.
+1. **Isolated sandbox with full dev tools:** the worker clones the PR branch into a fresh scratch
+   workspace and runs local Hermes inside a `bubblewrap` (`bwrap`) sandbox with read-only host
+   paths, no access to `/var/neo`, `/etc/neo`, or GitHub tokens, an ephemeral `HERMES_HOME`, and the
+   full Neo dev toolchain (`alejandra`, `cargo`, `rustc`, `clippy`, `rustfmt`, `nodejs`, `just`,
+   `shellcheck`, `actionlint`, `lychee`, `nix`).
+2. **AI review:** Hermes inspects the PR against [AGENTS.md](../../AGENTS.md) and can run checks in
+   the sandbox. The outer worker redacts the output and posts or updates one sticky advisory comment
+   (`<!-- neo-ai-review -->`). It never merges or blocks. A `no-ai-review` label turns it off.
+3. **PR autofix:** when CI checks fail on the PR's current commit, Hermes fixes formatting, commit
+   messages (`tools/ci/commits.sh`), or failing tests and verifies the fix in the sandbox. The outer
+   worker checks the redaction gate and pushes with `--force-with-lease` (requiring write access to
+   this repository and "Allow edits from maintainers" on the PR), or comments with the fix when push
+   is not allowed. It stops after `maxAttempts` (default 2), and a `no-autofix` label turns it off.
 
-A push with the bot's account starts the checks again; a push with the workflow token would not.
-[autofix.neo](https://github.com/heimcloud/autofix.neo) already polls pull requests and uses Hermes, so
-it is the base.
+A push with the bot's account starts GitHub Actions checks again; a push with the workflow token
+would not.
 
 ## More checks
 
@@ -137,29 +144,10 @@ it is the base.
 |---|---|---|
 | Changes in `nix/modules/disko/` or `nix/modules/core/base.nix` | `.github/workflows/disko-boot.yml` | `nix run .#disko-boot-test` using `/dev/kvm` on `ubuntu-24.04` |
 | Every night on `dev` (02:00 UTC) | `.github/workflows/vm-smoke.yml` | `tools/ci/vm-smoke.sh`: boots the QEMU VM with `swag`, `tinyauth` and `dufs`, checks units, internal reachability, public health 200, UI 302 to tinyauth, no SWAG `emerg`, and Docker network isolation |
-| Every pull request | `.github/workflows/ai-review.yml` | `tools/ci/ai-review.sh` (flake check `ai-review-script`) running `.#hermes` against `AGENTS.md`: sticky comment only, never blocks, skips cleanly when unconfigured or on `no-ai-review` label |
-
-### AI review configuration and safety
-
-`.github/workflows/ai-review.yml` uses `pull_request_target` **only** to check out the trusted base
-branch (`master`), fetch the PR diff through the GitHub API, and post an advisory comment. It never
-checks out or executes PR code. `tools/ci/ai-review.sh` runs Hermes in an empty temporary directory
-with `toolsets: []`, `mcp_servers: {}`, `--max-turns 1`, and `GH_TOKEN`/`GITHUB_TOKEN` unset so
-prompt injection in a PR diff cannot act on the repository.
-
-Configure via GitHub repository variables and secrets:
-
-| Provider example | Variables | Secrets |
-|---|---|---|
-| Google AI Studio (Gemini) | `AI_REVIEW_PROVIDER=custom`, `AI_REVIEW_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/`, `AI_REVIEW_MODEL=gemini-2.5-pro` | `AI_REVIEW_API_KEY` |
-| Google Cloud Vertex AI (OIDC) | `AI_REVIEW_PROVIDER=vertex`, `AI_REVIEW_MODEL=gemini-2.5-pro`, `AI_REVIEW_GCP_PROJECT`, `AI_REVIEW_GCP_WORKLOAD_IDENTITY_PROVIDER`, `AI_REVIEW_GCP_SERVICE_ACCOUNT` | — |
-| Google Cloud Vertex AI (key) | `AI_REVIEW_PROVIDER=vertex`, `AI_REVIEW_MODEL=gemini-2.5-pro`, `AI_REVIEW_GCP_PROJECT` | `AI_REVIEW_GCP_CREDENTIALS` |
-| OpenRouter / Anthropic / xAI / DeepSeek | `AI_REVIEW_PROVIDER=openrouter` (or `anthropic`, `xai`, `deepseek`, …), `AI_REVIEW_MODEL=…` | `AI_REVIEW_API_KEY` |
-| Hermes OAuth (`openai-codex`, `nous`, …) | `AI_REVIEW_PROVIDER=openai-codex`, `AI_REVIEW_MODEL=…` | `AI_REVIEW_AUTH_JSON` |
 
 ## Order
 
 1. PR checks and the commit rule (done)
 2. `stable` with the nightly job and channel setting (done)
-3. Repair bot (planned, in `heimcloud/autofix.neo`)
-4. VM tests and AI review (done)
+3. VM tests (`disko-boot.yml`, `vm-smoke.yml`) (done)
+4. PR AI review and PR autofix in `heimcloud/autofix.neo` (in progress)
