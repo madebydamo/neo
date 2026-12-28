@@ -246,6 +246,39 @@ mod tests {
     }
 
     #[test]
+    fn named_entries_inside_an_entry_get_an_input_per_field() {
+        let field = |name: &str, kind: &str, label: &str| serde_json::json!({"name": name, "type": {"kind": kind}, "typeLabel": kind, "ui": {"label": label}});
+        let mut opts = vec![opt(serde_json::json!({
+            "name": "servers",
+            "typeLabel": "attrs of submodule",
+            "type": {"kind": "attrsOf", "elem": {"kind": "submodule", "fields": [{
+                "name": "extra",
+                "typeLabel": "attrs of submodule",
+                "type": {"kind": "attrsOf", "elem": {"kind": "submodule", "fields": [
+                    field("localAddr", "str", "Local address"),
+                    field("port", "port", "Port"),
+                    field("udp", "bool", "Use UDP"),
+                ]}}
+            }]}}
+        }))];
+        label_options(&mut opts);
+        let html = crate::commands::web::util::test_templates::handlebars()
+            .render("options/attrs_of", &opts[0])
+            .unwrap();
+        for part in [
+            r#"(nval, nkey) in (values['servers'][key]['extra'] || {})"#,
+            r#"x-model="nval['localAddr']""#,
+            r#"placeholder="Local address""#,
+            r#"x-model.number="nval['port']""#,
+            r#"x-model="nval['udp']""#,
+            "addNestedAttrItem('servers', key, 'extra'",
+        ] {
+            assert!(html.contains(part), "{part} missing in {html}");
+        }
+        assert!(!html.contains("['extra'][nkey]"), "{html}");
+    }
+
+    #[test]
     fn sections_general_first_then_groups_by_rank() {
         let g = |id: &str, rank: i64| serde_json::json!({"id": id, "label": id, "rank": rank});
         let opts = vec![

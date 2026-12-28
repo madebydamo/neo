@@ -101,8 +101,26 @@
                        x-model="values['{{parent}}'][{{accessor}}]['{{name}}'][nkey]">
               </label>
             {{else}}
-              <input type="text" class="input input-sm flex-1 font-mono"
-                     x-model="values['{{parent}}'][{{accessor}}]['{{name}}'][nkey]">
+              {{#if (eq type.elem.kind "submodule")}}
+                <div class="flex-1 min-w-0 space-y-1">
+                  {{#each type.elem.fields}}
+                    {{#if (eq type.kind "bool")}}
+                      <label class="label cursor-pointer justify-start gap-2">
+                        <input type="checkbox" class="toggle toggle-primary toggle-sm"
+                               x-model="nval['{{name}}']">
+                        <span class="text-xs">{{label}}</span>
+                      </label>
+                    {{else}}
+                      <input type="{{#if (or (eq type.kind "int") (eq type.kind "port"))}}number{{else}}text{{/if}}" class="input input-sm w-full font-mono"
+                             x-model{{#if (or (eq type.kind "int") (eq type.kind "port"))}}.number{{/if}}="nval['{{name}}']"
+                             placeholder="{{label}}" aria-label="{{label}}">
+                    {{/if}}
+                  {{/each}}
+                </div>
+              {{else}}
+                <input type="text" class="input input-sm flex-1 font-mono"
+                       x-model="values['{{parent}}'][{{accessor}}]['{{name}}'][nkey]">
+              {{/if}}
             {{/if}}
           {{/if}}
           <button type="button"
