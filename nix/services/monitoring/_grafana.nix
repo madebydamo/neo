@@ -41,11 +41,13 @@
       (rule {
         uid = "neo-app-down";
         title = "App does not answer";
-        # host = the machine that runs the app (app_host), not the checker; probe_from keeps the checker.
-        expr = ''label_replace(1 - probe_success, "host", "$1", "app_host", "(.+)")'';
+        # job=uptime only (not uptime-tls, which is for neo-cert-name). host = app machine
+        # (app_host), not the checker. max by (app, host, target) folds local and central
+        # probes into one instance so one outage is one notification.
+        expr = ''max by (app, host, target) (label_replace(1 - probe_success{job="uptime"}, "host", "$1", "app_host", "(.+)"))'';
         for = "5m";
         severity = "critical";
-        summary = "{{ with $labels.app }}{{ . }} on {{ $labels.host }} ({{ $labels.target }}){{ else }}{{ $labels.target }}{{ end }} has not answered for 5 minutes (checked from {{ or $labels.probe_from $labels.host }}).";
+        summary = "{{ with $labels.app }}{{ . }} on {{ $labels.host }} ({{ $labels.target }}){{ else }}{{ $labels.target }}{{ end }} has not answered for 5 minutes.";
       })
       (rule {
         uid = "neo-server-silent";
