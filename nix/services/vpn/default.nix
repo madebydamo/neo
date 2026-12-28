@@ -19,6 +19,7 @@
   flake.modules.nixos.vpn = {
     config,
     lib,
+    pkgs,
     ...
   }:
     with lib; let
@@ -88,6 +89,14 @@
           in "  - port ${toString p}: claimed by ${names}"
         )
         duplicatePorts;
+
+      # systemd reports the gluetun unit as started before the container exists: see the script.
+      waitForNetnsApp = pkgs.writeShellApplication {
+        name = "vpn-wait-for-netns";
+        runtimeInputs = [pkgs.docker pkgs.coreutils];
+        runtimeEnv.CONTAINER_NAME = "vpn";
+        text = builtins.readFile ./wait-for-netns.sh;
+      };
     in {
       config = mkIf cfg.enabled {
         assertions =
@@ -122,6 +131,18 @@
           WIREGUARD_PRIVATE_KEY = cfg.wireguardPrivateKey;
           WIREGUARD_PRESHARED_KEY = cfg.wireguardPresharedKey;
         };
+
+        # The `dependsOn = ["vpn"]` patch above orders every routed container after this unit, but
+        # systemd calls the unit started before Docker created the container: hold it until the
+        # network namespace the routed containers join exists, instead of letting them fail once and
+        # recover on the restart retry. The name comes from the container so a podman backend keeps
+        # the right unit.
+        systemd.services = mapAttrs' (
+          containerName: container:
+            nameValuePair container.serviceName {
+              serviceConfig.ExecStartPost = [(getExe waitForNetnsApp)];
+            }
+        ) (filterAttrs (containerName: _: containerName == "vpn") config.virtualisation.oci-containers.containers);
 
         virtualisation.oci-containers.containers =
           {
