@@ -405,14 +405,41 @@ email = "you@example.com"
 
 [services.rathole]
 enabled = true
-token = "shared-secret-token"
+
+[services.rathole.servers.primary]
 remoteAddr = "edge.example.com"
 name = "home"
+token = "shared-secret-token"
 ```
 
 A tunnel's domain can sit below the edge's own domain (edge `example.com`, tunnel `home.example.com` with `wildcard = true`): the tunnel gets `home.example.com` and every name below it, the edge keeps the rest. The more specific name always wins.
 
 `port` defaults to 2223, the streamproxy tunnel port. Change it only if your edge uses another port. `name` is the streamproxy entry name (`home` above).
+
+The older form with `remoteAddr`, `name` and `token` directly in `[services.rathole]` still works. `neo migrate` (part of `neo update`) moves it to `servers.primary`, with the token in `secrets.yaml` or `secrets.sops.yaml`. The unit is then `rathole-primary` instead of `rathole`.
+
+#### Two edges (failover)
+
+Add one entry for each edge. Every enabled entry gets its own tunnel and its own unit (`rathole-<name>`), and all of them run at the same time.
+
+```toml
+[services.rathole.servers.edge1]
+remoteAddr = "edge1.example.com"
+name = "home"
+token = "token-of-edge1"
+
+[services.rathole.servers.edge2]
+remoteAddr = "edge2.example.com"
+name = "home"
+token = "token-of-edge2"
+```
+
+1. On each edge, add the streamproxy entry (`entries.home`) with the same domain and the token of that edge.
+2. In DNS, give the domain and `*.domain` one A record (and AAAA, if the edge has IPv6) for each edge.
+
+For `remoteAddr`, use the IPv4 address of the edge or a name that has no AAAA record. Rathole tries only the first address of a name, and streamproxy accepts tunnels on IPv4 only.
+
+If one edge is down, the other tunnel is not affected. Clients choose one of the addresses and try the next one when it does not answer. DNS itself does no health check, so some clients wait for a timeout first. A certificate check by Let's Encrypt can also reach the edge that is down; SWAG tries the renewal again later.
 
 One public IP and one homeserver? Run SWAG on that IP and leave streamproxy off.
 

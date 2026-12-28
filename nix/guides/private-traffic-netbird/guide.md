@@ -96,9 +96,8 @@ with NetBird still open the app.
 > NetBird yet. Tick it there, or NetBird devices get the "not found" page.
 
 > [!tip]
-> With a tunnel server, turn on
-> [certificates only](option:rathole.certificateOnly) in Rathole: the tunnel
-> then carries the certificate check and nothing else, so no app is reachable
+> With a tunnel server, turn on **Certificates only** for it under
+> [Tunnel servers](option:rathole.servers) in Rathole: the tunnel then carries the certificate check and nothing else, so no app is reachable
 > through it.
 
 Everyone in your NetBird network can reach this server, including ports that

@@ -492,7 +492,7 @@ Two ways to close a server, both leave certificates working:
 
 | Server | Setting | To the Internet |
 |--------|---------|-----------------|
-| Behind the VPS (rathole) | "Certificates only" on the tunnel (`rathole.certificateOnly`). It needs private names, and "App names over NetBird" now counts for that | No HTTPS at all: the VPS has nowhere to send port 443 for this server. Port 80 stays for certificate renewal |
+| Behind the VPS (rathole) | "Certificates only" on the tunnel (`rathole.servers.<name>.certificateOnly`). It needs private names, and "App names over NetBird" now counts for that | No HTTPS at all: the VPS has nowhere to send port 443 for this server. Port 80 stays for certificate renewal |
 | Reachable directly, and the VPS's own apps | Untick "Internet" in "Reachable from", per service | The 404 page |
 
 "Closed" means this, by decision: the apps do not answer the Internet. Ports 80 and 443 stay

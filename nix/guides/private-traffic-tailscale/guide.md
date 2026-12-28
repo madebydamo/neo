@@ -70,9 +70,8 @@ Certificates keep renewing, because the certificate check on port 80 still
 reaches the server.
 
 > [!tip]
-> With a tunnel server, turn on
-> [certificates only](option:rathole.certificateOnly) in Rathole: the tunnel
-> then carries the certificate check and nothing else, so no app is reachable
+> With a tunnel server, turn on **Certificates only** for it under
+> [Tunnel servers](option:rathole.servers) in Rathole: the tunnel then carries the certificate check and nothing else, so no app is reachable
 > through it.
 
 > [!check] The app is private

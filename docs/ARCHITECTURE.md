@@ -122,7 +122,9 @@ flowchart LR
 
 DNS still points at the **public** side. Streamproxy does not decrypt anything; it passes the encrypted traffic through. Your **data stays on the homeserver**. You need a working tunnel (rathole) and a matching streamproxy entry. See [INSTALL.md](INSTALL.md#no-public-ip-streamproxy).
 
-Public exposure is **per service** via **`ingress`** (`local` / `tailscale` / `netbird` / `web`), not a global rathole on/off for each app. Rathole remains a shared tunnel; omitting `web` for a service returns the neo 404 page on that public vhost. To drop **all** public HTTPS at once, use **`rathole.certificateOnly`** (HTTP-01 / certs only). Details: [INSTALL.md](INSTALL.md#per-service-ingress).
+One homeserver can hold tunnels to several public machines at the same time (`rathole.servers.<name>`, one systemd unit each). With an A/AAAA record for each of them, the apps stay reachable when one public machine is down. See [INSTALL.md](INSTALL.md#two-edges-failover).
+
+Public exposure is **per service** via **`ingress`** (`local` / `tailscale` / `netbird` / `web`), not a global rathole on/off for each app. Rathole remains a shared tunnel; omitting `web` for a service returns the neo 404 page on that public vhost. To drop **all** public HTTPS at once, use **`certificateOnly`** on every `rathole.servers` entry (HTTP-01 / certs only). Details: [INSTALL.md](INSTALL.md#per-service-ingress).
 
 ## For the curious (optional technical notes)
 

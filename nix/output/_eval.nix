@@ -60,6 +60,10 @@ in rec {
                   enabled = true;
                   remoteAddr = "relay.example.net:2333";
                   name = "home";
+                  servers.example = {
+                    remoteAddr = "relay2.example.net";
+                    name = "home";
+                  };
                 };
                 pihole = {
                   enabled = true;

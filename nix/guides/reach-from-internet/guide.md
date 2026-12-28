@@ -19,17 +19,17 @@ proper certificates.
 
 ## 1. Pick a name and a password
 
-Open [Rathole](service:rathole) on this server and switch it on. Fill in:
+Open [Rathole](service:rathole) on this server and switch it on. Add an entry
+under [Tunnel servers](option:rathole.servers), for example `primary`, and fill
+in:
 
-- [Homeserver name](option:rathole.name): a short name for this server, for
-  example `home`. The VPS uses it to tell tunnels apart.
-- [Tunnel password](option:rathole.token): press **Generate**. Both sides need
-  the same value, so copy it.
-- [Tunnel server address](option:rathole.remoteAddr): the IP address or name of
-  your VPS.
+- **Tunnel server address:** the IP address or name of your VPS.
+- **Homeserver name:** a short name for this server, for example `home`. The VPS
+  uses it to tell tunnels apart.
+- **Tunnel password:** press **Generate**. Both sides need the same value, so
+  copy it.
 
-Leave the [tunnel server port](option:rathole.port) at `2223`, the port
-Streamproxy listens on.
+Leave the **Tunnel server port** at `2223`, the port Streamproxy listens on.
 
 Apply the change. The tunnel keeps trying until the VPS answers, so it is fine
 to set up the VPS next.
@@ -75,10 +75,33 @@ DNS changes can take up to an hour to spread.
 > `https://<app>.{{domain}}`. The login page or the app opens with a valid
 > certificate.
 > ```neo-check
-> systemctl is-active rathole
+> systemctl list-units --all --plain --no-legend 'rathole*.service'
 > ```
 
-## 4. Decide which apps the internet may see
+## 4. Add a second VPS (optional)
+
+With one VPS, your apps cannot be reached from outside while it is down. A
+second one, best at another hosting company, takes over.
+
+1. Prepare the second VPS as in step 2, with the same domain. Use a new tunnel
+   password.
+2. Add a second entry under [Tunnel servers](option:rathole.servers), for
+   example `backup`, with the address and the password of the second VPS.
+3. In your domain's DNS settings, add a second **A** record for `{{domain}}`
+   and for `*.{{domain}}`, with the IP address of the second VPS. Keep the first
+   ones.
+
+Both tunnels are open all the time. Browsers pick one of the addresses and try
+the other when it does not answer, so opening an app can take a few seconds
+longer while one VPS is down.
+
+> [!check] Both tunnels are up
+> Each tunnel server has its own line, and every line says `active running`.
+> ```neo-check
+> systemctl list-units --all --plain --no-legend 'rathole*.service'
+> ```
+
+## 5. Decide which apps the internet may see
 
 Every app is now reachable from the internet, behind the shared login page if
 the app has **Require login** on. Each app has a **Reachable from** setting under
@@ -103,7 +126,7 @@ internet then get a "not found" page. Certificates keep renewing either way.
 
 > [!tip]
 > Want the tunnel only for certificates, with no app reachable from the
-> internet? Turn on
-> [certificates only](option:rathole.certificateOnly). It needs Pi-hole with its
+> internet? Turn on **Certificates only** for each of your
+> [tunnel servers](option:rathole.servers). It needs Pi-hole with its
 > home network address set, or app names over Tailscale or NetBird, so your
 > devices still find the apps.
