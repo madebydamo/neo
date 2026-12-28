@@ -80,8 +80,10 @@ pub fn encrypt(tree: &Tree, recipients: &[String]) -> Result<String> {
     if recipients.is_empty() {
         bail!("no recipients to encrypt to");
     }
+    // Run outside the config repo so sops does not load its .sops.yaml and
+    // reject /dev/stdin against creation_rules.
     let out = output_with_stdin(
-        Command::new(bins::sops()).args([
+        Command::new(bins::sops()).current_dir("/").args([
             "encrypt",
             "--age",
             &recipients.join(","),
