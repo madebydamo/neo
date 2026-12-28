@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use toml_edit::{Array, DocumentMut, Item, Table};
 
+use crate::utils::secrets_store::Store;
 use crate::utils::settings;
 
 mod m003_split_neo_service;
@@ -21,6 +22,7 @@ mod m014_plugin_tables;
 mod m015_backup_destinations;
 mod m016_nix_builders;
 mod m017_backup_retention;
+pub(crate) mod m020_rathole_servers;
 
 pub fn migrate(config_path: &str, source_settings: &Path, dry_run: bool) -> Result<()> {
     let live = PathBuf::from(config_path).join(settings::FILE);
@@ -35,19 +37,21 @@ pub fn migrate(config_path: &str, source_settings: &Path, dry_run: bool) -> Resu
         println!("DRY-RUN: migrate {}", target.display());
         return Ok(());
     }
+    let store = Store::new(target.parent().unwrap_or(Path::new("")));
+    let move_secrets = |moves: &[KeyRename]| store.move_secrets(moves);
     if !target.exists() {
         if let Some(p) = target.parent() {
             fs::create_dir_all(p).context("create dir for new settings")?;
         }
         let mut doc = DocumentMut::new();
-        apply_migrations(&mut doc);
+        run_migrations(&mut doc, &move_secrets);
         settings::save(&target, &mut doc).context("write initial settings with migrations")?;
         println!("Initialized migrations marker in {}", target.display());
         return Ok(());
     }
     let mut doc = settings::load(&target)?;
     check_migrations_table(&doc)?;
-    let changed = apply_migrations(&mut doc);
+    let changed = run_migrations(&mut doc, &move_secrets);
     if changed {
         // Same ordering as web saves so update→migrate does not unsort the file.
         settings::save(&target, &mut doc).context("write migrated settings.toml")?;
@@ -62,7 +66,10 @@ pub fn migrate(config_path: &str, source_settings: &Path, dry_run: bool) -> Resu
 }
 
 /// Returns true if the document changed. Only `neo migrate` runs it, never paste/upload/save.
-fn apply_migrations(doc: &mut DocumentMut) -> bool {
+fn run_migrations(
+    doc: &mut DocumentMut,
+    move_secrets: &dyn Fn(&[KeyRename]) -> Result<()>,
+) -> bool {
     let mut applied = get_applied(doc);
     let orig = applied.len();
     for &(id, ref step) in MIGRATIONS {
@@ -77,6 +84,17 @@ fn apply_migrations(doc: &mut DocumentMut) -> bool {
                 }
             }
             Step::Custom(f) => f(doc),
+            Step::WithSecrets(f) => {
+                let mut next = doc.clone();
+                let moves = f(&mut next);
+                if let Err(e) = move_secrets(moves) {
+                    crate::say_warn_err!(
+                        "migration {id} waits for the next run: cannot move its secrets: {e:#}"
+                    );
+                    continue;
+                }
+                *doc = next;
+            }
         }
         applied.push(id.to_string());
     }
@@ -87,11 +105,18 @@ fn apply_migrations(doc: &mut DocumentMut) -> bool {
     did_new
 }
 
+#[cfg(test)]
+fn apply_migrations(doc: &mut DocumentMut) -> bool {
+    run_migrations(doc, &|_| Ok(()))
+}
+
 type MigrationFn = fn(&mut DocumentMut);
+type SecretMigrationFn = fn(&mut DocumentMut) -> &'static [KeyRename];
 
 enum Step {
     Renames(&'static [KeyRename]),
     Custom(MigrationFn),
+    WithSecrets(SecretMigrationFn),
 }
 
 /// Every migration, in the order it runs (sorted by id). Applied ids are kept
@@ -191,6 +216,10 @@ const MIGRATIONS: &[(&str, Step)] = &[
     (
         "019-dawarich-drop-sidekiq",
         Step::Renames(&[("services.dawarich.containers.dawarich-sidekiq", "")]),
+    ),
+    (
+        "020-rathole-servers",
+        Step::WithSecrets(m020_rathole_servers::migrate),
     ),
 ];
 

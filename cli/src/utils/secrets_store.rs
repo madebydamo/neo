@@ -447,11 +447,32 @@ impl Store {
         if prune(&tree) == prune(&before) {
             return Ok(false);
         }
-        let current = self.load_doc()?;
-        let (host, admins) = recipients(&current)?;
-        let encrypted = encrypt(&prune(&tree), &all_recipients(&host, &admins))?;
-        self.write_atomic(secrets_yaml::SOPS_FILE, &encrypted)?;
+        self.write_encrypted(&tree)?;
         Ok(true)
+    }
+
+    fn write_encrypted(&self, tree: &Tree) -> Result<()> {
+        let (host, admins) = recipients(&self.load_doc()?)?;
+        let encrypted = encrypt(&prune(tree), &all_recipients(&host, &admins))?;
+        self.write_atomic(secrets_yaml::SOPS_FILE, &encrypted)
+    }
+
+    pub fn move_secrets(&self, moves: &[(&str, &str)]) -> Result<()> {
+        let (file, encrypted) = match self.backend() {
+            Backend::Inline => return Ok(()),
+            Backend::Plain(f) => (f, false),
+            Backend::Sops(f) => (f, true),
+        };
+        let mut probe = secrets_yaml::read_plain(&file)?;
+        if !secrets_yaml::move_nodes(&mut probe, moves) {
+            return Ok(());
+        }
+        if !encrypted {
+            return secrets_yaml::write_plain(&file, &probe);
+        }
+        let mut tree = decrypt(&file)?;
+        secrets_yaml::move_nodes(&mut tree, moves);
+        self.write_encrypted(&tree)
     }
 }
 
@@ -497,6 +518,22 @@ mod tests {
         .unwrap();
         assert!(store.loads_secret_files());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn move_secrets_opens_the_encrypted_file_only_for_a_value_it_holds() {
+        let dir = TempDir::new("neo-store-move").unwrap();
+        let file = dir.join(secrets_yaml::SOPS_FILE);
+        let text = "services:\n  a:\n    token: ENC[x]\nsops:\n  mac: none\n";
+        fs::write(&file, text).unwrap();
+        let store = Store::new(dir.join(""));
+        store
+            .move_secrets(&[("services.b.token", "services.b.new.token")])
+            .unwrap();
+        assert!(store
+            .move_secrets(&[("services.a.token", "services.a.new.token")])
+            .is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
     }
 
     #[test]

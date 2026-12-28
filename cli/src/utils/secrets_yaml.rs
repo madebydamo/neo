@@ -533,6 +533,21 @@ fn remove_node(tree: &mut Tree, path: &[String]) {
     }
 }
 
+pub fn move_nodes(tree: &mut Tree, moves: &[(&str, &str)]) -> bool {
+    let split = |s: &str| s.split('.').map(String::from).collect::<Vec<_>>();
+    let mut moved = false;
+    for (from, to) in moves {
+        let from = split(from);
+        let Some(node) = lookup(tree, &from).cloned() else {
+            continue;
+        };
+        remove_node(tree, &from);
+        set_node(tree, &split(to), node);
+        moved = true;
+    }
+    moved
+}
+
 fn contains_placeholder(node: &Node) -> bool {
     match node {
         Node::Leaf(s) => is_placeholder(s),

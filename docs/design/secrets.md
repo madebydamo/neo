@@ -180,12 +180,12 @@ neo.core.secrets.containerEnv.dufs = {
 };
 
 # 2. Whole config files (rathole toml, app config, nginx snippets)
-neo.core.secrets.templates."rathole-client.toml" = {
-  content = configText;                 # cfg.token interpolated as usual
-  restartUnits = ["rathole.service"];
+neo.core.secrets.templates."rathole-${id}.toml" = {
+  content = configText;                 # server.token interpolated as usual
+  restartUnits = ["rathole-${id}.service"];
 };
 serviceConfig.LoadCredential =
-  "config.toml:${config.neo.core.secrets.templates."rathole-client.toml".path}";
+  "config.toml:${config.neo.core.secrets.templates."rathole-${id}.toml".path}";
 
 # 3. Native NixOS *File options: a template whose content is the value
 neo.core.secrets.templates."vikunja-db-password" = {
@@ -265,7 +265,9 @@ services:
   dufs:
     password: c8e4f1a2…
   rathole:
-    token: 1985c3fd…
+    servers:
+      primary:
+        token: 1985c3fd…
 core:
   git:
     tokens:
@@ -323,6 +325,10 @@ identity escrow, and a restore gets a new identity.
   (`SOPS_AGE_SSH_PRIVATE_KEY_FILE`, default `~/.ssh/id_ed25519`).
 - `neo migrate` gets a step that moves inline secrets from `settings.toml` into `secrets.yaml`.
   The secret flags come from the extract metadata, never a hardcoded list.
+- A migration that moves a secret setting is a `Step::WithSecrets`
+  (`cli/src/commands/migrate/mod.rs`): it returns the old and new path, and `neo migrate` moves the
+  value in the secrets file before it writes `settings.toml`. If the encrypted file cannot be
+  opened, that migration alone is left out and runs again next time.
 
 ---
 
