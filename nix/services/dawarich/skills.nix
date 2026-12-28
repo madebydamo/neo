@@ -16,7 +16,7 @@
 
         ## Architecture notes
         - Containers: `dawarich` (Rails, port 3000, runs the Sidekiq background jobs in the same process), `dawarich-db` (PostGIS 17), `dawarich-redis` (Redis 8). Upstream dropped the separate `dawarich-sidekiq` container in 1.17.0
-        - Image `containers.dawarich` defaults to `freikin/dawarich:1.26.0` (pinned). Upstream says to read release notes before upgrading. Do not flip it to `latest`
+        - Image `containers.dawarich` defaults to `freikin/dawarich:1.26.5` (pinned). Upstream says to read release notes before upgrading. Do not flip it to `latest`
         - Neo sets `SIDEKIQ_EMBEDDED=true`, `WEB_CONCURRENCY=0` (upstream requires 0: every forked Puma worker would start its own job threads) and `BACKGROUND_PROCESSING_CONCURRENCY=2`
         - Public URL is `https://<subdomain>.<domain>`. Neo sets `APPLICATION_PROTOCOL=https`, `DOMAIN` to that host, and `APPLICATION_HOSTS` to localhost, 127.0.0.1, ::1, that host, and any custom domains. Hostnames only, no scheme
         - `TIME_ZONE` follows `neo.core.timeZone`
