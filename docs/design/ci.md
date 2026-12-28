@@ -100,6 +100,9 @@ stable = target + the backports that target does not contain yet
   `evaluate`, `rust` and `build` (1/3–3/3) on the candidate bundle before force-pushing `stable`.
   Each published state gets an immutable tag `stable-<date>` (`-2`, `-3`, … on same-day reruns),
   which keeps the revisions in server lock files reachable and gives a rollback target.
+- The job pushes with a deploy key (secret `STABLE_DEPLOY_KEY`), not with the workflow token. The
+  `Stable` ruleset blocks deletions, force pushes and updates of the branch, and on a personal
+  repository its bypass list accepts deploy keys but not GitHub Actions.
 - If a backport conflicts, `stable` stays as it is, the job fails and opens or updates a GitHub issue
   (`stable: backport conflict`), and closes it on the next clean publish.
 

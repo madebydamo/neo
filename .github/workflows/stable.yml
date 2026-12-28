@@ -242,12 +242,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
       issues: write
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ssh-key: ${{ secrets.STABLE_DEPLOY_KEY }}
       - uses: actions/download-artifact@v4
         with:
           name: stable-candidate
