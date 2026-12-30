@@ -270,9 +270,14 @@ and the servers from before become its upstream. Docker reads the file when a co
   was re-addressed, it resolves nothing until it is restarted. Tailscale has the same property
   today.
 
-`neo-host-dns` already waits for Tailscale's key (90 s at most, then goes on with what is there).
-The wait becomes a list of resolvconf keys, and NetBird adds `wt0` when "Use NetBird DNS" is on.
-The fixtures in `container.nix` get a NetBird case.
+`neo-host-dns` waits up to 90 s at boot for Tailscale's or NetBird's resolvconf key (then continues
+with the host's current `/etc/resolv.conf`). Container `ExecStartPre` checks only for a working
+nameserver (no second 90 s wait) and records a marker under `/run/neo/dns-fallback/` whenever a
+container starts without the private DNS key. An edge-triggered `neo-host-dns-refresh.path` watches
+the resolvconf key and `/etc/resolv.conf`; if Tailscale or NetBird registers later,
+`neo-host-dns-refresh.service` restarts only the active containers that started in fallback mode so
+they pick up the private resolver. Normal boots leave `/run/neo/dns-fallback/` empty and trigger no
+restarts. The fixtures in `container.nix` cover both the wait and the late-refresh flow.
 
 **Not on the machine that hosts the network**: its client can only connect once SWAG and
 `netbird-server` are up, so waiting for it would hold every container for the full 90 s. There the
