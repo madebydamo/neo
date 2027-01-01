@@ -1,0 +1,100 @@
+name: sync-dev
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Compute rebase without pushing dev"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: sync-dev
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.STABLE_DEPLOY_KEY }}
+
+      - name: Fetch master and dev
+        run: |
+          git fetch origin master
+          git fetch origin dev || true
+
+      - name: Rebase dev onto master
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
+        run: |
+          rc=0
+          bash tools/ci/sync-dev.sh \
+            --master-ref origin/master \
+            --dev-ref origin/dev \
+            --out-dir .sync-dev-out || rc=$?
+
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
+            exit "$rc"
+          fi
+
+          title="dev: rebase conflict with master"
+          marker="<!-- neo-dev-rebase-conflict -->"
+
+          if [ "$rc" -eq 3 ]; then
+            body=$(printf '%s\n\n%s\n\nWorkflow run: %s/%s/actions/runs/%s\n' \
+              "$marker" \
+              "$(cat .sync-dev-out/conflict.md)" \
+              "${{ github.server_url }}" "${{ github.repository }}" "${{ github.run_id }}")
+            existing=$(gh issue list --repo "${{ github.repository }}" --state open \
+              --search "$title in:title" --json number,title \
+              --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+            if [ -n "$existing" ]; then
+              gh issue edit "$existing" --repo "${{ github.repository }}" --body "$body"
+            else
+              gh issue create --repo "${{ github.repository }}" --title "$title" --body "$body"
+            fi
+            cat .sync-dev-out/conflict.md >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          changed=$(jq -r .changed .sync-dev-out/result.json)
+          action=$(jq -r .action .sync-dev-out/result.json)
+          head=$(jq -r .head .sync-dev-out/result.json)
+          old_dev=$(jq -r '.old_dev // ""' .sync-dev-out/result.json)
+          has_bundle=$(jq -r .has_bundle .sync-dev-out/result.json)
+
+          if [ "$changed" = "true" ] && [ "$DRY_RUN" != "true" ]; then
+            if [ "$has_bundle" = "true" ]; then
+              git fetch .sync-dev-out/candidate.bundle HEAD
+            fi
+            if [ "$action" = "init" ] || [ -z "$old_dev" ]; then
+              git push origin "$head:refs/heads/dev"
+            else
+              git push --force-with-lease="refs/heads/dev:$old_dev" origin "$head:refs/heads/dev"
+            fi
+            echo "Synced dev ($action) to ${head:0:12}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "dev already contains master ($action, head=${head:0:12})" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # Close any open conflict issue now that dev is cleanly synced.
+          if [ "$DRY_RUN" != "true" ]; then
+            existing=$(gh issue list --repo "${{ github.repository }}" --state open \
+              --search "$title in:title" --json number,title \
+              --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" --repo "${{ github.repository }}" \
+                --comment "Resolved: \`dev\` synced cleanly onto \`master\` at \`${head:0:12}\`."
+            fi
+          fi
