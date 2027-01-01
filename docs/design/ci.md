@@ -9,13 +9,18 @@ homeserver.
 
 | Branch | Role | How it changes |
 |---|---|---|
-| `dev` | Unstable. For tests on real servers. | Direct push, no PR |
+| `dev` | Unstable. For tests on real servers. | Direct push or PR, plus automatic rebase onto `master` whenever `master` advances (`.github/workflows/sync-dev.yml`, `tools/ci/sync-dev.sh`). `dev` may carry additional commits ahead of `master`, never vice versa |
 | `master` | Latest. The default branch and the target of every PR. | Rebase merge of a PR, or a push of commits that passed the checks on `dev` |
 | `stable` | `master` as it was 7 days ago, plus backports. | Only the nightly job (`.github/workflows/stable.yml`) and backports |
 
 `master` stays the default branch. A server whose `neoInput` names no branch
 (`github:madebydamo/neo`) follows the default branch, so another default would move those servers.
 GitHub shows "Compare & pull request" after a push to `dev`. It is only a hint and has no setting.
+When `master` receives new commits, `.github/workflows/sync-dev.yml` runs `tools/ci/sync-dev.sh`
+(tested by flake check `sync-dev-script`, `tools/ci/sync-dev.test.sh`) to fast-forward or rebase
+`dev` onto `master` and pushes with `--force-with-lease` via `STABLE_DEPLOY_KEY` (which also starts
+`check.yml` on the updated `dev`). On a rebase conflict, `dev` is left untouched and the job opens
+or updates `dev: rebase conflict with master`, closing it on the next clean sync.
 
 ## Checks
 
