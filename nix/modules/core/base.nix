@@ -99,6 +99,35 @@
     time.timeZone = config.neo.core.timeZone;
     networking.timeServers = config.neo.core.timeServers;
 
+    # Package HTML docs (e.g. python3.doc) are not useful on a homeserver and
+    # currently break system builds: Sphinx resolves html_search_scorer against
+    # CWD instead of Doc/ (nixpkgs#607229; fixed on master by #607275, not yet
+    # on nixos-26.11). Hermes puts python3 in systemPackages; with doc.enable
+    # the default extraOutputsToInstall pulls python3.doc and fails activate.
+    documentation.doc.enable = false;
+
+    # Carry the upstream workaround until nixos-26.11 includes preBuildSphinx
+    # so re-enabling documentation.doc (or any other python3.doc dep) still builds.
+    nixpkgs.overlays = [
+      (final: prev: let
+        fixPythonDoc = python:
+          if !(python ? doc)
+          then python
+          else if (python.doc.preBuildSphinx or null) != null
+          then python
+          else
+            python
+            // {
+              doc = python.doc.overrideAttrs {
+                preBuildSphinx = "ln -s Doc/tools tools";
+              };
+            };
+      in {
+        python3 = fixPythonDoc prev.python3;
+        python314 = fixPythonDoc prev.python314;
+      })
+    ];
+
     system.activationScripts.homeserver-ssh-key = ''
       ${homeserverSshKey}/bin/neo-homeserver-ssh-key ensure
     '';
