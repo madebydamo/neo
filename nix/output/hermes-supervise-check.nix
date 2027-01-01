@@ -19,6 +19,7 @@
         cat > bin/hermes <<'EOS'
         #!/bin/sh
         if [ "$1" = send ]; then
+          [ "$2 $3" = "--to telegram" ] || exit 2
           echo "$*" >> sent
           exit "''${SEND_STATUS:-0}"
         fi

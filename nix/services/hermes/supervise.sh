@@ -95,7 +95,7 @@ hermes --yolo chat -Q --source tool --max-turns 40 \
 if [ "$status" -ne 0 ]; then
   if grep -q '^Billing or credits exhausted' "$output"; then
     echo "The AI service of Hermes has no credits left: no retry" >&2
-    hermes send --to all "Hermes could not check $what on $(uname -n): its AI service has no credits left. Add credits, or choose another AI service in the Hermes settings." ||
+    hermes send --to telegram "Hermes could not check $what on $(uname -n): its AI service has no credits left. Add credits, or choose another AI service in the Hermes settings." ||
       echo "could not send the message about the credits" >&2
     exit "$NO_CREDITS_STATUS"
   fi
