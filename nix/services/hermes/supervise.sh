@@ -5,16 +5,19 @@ case "$kind" in
     marker=$RESTART_MARKER
     unit=neo-auto-update-verify.service
     prompt_file=$RESTART_PROMPT
+    what="the restart after a system update"
     ;;
   system)
     marker=$SYSTEM_MARKER
     unit=neo-auto-update.service
     prompt_file=$SYSTEM_PROMPT
+    what="the system update"
     ;;
   docker)
     marker=$DOCKER_MARKER
     unit=neo-docker-updater.service
     prompt_file=$DOCKER_PROMPT
+    what="the container update"
     ;;
   *)
     echo "usage: neo-hermes-supervise system|docker|restart" >&2
@@ -84,8 +87,20 @@ done
 sleep 5
 
 echo "Launching Hermes supervisor for $kind"
+output=$(mktemp)
+trap 'rm -f "$output"' EXIT
+status=0
 hermes --yolo chat -Q --source tool --max-turns 40 \
-  -s neo-update-supervisor --query-file "$prompt_file"
+  -s neo-update-supervisor --query-file "$prompt_file" 2>&1 | tee "$output" || status=$?
+if [ "$status" -ne 0 ]; then
+  if grep -q '^Billing or credits exhausted' "$output"; then
+    echo "The AI service of Hermes has no credits left: no retry" >&2
+    hermes send --to all "Hermes could not check $what on $(uname -n): its AI service has no credits left. Add credits, or choose another AI service in the Hermes settings." ||
+      echo "could not send the message about the credits" >&2
+    exit "$NO_CREDITS_STATUS"
+  fi
+  exit "$status"
+fi
 if [ "$kind" = restart ]; then
   echo "$key" >"$done_file"
 fi

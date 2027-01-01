@@ -104,9 +104,11 @@
     systemPromptFile = pkgs.writeText "neo-hermes-supervise-system-prompt.txt" (promptFor "system");
     dockerPromptFile = pkgs.writeText "neo-hermes-supervise-docker-prompt.txt" (promptFor "docker");
 
+    noCreditsStatus = 78;
+
     superviseScript = pkgs.writeShellApplication {
       name = "neo-hermes-supervise";
-      runtimeInputs = [pkgs.jq pkgs.systemd pkgs.coreutils hermesPkg];
+      runtimeInputs = [pkgs.jq pkgs.systemd pkgs.coreutils pkgs.gnugrep hermesPkg];
       runtimeEnv = {
         RESTART_MARKER = restartChecked;
         SYSTEM_MARKER = systemManifest;
@@ -114,6 +116,7 @@
         RESTART_PROMPT = restartPromptFile;
         SYSTEM_PROMPT = systemPromptFile;
         DOCKER_PROMPT = dockerPromptFile;
+        NO_CREDITS_STATUS = toString noCreditsStatus;
       };
       text = builtins.readFile ./supervise.sh;
     };
@@ -145,6 +148,7 @@
         TimeoutStartSec = "15min";
         Restart = "on-failure";
         RestartSec = "20";
+        RestartPreventExitStatus = noCreditsStatus;
         ExecStart = "${lib.getExe superviseScript} ${kind}";
         EnvironmentFile = superviseEnvFile;
       };
